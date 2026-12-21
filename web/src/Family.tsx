@@ -11,7 +11,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { problem, request, title, useHousehold } from "./api";
+import { problem, request, quantity, title, useHousehold } from "./api";
 import type { Identifier, Profile, State } from "./contracts";
 import {
   BrokerSelect,
@@ -438,7 +438,7 @@ export function Family() {
               }
             >
               <p>
-                {title(p.frequency)} · {p.retention_days} days of retention
+                {title(p.frequency)} · {quantity(p.retention_days, "day")} of retention
               </p>
               <button
                 disabled={busy || !p.authorized}

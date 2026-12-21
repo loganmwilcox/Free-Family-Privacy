@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   UserRoundSearch,
 } from "lucide-react";
-import { profileBlocked, timestamp, title, useHousehold } from "./api";
+import { duration, profileBlocked, timestamp, quantity, title, useHousehold } from "./api";
 import type { Case, Task } from "./contracts";
 import { actionNames, exposed, queue } from "./work";
 import {
@@ -204,8 +204,8 @@ export function CaseDetails({ id, close }: { id: string; close: () => void }) {
               ["Confirmation", title(preview.confirmation)],
               ["Terms", preview.terms],
               ["Success criteria", title(preview.criteria)],
-              ["Approval window", Math.round((preview.expires_in || 0) / 3600) + " hours"],
-              ["Cooldown", preview.cooldown + " seconds"],
+              ["Approval window", duration(preview.expires_in)],
+              ["Cooldown", duration(preview.cooldown)],
               ...Object.entries(preview.fields).map(([key, val]): [string, string] => [
                 title(key),
                 val,
@@ -585,7 +585,7 @@ export function Cases({ removals = false }: { removals?: boolean }) {
       </PageTitle>
       <Panel
         title={removals ? "Removal cases" : "Findings"}
-        action={<span className="muted">{results.length} results</span>}
+        action={<span className="muted">{quantity(results.length, "result")}</span>}
       >
         <div className="toolbar">
           <SearchBox placeholder="Search by broker" value={query} onChange={setQuery} />

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Lock, OctagonPause, ShieldCheck } from "lucide-react";
-import { title, useHousehold } from "./api";
+import { quantity, title, useHousehold } from "./api";
 import { Preferences } from "./Family";
 import { Imports } from "./Migration";
 import { Check, Confirmation, Facts, Modal, Note, PageTitle, Panel, Pill, Row, Tile } from "./ui";
@@ -183,8 +183,8 @@ export function Settings() {
       {data.profile.owner && (
         <Panel title="Data retention">
           <p>
-            Retain evidence for {data.profile.retention_days} days. Older records are subject to
-            scheduled cleanup.
+            Retain evidence for {quantity(data.profile.retention_days, "day")}. Older records are
+            subject to scheduled cleanup.
           </p>
           <div className="buttons">
             <button onClick={() => setPreferences(true)}>Profile controls</button>

@@ -49,6 +49,8 @@ export type Broker = {
   assisted: boolean;
   verifiable: boolean;
   parent: string | null;
+  autopilot: boolean;
+  guided: boolean;
 };
 export type BrokerDetail = Broker & {
   conflicts?: string[];
@@ -203,7 +205,70 @@ export type Job = {
   last_error: string | null;
   interval: number;
 };
+export type AutopilotSummary = {
+  available: boolean;
+  simulated: boolean;
+  enabled: boolean;
+  approved: boolean;
+  review: string | null;
+  mailbox: string | null;
+  counts: {
+    total: number;
+    queued: number;
+    waiting: number;
+    settled: number;
+    attention: number;
+    undelivered: number;
+    skipped: number;
+    sent_ever: number;
+  };
+  guided_done: number;
+  guided_total: number;
+};
+export type Outreach = {
+  id: string;
+  names: string[];
+  group: string | null;
+  mailbox: string | null;
+  state: string;
+  cycle: number;
+  sent_at: number | null;
+  reminded_at: number | null;
+  reply: { from: string; category: string; at: number } | null;
+};
+export type GuidedSite = {
+  id: string;
+  name: string;
+  url: string;
+  covers_names: string[];
+  minutes: number;
+  note: string;
+  priority: boolean;
+  done_at: number | null;
+  due_at: number | null;
+};
+export type AutopilotPlan = {
+  fields: string[];
+  groups: string[];
+  include_new: boolean;
+  summary: boolean;
+  daily: number;
+  repeat_days: number;
+};
+export type AutopilotState = AutopilotSummary & {
+  address: string | null;
+  mailbox_error: string | null;
+  checked_at: number | null;
+  plan: AutopilotPlan | null;
+  granted_at: number | null;
+  fields: { id: string; kind: string; value: string }[];
+  groups: { id: string; label: string; detail: string; count: number; default: boolean }[];
+  requests: Outreach[];
+  guided: GuidedSite[];
+  california: boolean;
+};
 export type State = {
+  autopilot: AutopilotSummary | null;
   user: User;
   demo: boolean;
   profiles: ProfileSummary[];

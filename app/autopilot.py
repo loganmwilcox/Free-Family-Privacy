@@ -1,0 +1,773 @@
+"""One approval, then standing requests. Consent, ledger and API. No network access here.
+
+The courier process performs delivery. See docs/security/threat-model.md before
+changing who can receive a request, what it discloses or when it repeats.
+"""
+
+import hashlib
+import json
+import re
+from collections import Counter
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import BigInteger, ForeignKey, Text, UniqueConstraint, func, select, update
+from sqlalchemy.orm import Mapped, Session, mapped_column
+
+from app import operations as ops
+from app import routes
+from app.auth import User, current_user
+from app.config import settings
+from app.crypto import seal, unseal
+from app.db import Base, audit, get_db, now, uid
+from app.identity import Profile, access, identifiers
+from app.models import Task
+from app.operations import DAY
+
+router = APIRouter(prefix="/api/autopilot")
+LETTER_VERSION = "2026-12-21"
+REMIND_AFTER = 45 * DAY
+NAMES = ("name", "first_name", "middle_name", "last_name")
+SHAREABLE = (
+    *NAMES,
+    "previous_name",
+    "maiden_name",
+    "previous_last_name",
+    "alias",
+    "email",
+    "phone",
+    "address",
+    "city",
+    "state",
+)
+LABELS = {
+    "previous_name": "Previous name",
+    "maiden_name": "Maiden name",
+    "previous_last_name": "Previous last name",
+    "alias": "Also known as",
+    "email": "Email",
+    "phone": "Phone",
+    "address": "Address",
+    "city": "City",
+    "state": "State",
+}
+# States of one request. "done" is what a broker said, never verified absence.
+WAITING = ("sent", "acknowledged")
+ATTENTION = ("needs_you", "denied")
+SETTLED = ("done", "no_record", "resolved")
+
+
+class Mailbox(Base):
+    __tablename__ = "mailboxes"
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    encrypted: Mapped[str] = mapped_column(Text)
+    revision: Mapped[str] = mapped_column(default=uid)
+    status: Mapped[str] = mapped_column(default="pending")  # pending | ok | failed
+    error: Mapped[str | None]
+    retry_at: Mapped[int] = mapped_column(BigInteger, default=0)
+    checked_at: Mapped[int | None] = mapped_column(BigInteger)
+    validity: Mapped[int | None] = mapped_column(BigInteger)
+    cursor: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class Grant(Base):
+    __tablename__ = "autopilot_grants"
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(default=False)
+    granted_at: Mapped[int] = mapped_column(BigInteger)
+    summary_at: Mapped[int] = mapped_column(BigInteger)
+    next_send_at: Mapped[int] = mapped_column(BigInteger, default=0)
+    encrypted: Mapped[str] = mapped_column(Text)
+
+
+class Outreach(Base):
+    """One request per adult, mailbox and cycle, even after replay or a crash."""
+
+    __tablename__ = "outreach"
+    __table_args__ = (UniqueConstraint("profile_id", "route_id", "cycle"),)
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), index=True
+    )
+    route_id: Mapped[str]
+    cycle: Mapped[int] = mapped_column(default=1)
+    state: Mapped[str] = mapped_column(default="queued", index=True)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=now)
+    due_at: Mapped[int] = mapped_column(BigInteger)
+    claimed_at: Mapped[int | None] = mapped_column(BigInteger)
+    sent_at: Mapped[int | None] = mapped_column(BigInteger)
+    reminded_at: Mapped[int | None] = mapped_column(BigInteger)
+    reply_at: Mapped[int | None] = mapped_column(BigInteger)
+    attempts: Mapped[int] = mapped_column(default=0)
+    encrypted: Mapped[str] = mapped_column(Text)
+
+    @property
+    def context(self):
+        return f"outreach:{self.profile_id}:{self.id}"
+
+
+class GuidedCheck(Base):
+    __tablename__ = "guided_checks"
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    broker_id: Mapped[str] = mapped_column(primary_key=True)
+    done_at: Mapped[int] = mapped_column(BigInteger)
+    due_at: Mapped[int] = mapped_column(BigInteger)
+
+
+# Mail providers that still accept an app password. Hosts are fixed here.
+PROVIDERS = {
+    "gmail": ("imap.gmail.com", "smtp.gmail.com", 465, ("gmail.com", "googlemail.com")),
+    "icloud": ("imap.mail.me.com", "smtp.mail.me.com", 587, ("icloud.com", "me.com", "mac.com")),
+    "yahoo": ("imap.mail.yahoo.com", "smtp.mail.yahoo.com", 465, ("yahoo.com", "ymail.com")),
+    "aol": ("imap.aol.com", "smtp.aol.com", 465, ("aol.com",)),
+    "fastmail": ("imap.fastmail.com", "smtp.fastmail.com", 465, ("fastmail.com",)),
+    "zoho": ("imap.zoho.com", "smtp.zoho.com", 465, ("zohomail.com",)),
+}
+UNSUPPORTED = ("outlook.com", "hotmail.com", "live.com", "msn.com", "proton.me", "protonmail.com")
+
+Address = Annotated[
+    str,
+    Field(
+        max_length=254,
+        pattern=r"^[A-Za-z0-9_.+-]{1,64}@(?:[A-Za-z0-9][A-Za-z0-9-]{0,62}\.)+[A-Za-z]{2,63}$",
+    ),
+]
+Host = Annotated[
+    str,
+    Field(max_length=253, pattern=r"^(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}$"),
+]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
+
+
+class Subject(Strict):
+    profile_id: str = Field(max_length=36)
+
+
+class Connect(Subject):
+    address: Address
+    password: str = Field(min_length=1, max_length=256, pattern=r"^[ -~]+$", repr=False)
+    provider: Literal["auto", "gmail", "icloud", "yahoo", "aol", "fastmail", "zoho", "custom"] = (
+        "auto"
+    )
+    imap_host: Host | None = None
+    smtp_host: Host | None = None
+    smtp_port: Literal[465, 587] = 465
+
+
+class Plan(Subject):
+    fields: list[str] = Field(max_length=32)
+    groups: list[Literal["filed", "corroborated", "listed", "europe"]] = Field(
+        min_length=1, max_length=4
+    )
+    include_new: bool = True
+    summary: bool = True
+    daily: int = Field(default=40, ge=5, le=100)
+    repeat_days: Literal[90, 180, 365] = 180
+
+
+class Approve(Plan):
+    token: str = Field(min_length=64, max_length=64)
+
+
+class Switch(Subject):
+    enabled: bool
+
+
+class Settle(Subject):
+    action: Literal["resolve", "skip"]
+
+
+class Done(Subject):
+    broker_id: str = Field(max_length=128)
+    done: bool
+
+
+def _values(profile: Profile, ids: list[str]) -> list[dict]:
+    """Resolve chosen identifiers now, from the vault. Never trust stored copies."""
+    vault = {f["id"]: f for f in identifiers(profile)}
+    if len(set(ids)) != len(ids) or any(
+        i not in vault or vault[i]["kind"] not in SHAREABLE for i in ids
+    ):
+        raise HTTPException(409, "Your details changed. Review Autopilot before it continues.")
+    order = {kind: i for i, kind in enumerate(SHAREABLE)}
+    return sorted(
+        ({k: vault[i][k] for k in ("id", "kind", "value")} for i in ids),
+        key=lambda f: (order[f["kind"]], f["value"]),
+    )
+
+
+def full_name(fields: list[dict]) -> str:
+    by_kind = {}
+    for f in fields:
+        by_kind.setdefault(f["kind"], f["value"])
+    if "name" in by_kind and len(by_kind["name"].split()) > 1:
+        return by_kind["name"]
+    if by_kind.get("first_name") and by_kind.get("last_name"):
+        return " ".join(
+            by_kind[k] for k in ("first_name", "middle_name", "last_name") if by_kind.get(k)
+        )
+    raise HTTPException(422, "Choose your full name so brokers can find your record.")
+
+
+def digest(fields: list[dict], sender: str, plan: dict) -> str:
+    """What an adult approved. Any change here needs a new approval."""
+    material = {
+        "letter": LETTER_VERSION,
+        "sender": sender.lower(),
+        "fields": [[f["id"], f["kind"], f["value"]] for f in fields],
+        "groups": sorted(plan["groups"]),
+        "include_new": plan["include_new"],
+        "repeat_days": plan["repeat_days"],
+        "daily": plan["daily"],
+        "summary": plan["summary"],
+        "routes": sorted(plan["routes"]),
+    }
+    return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
+
+
+def subject_line(reference: str) -> str:
+    return f"Privacy request: delete my data and opt me out [FP-{reference}]"
+
+
+def letter(names, fields: list[dict], sender: str, *, reminder: str | None = None) -> str:
+    person = full_name(fields)
+    lines = [f"Name: {person}", f"Email: {sender}"]
+    seen = {sender.lower()}
+    for f in fields:
+        if f["kind"] in NAMES or f["value"].lower() in seen:
+            continue
+        seen.add(f["value"].lower())
+        lines.append(f"{LABELS[f['kind']]}: {f['value']}")
+    brands = ", ".join(names[:6]) + (" and affiliated brands" if len(names) > 6 else "")
+    opening = (
+        f"I wrote to you on {reminder} and have not received an outcome. My request is below."
+        if reminder
+        else "I am writing on my own behalf about my personal information."
+    )
+    return "\n".join(
+        [
+            "Hello,",
+            "",
+            opening,
+            "",
+            f"For {brands}, please:",
+            "",
+            "1. Delete the personal information you hold about me.",
+            "2. Stop selling and sharing it, and opt me out of future collection.",
+            "3. Keep only the minimum needed to honor this request.",
+            "4. Reply to this email with the outcome.",
+            "",
+            "Please apply every privacy law that covers me. Where none does, I ask that you",
+            "honor this voluntarily.",
+            "",
+            "Details to find my record:",
+            *lines,
+            "",
+            "Use these details only for this request. Please do not add me to a mailing list or",
+            "create an account. If you cannot find a match, please say so.",
+            "",
+            "Thank you,",
+            person,
+            "",
+        ]
+    )
+
+
+def _selected(groups) -> list[str]:
+    return sorted(r.id for r in routes.book().values() if r.group in groups)
+
+
+def mailbox_settings(row: Mailbox) -> dict:
+    return unseal(row.encrypted, f"mailbox:{row.profile_id}:{row.revision}")
+
+
+def terms(row: Grant) -> dict:
+    return unseal(row.encrypted, f"grant:{row.profile_id}")
+
+
+def standing(db: Session, profile: Profile) -> tuple[dict, list[dict], str]:
+    """The current, still-valid approval, or 409. Call in every sending transaction."""
+    grant = db.get(Grant, profile.id)
+    box = db.get(Mailbox, profile.id)
+    if not grant or not grant.enabled or not box:
+        raise HTTPException(409, "Autopilot is off")
+    plan = terms(grant)
+    fields = _values(profile, plan["fields"])
+    sender = mailbox_settings(box)["address"]
+    if digest(fields, sender, plan) != plan["digest"]:
+        raise HTTPException(409, "Your details changed. Review Autopilot before it continues.")
+    return plan, fields, sender
+
+
+def allowed_routes(plan: dict) -> dict[str, routes.Route]:
+    """Approved mailboxes that still ship. New ones join only with the adult's opt-in."""
+    known = set(plan["routes"])
+    return {
+        key: route
+        for key, route in routes.book().items()
+        if route.group in plan["groups"] and (key in known or plan["include_new"])
+    }
+
+
+def paused(db: Session, route: routes.Route) -> bool:
+    from app.cases import scope
+
+    stops = set(json.loads(ops.installation(db).paused))
+    return any(stops.intersection(scope(bid)) for bid in route.brokers)
+
+
+def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
+    """Create missing requests and start the next cycle when it is due."""
+    latest, contacted = {}, {}
+    for row in db.scalars(
+        select(Outreach).where(Outreach.profile_id == profile.id).order_by(Outreach.cycle)
+    ):
+        latest[row.route_id] = row
+        details = unseal(row.encrypted, row.context)
+        if row.sent_at and row.state != "bounced":
+            for bid in details["brokers"]:
+                contacted[bid] = max(contacted.get(bid, 0), row.sent_at)
+    created = 0
+    repeat = plan["repeat_days"] * DAY
+    ordered = sorted(allowed_routes(plan).values(), key=lambda r: (r.rank, r.names[0], r.id))
+    for position, route in enumerate(ordered):
+        row = latest.get(route.id)
+        if row:
+            if row.state in ("queued", "sending", "skipped", "bounced"):
+                continue
+            if not row.sent_at or at < row.sent_at + repeat:
+                continue
+        elif all(at < contacted.get(bid, -repeat) + repeat for bid in route.brokers):
+            continue  # The contact moved. This broker already has a current request.
+        entry = Outreach(
+            id=uid(),
+            profile_id=profile.id,
+            route_id=route.id,
+            cycle=row.cycle + 1 if row else 1,
+            created_at=at,
+            due_at=at - len(ordered) + position,  # Ready now, most exposed first.
+            state="queued",
+        )
+        entry.encrypted = seal(
+            {"brokers": list(route.brokers), "names": list(route.names), "reply": None},
+            entry.context,
+        )
+        db.add(entry)
+        created += 1
+    db.flush()
+    return created
+
+
+def note_reply(db: Session, row: Outreach, category: str, sender: str, at: int):
+    """Apply one correlated reply. Later mail cannot undo an outcome with a receipt."""
+    outcome = {
+        "done": "done",
+        "no_record": "no_record",
+        "needs_you": "needs_you",
+        "denied": "denied",
+        "bounced": "bounced",
+        "acknowledged": "acknowledged",
+    }[category]
+    details = unseal(row.encrypted, row.context)
+    details["reply"] = {"from": sender, "category": category, "at": at}
+    row.encrypted = seal(details, row.context)
+    row.reply_at = at
+    if row.state in ("skipped", "queued", "resolved"):
+        return
+    if outcome == "acknowledged" and row.state not in ("sent", "uncertain", "acknowledged"):
+        return
+    if outcome == "bounced" and row.state in SETTLED + ATTENTION:
+        return
+    was = row.state
+    row.state = outcome
+    if outcome in ATTENTION and was not in ATTENTION:
+        ops.task(db, row.profile_id, "autopilot_reply", details["brokers"][0], reference=row.id)
+    elif outcome not in ATTENTION:
+        close_task(db, row)
+    audit(db, None, row.profile_id, "autopilot." + outcome, row.id)
+
+
+def close_task(db: Session, row: Outreach):
+    for task in db.scalars(
+        select(Task).where(
+            Task.profile_id == row.profile_id,
+            Task.kind == "autopilot_reply",
+            Task.active_key.endswith("/" + row.id),
+        )
+    ):
+        task.completed_at, task.active_key = now(), None
+
+
+def counts(db: Session, pid: str) -> dict:
+    """Brokers by the state of their latest request."""
+    newest = (
+        select(Outreach.route_id, func.max(Outreach.cycle).label("cycle"))
+        .where(Outreach.profile_id == pid)
+        .group_by(Outreach.route_id)
+        .subquery()
+    )
+    states = Counter(
+        db.scalars(
+            select(Outreach.state)
+            .join(
+                newest,
+                (newest.c.route_id == Outreach.route_id) & (newest.c.cycle == Outreach.cycle),
+            )
+            .where(Outreach.profile_id == pid)
+        )
+    )
+    sent = db.scalar(
+        select(func.count())
+        .select_from(Outreach)
+        .where(Outreach.profile_id == pid, Outreach.sent_at.is_not(None))
+    )
+    return {
+        "total": sum(states.values()),
+        "queued": states["queued"] + states["sending"],
+        "waiting": sum(states[s] for s in WAITING),
+        "settled": sum(states[s] for s in SETTLED),
+        "attention": sum(states[s] for s in ATTENTION),
+        "undelivered": states["bounced"] + states["uncertain"],
+        "skipped": states["skipped"],
+        "sent_ever": sent,
+    }
+
+
+def overview(db: Session, profile: Profile) -> dict:
+    grant = db.get(Grant, profile.id)
+    box = db.get(Mailbox, profile.id)
+    checks = set(
+        db.scalars(
+            select(GuidedCheck.broker_id).where(
+                GuidedCheck.profile_id == profile.id, GuidedCheck.due_at > now()
+            )
+        )
+    )
+    priority = [site for site in routes.guided() if site["priority"]]
+    result = {
+        "available": settings.email or settings.demo,
+        "simulated": settings.demo,
+        "enabled": bool(grant and grant.enabled),
+        "approved": bool(grant),
+        "review": None,
+        "mailbox": box.status if box else None,
+        "counts": counts(db, profile.id),
+        "guided_done": sum(site["id"] in checks for site in priority),
+        "guided_total": len(priority),
+    }
+    if result["enabled"]:
+        try:
+            standing(db, profile)
+        except HTTPException as exc:
+            result["review"] = exc.detail
+    return result
+
+
+def _mask(kind: str, value: str) -> str:
+    if kind == "email":
+        name, _, host = value.partition("@")
+        return name[:2] + "•••@" + host
+    if kind == "phone":
+        return "•••" + re.sub(r"\D", "", value)[-4:]
+    return value
+
+
+def _owner(db, user, pid) -> Profile:
+    return access(db, user, pid, owner_only=True)
+
+
+def _available():
+    if settings.demo:
+        raise HTTPException(409, "The demo is simulated. No mailbox can be connected.")
+    if not settings.email:
+        raise HTTPException(409, "Autopilot is turned off on this server. Set FP_EMAIL=true.")
+
+
+@router.get("")
+def state(
+    profile_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    profile = _owner(db, user, profile_id)
+    grant = db.get(Grant, profile.id)
+    box = db.get(Mailbox, profile.id)
+    book = routes.book()
+    checks = {
+        c.broker_id: c
+        for c in db.scalars(select(GuidedCheck).where(GuidedCheck.profile_id == profile.id))
+    }
+    fields = [f for f in identifiers(profile) if f["kind"] in SHAREABLE]
+    plan = terms(grant) if grant else None
+    requests = []
+    seen = set()
+    for row in db.scalars(
+        select(Outreach)
+        .where(Outreach.profile_id == profile.id)
+        .order_by(Outreach.cycle.desc(), Outreach.due_at)
+    ):
+        if row.route_id in seen:
+            continue
+        seen.add(row.route_id)
+        details = unseal(row.encrypted, row.context)
+        route = book.get(row.route_id)
+        requests.append(
+            {
+                "id": row.id,
+                "names": details["names"],
+                "group": route.group if route else None,
+                "mailbox": route.mailbox if route else None,
+                "state": row.state,
+                "cycle": row.cycle,
+                "sent_at": row.sent_at,
+                "reminded_at": row.reminded_at,
+                "reply": details["reply"],
+            }
+        )
+    return overview(db, profile) | {
+        "address": mailbox_settings(box)["address"] if box else None,
+        "mailbox_error": box.error if box else None,
+        "checked_at": box.checked_at if box else None,
+        "plan": {k: v for k, v in plan.items() if k not in ("digest", "routes")} if plan else None,
+        "granted_at": grant.granted_at if grant else None,
+        "fields": [
+            {"id": f["id"], "kind": f["kind"], "value": _mask(f["kind"], f["value"])}
+            for f in fields
+        ],
+        "groups": [
+            {
+                "id": key,
+                "label": label,
+                "detail": detail,
+                "count": sum(r.group == key for r in book.values()),
+                "default": key in routes.DEFAULT_GROUPS,
+            }
+            for key, (label, detail) in routes.GROUPS.items()
+        ],
+        "requests": requests,
+        "guided": [
+            {
+                **site,
+                "done_at": checks[site["id"]].done_at if site["id"] in checks else None,
+                "due_at": checks[site["id"]].due_at if site["id"] in checks else None,
+            }
+            for site in routes.guided()
+        ],
+        "california": any(
+            f["kind"] == "state" and f["value"].strip().lower() in ("ca", "california")
+            for f in fields
+        ),
+    }
+
+
+@router.post("/mailbox")
+def connect(
+    body: Connect,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    _available()
+    profile = ops.guard(db, _owner(db, user, body.profile_id))
+    host = body.address.rpartition("@")[2].lower()
+    if body.provider == "custom":
+        if not body.imap_host or not body.smtp_host:
+            raise HTTPException(422, "Enter both mail server names")
+        server = (body.imap_host, body.smtp_host, body.smtp_port)
+    else:
+        if host in UNSUPPORTED:
+            raise HTTPException(
+                422,
+                "This provider no longer accepts app passwords. Use Gmail, iCloud, Yahoo or Fastmail.",
+            )
+        match = body.provider
+        if match == "auto":
+            match = next((key for key, p in PROVIDERS.items() if host in p[3]), None)
+        if not match:
+            raise HTTPException(422, "Choose your mail provider or enter its server names")
+        server = PROVIDERS[match][:3]
+    for other in db.scalars(select(Mailbox).where(Mailbox.profile_id != profile.id)):
+        if mailbox_settings(other)["address"].lower() == body.address.lower():
+            raise HTTPException(409, "Use a separate address for each adult")
+    row = db.get(Mailbox, profile.id)
+    if row:
+        db.delete(row)
+        db.flush()
+    row = Mailbox(profile_id=profile.id, revision=uid(), status="pending", cursor=0, retry_at=0)
+    # Google shows app passwords in groups of four. The spaces are not part of it.
+    password = body.password.replace(" ", "") if server[1].startswith("smtp.g") else body.password
+    row.encrypted = seal(
+        {
+            "address": body.address,
+            "password": password,
+            "imap": server[0],
+            "smtp": server[1],
+            "port": server[2],
+        },
+        f"mailbox:{profile.id}:{row.revision}",
+    )
+    db.add(row)
+    audit(db, user.id, profile.id, "mailbox.connected")
+    return {"status": "pending"}
+
+
+@router.post("/mailbox/remove")
+def disconnect(
+    body: Subject,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    profile = _owner(db, user, body.profile_id)
+    ops.installation(db, lock=True)
+    if row := db.get(Mailbox, profile.id):
+        db.delete(row)
+    if grant := db.get(Grant, profile.id):
+        grant.enabled = False
+    audit(db, user.id, profile.id, "mailbox.removed")
+    return {"ok": True}
+
+
+def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dict], str]:
+    box = db.get(Mailbox, profile.id)
+    if not box or box.status != "ok":
+        raise HTTPException(409, "Connect your mailbox first")
+    plan = body.model_dump(
+        include={"fields", "groups", "include_new", "summary", "daily", "repeat_days"}
+    )
+    plan["groups"] = sorted(set(plan["groups"]))
+    plan["routes"] = _selected(plan["groups"])
+    fields = _values(profile, plan["fields"])
+    sender = mailbox_settings(box)["address"]
+    plan["digest"] = digest(fields, sender, plan)
+    return plan, fields, sender
+
+
+@router.post("/preview")
+def preview(
+    body: Plan,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    _available()
+    profile = ops.guard(db, _owner(db, user, body.profile_id))
+    plan, fields, sender = _proposal(db, profile, body)
+    return {
+        "token": plan["digest"],
+        "recipients": len(plan["routes"]),
+        "days": -(-len(plan["routes"]) // plan["daily"]),
+        "subject": subject_line("your-reference"),
+        "letter": letter(("Example Broker",), fields, sender),
+    }
+
+
+@router.post("/enable")
+def enable(
+    body: Approve,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    _available()
+    profile = ops.guard(db, _owner(db, user, body.profile_id))
+    plan, _, _ = _proposal(db, profile, body)
+    if plan["digest"] != body.token:
+        raise HTTPException(409, "Something changed. Review the letter again before approving.")
+    grant = db.get(Grant, profile.id)
+    if not grant:
+        grant = Grant(profile_id=profile.id, summary_at=now(), next_send_at=0)
+        db.add(grant)
+    grant.enabled, grant.granted_at = True, now()
+    grant.encrypted = seal(plan, f"grant:{profile.id}")
+    # Requests queued under an earlier, wider approval must not go out.
+    keep = allowed_routes(plan)
+    for row in db.scalars(select(Outreach).filter_by(profile_id=profile.id, state="queued")):
+        if row.route_id not in keep:
+            db.delete(row)
+    db.flush()
+    enqueue(db, profile, plan, now())
+    audit(db, user.id, profile.id, "autopilot.approved")
+    return overview(db, profile)
+
+
+@router.post("/switch")
+def switch(
+    body: Switch,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    profile = _owner(db, user, body.profile_id)
+    ops.installation(db, lock=True)
+    grant = db.get(Grant, profile.id)
+    if not grant:
+        raise HTTPException(409, "Approve Autopilot first")
+    grant.enabled = body.enabled
+    if body.enabled:
+        _available()
+        ops.guard(db, profile)
+        db.flush()
+        standing(db, profile)
+    audit(db, user.id, profile.id, "autopilot.resumed" if body.enabled else "autopilot.paused")
+    return overview(db, profile)
+
+
+@router.post("/requests/{rid}")
+def settle(
+    rid: str,
+    body: Settle,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    profile = _owner(db, user, body.profile_id)
+    row = db.scalar(select(Outreach).filter_by(profile_id=profile.id, id=rid).with_for_update())
+    if not row:
+        raise HTTPException(404, "Request unavailable")
+    if body.action == "skip" and row.state == "queued":
+        row.state = "skipped"
+    elif body.action == "resolve" and row.state in (*ATTENTION, *WAITING, "bounced", "uncertain"):
+        row.state = "resolved"
+        close_task(db, row)
+    else:
+        raise HTTPException(409, "This request has already moved on. Refresh and try again.")
+    audit(db, user.id, profile.id, "autopilot." + row.state, row.id)
+    return {"state": row.state}
+
+
+@router.post("/guided")
+def guided(
+    body: Done,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    profile = _owner(db, user, body.profile_id)
+    if body.broker_id not in {site["id"] for site in routes.guided()}:
+        raise HTTPException(404, "Unknown site")
+    row = db.get(GuidedCheck, (profile.id, body.broker_id))
+    if row:
+        db.delete(row)
+        db.flush()
+    if body.done:
+        db.add(
+            GuidedCheck(
+                profile_id=profile.id,
+                broker_id=body.broker_id,
+                done_at=now(),
+                due_at=now() + 180 * DAY,
+            )
+        )
+    audit(db, user.id, profile.id, "guided." + ("done" if body.done else "reopened"))
+    return {"ok": True}
+
+
+def after_restore(db: Session):
+    """A restored ledger may miss later sends. Require a new approval and credentials."""
+    db.execute(update(Grant).values(enabled=False))
+    db.execute(update(Mailbox).values(status="failed", error="restored"))
+    db.execute(update(Outreach).where(Outreach.state == "sending").values(state="uncertain"))

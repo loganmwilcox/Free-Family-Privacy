@@ -1,0 +1,157 @@
+[
+ {
+  "id": "intelius",
+  "url": "https://suppression.peopleconnect.us/",
+  "covers": [
+   "truthfinder",
+   "instantcheckmate",
+   "ussearch",
+   "optery-21241",
+   "optery-21239"
+  ],
+  "minutes": 10,
+  "note": "One request to PeopleConnect suppresses name searches across its people-search brands. Needs your date of birth and a code sent to an email or phone on the record."
+ },
+ {
+  "id": "whitepages",
+  "url": "https://www.whitepages.com/suppression-requests",
+  "covers": [
+   "411-com"
+  ],
+  "minutes": 5,
+  "note": "Paste the address of your listing. Expect an automated call with a code."
+ },
+ {
+  "id": "beenverified",
+  "url": "https://www.beenverified.com/app/optout/search",
+  "covers": [
+   "peoplelooker",
+   "optery-21418",
+   "optery-21445",
+   "optery-21396"
+  ],
+  "minutes": 5,
+  "note": "Search, select your record, then confirm by email. Check the sister sites afterward."
+ },
+ {
+  "id": "spokeo",
+  "url": "https://www.spokeo.com/optout",
+  "covers": [
+   "optery-21232"
+  ],
+  "minutes": 3,
+  "note": "Paste the address of your listing and confirm by email."
+ },
+ {
+  "id": "truepeoplesearch",
+  "url": "https://www.truepeoplesearch.com/removal",
+  "covers": [],
+  "minutes": 3,
+  "note": "Search for yourself, open the record and choose remove. Confirm by email."
+ },
+ {
+  "id": "fastpeoplesearch",
+  "url": "https://www.fastpeoplesearch.com/removal",
+  "covers": [],
+  "minutes": 3,
+  "note": "Search for yourself, open the record and choose remove. Confirm by email."
+ },
+ {
+  "id": "radaris",
+  "url": "https://radaris.com/control/privacy",
+  "covers": [],
+  "minutes": 10,
+  "note": "Often returns. Recheck when the reminder comes back."
+ },
+ {
+  "id": "mylife",
+  "url": "https://www.mylife.com/privacyrequest",
+  "covers": [],
+  "minutes": 5,
+  "note": "Use the privacy request form. No membership is needed."
+ },
+ {
+  "id": "peoplefinders",
+  "url": "https://www.peoplefinders.com/opt-out",
+  "covers": [],
+  "minutes": 3,
+  "note": "Select your record and confirm by email."
+ },
+ {
+  "id": "usphonebook",
+  "url": "https://www.usphonebook.com/removal",
+  "covers": [],
+  "minutes": 3,
+  "note": "Search by phone number, then remove the record."
+ },
+ {
+  "id": "thatsthem",
+  "url": "https://thatsthem.com/optout",
+  "covers": [],
+  "minutes": 3,
+  "note": "Enter the details exactly as listed."
+ },
+ {
+  "id": "familytreenow",
+  "url": "https://www.familytreenow.com/optout",
+  "covers": [],
+  "minutes": 3,
+  "note": "Select your record and choose opt out."
+ },
+ {
+  "id": "clustrmaps",
+  "url": "https://clustrmaps.com/bl/opt-out",
+  "covers": [],
+  "minutes": 3,
+  "note": "Address-based listing. Search by your street."
+ },
+ {
+  "id": "optery-21234",
+  "url": "https://www.cyberbackgroundchecks.com/removal",
+  "covers": [],
+  "minutes": 3,
+  "note": "Search, open the record, then confirm by email."
+ },
+ {
+  "id": "optery-21212",
+  "url": "https://www.smartbackgroundchecks.com/optout",
+  "covers": [],
+  "minutes": 3,
+  "note": "Search, open the record, then confirm by email."
+ },
+ {
+  "id": "optery-21237",
+  "url": "https://www.advancedbackgroundchecks.com/opt-out",
+  "covers": [],
+  "minutes": 3,
+  "note": "Search, open the record, then confirm by email."
+ },
+ {
+  "id": "optery-21224",
+  "url": "https://www.searchpeoplefree.com/opt-out",
+  "covers": [],
+  "minutes": 3,
+  "note": "Search, open the record, then confirm by email."
+ },
+ {
+  "id": "optery-21436",
+  "url": "https://infotracer.com/optout/",
+  "covers": [],
+  "minutes": 5,
+  "note": "Run the search inside the opt-out page."
+ },
+ {
+  "id": "optery-22236",
+  "url": "https://www.idcrawl.com/remove-my-information",
+  "covers": [],
+  "minutes": 3,
+  "note": "Paste the address of your profile page."
+ },
+ {
+  "id": "optery-21374",
+  "url": "https://dashboard.propertyrecs.com/opt-out",
+  "covers": [],
+  "minutes": 3,
+  "note": "Property records tied to your name."
+ }
+]

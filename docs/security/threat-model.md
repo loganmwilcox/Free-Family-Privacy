@@ -36,6 +36,24 @@ Treat a valid household password before MFA enrollment as a restricted session. 
 
 Treat read-only mailbox access as a sensitive external dependency. The mailbox operator can observe the account, alias and search window. Use one dedicated, narrowly scoped account per adult where possible. Authorize polling only for operator-configured public TLS hosts, distinct aliases and active cases with reviewed senders. Resolve each destination once and reject nonpublic addresses. Retrieve minimal headers first, require the exact adult alias and an unambiguous active thread, and recheck consent, pauses and case status at ingestion. Bound message and batch sizes. Keep message bytes transient. Email classification provides a review task only. A forged From or Date field can create a misleading review item even when it resembles a real reply. Manual provider verification remains necessary.
 
+## Autopilot mail boundary
+
+Autopilot is the one component that discloses household data to third parties. It ships switched off. `FP_EMAIL=true` makes it available. Each adult must then connect a mailbox and approve an exact letter, field list and recipient group.
+
+| Risk | Control | Residual |
+| --- | --- | --- |
+| Mail reaches the wrong party | Recipients come only from the checksummed route book in the release. The default group uses the contact a broker filed with the California regulator. Other groups are separate, labeled and off by default. No recipient is accepted from the browser, an import, a reply or a model. | A filed contact can be outdated or misfiled. Some brokers learn an address they did not have. |
+| Approval drifts from what is sent | The grant holds a digest of the letter version, chosen fields and their values. Editing any of them stops sending until a new approval. New routes in a release are held unless the adult opted in to them. | An operator who changes the code can change behavior. |
+| Consent is withdrawn mid-run | Emergency stop, profile pause, broker pause, consent and grant are checked in the transaction that claims each message. | A message already handed to the mail provider cannot be recalled. |
+| Duplicate or uncertain delivery | Intent is committed before connecting. Failure before message data is sent is retried. Any failure after that point is recorded as uncertain and never resent in that cycle. One request per adult, mailbox and cycle, enforced by a unique constraint. | A broker may receive nothing and the household sees "uncertain". |
+| Hostile reply | Replies correlate only through a random reference that was sent to one recipient. Text is reduced to a category in memory. No markup is rendered, link followed, attachment opened, or field disclosed in response. | A recipient can lie. "Broker reported done" is a claim, never verified removal. |
+| Mailbox credential theft | App password sealed with the vault key, bound to the profile, never returned by the API. The API and scheduler have no internet route. Only the courier container does. | The courier process holds the vault key and has general egress. Destinations are confined in code to public addresses on ports 465, 587 and 993, not by a network proxy. |
+| Mailbox contents | The courier reads headers of mail that arrives after connection to find replies, in memory. It fetches a body only when a known reference matches, or for a bounce notice. Nothing else is stored. | An app password normally grants the whole mailbox. Use a dedicated address. |
+
+## Loopback household mode
+
+`http://localhost` and `http://127.0.0.1` are accepted for household use because the gateway publishes only on loopback. Every other origin must be HTTPS. Another account or malware on the same computer is outside this boundary.
+
 ## Incident procedure
 
 Isolate the host and stop workers and outbound mail first. Revoke sessions and outstanding delegations. Record affected time ranges, owner IDs and action IDs in restricted incident notes. Preserve minimal evidence separately. Assume any key available to a compromised process is exposed. Rebuild from reviewed sources, rotate affected secrets, re-encrypt recoverable data offline and restore a known-good backup with external access still disabled. Reconcile uncertain submissions manually. Notify each affected adult and assess any applicable notification duties. Restored authorization may be stale. Reconfirm consent, stops, destinations and pending work before resuming operations.

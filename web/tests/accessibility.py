@@ -17,6 +17,7 @@ from playwright.sync_api import Page, expect, sync_playwright
 AXE = Path(__file__).resolve().parents[1] / "node_modules/axe-core/axe.min.js"
 PAGES = (
     "Overview",
+    "Autopilot",
     "Family",
     "Exposures",
     "Brokers",

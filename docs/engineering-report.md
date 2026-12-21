@@ -1,5 +1,7 @@
 # Family Privacy · Phase 1 engineering report
 
+> **Historical.** This report covers 0.1.0. Version 0.2.0 added outbound email through [Autopilot](operations/autopilot.md). Statements below that nothing can be sent no longer apply. See the [change log](../CHANGELOG.md).
+
 ## Release decision
 
 **Suitable for local evaluation with synthetic data. Keep the existing privacy subscription.** The household can organize findings and requests, control access, track deadlines and preserve evidence. Automatic discovery, suppression and independent checks against real brokers remain unavailable.

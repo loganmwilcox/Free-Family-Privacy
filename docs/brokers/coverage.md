@@ -1,6 +1,24 @@
 # Coverage and evidence
 
-Family Privacy includes **648 reconstructed standard candidates** and **303 custom-removal candidates** from the baseline. Another 1,189 current leads and one historical-only lead widen the research queue. These 2,141 records are neither a count of independent controllers nor a measurement of removal success.
+## Routes that receive requests
+
+[`app/routes.py`](../../app/routes.py) builds the list from checksummed files in the release. Run `python -m app.routes` for current counts.
+
+| Group | Requirement | Contacts |
+| --- | --- | ---: |
+| Registered | The broker filed this mailbox with the California regulator | 493 |
+| Corroborated | On the broker's own domain and in both directories | 47 |
+| Extended | On the broker's own domain and in one directory | 356 |
+| European | As above, for brokers mainly active in Europe | 81 |
+
+Personal mailboxes of named employees are left out, even when filed. A filed contact always wins over a directory. Brokers that share a mailbox get one request. Local overlays cannot add a recipient. Only the first group is selected by default.
+
+Filing shows who published the contact. It does not show that the mailbox works or that the broker complies. No route has been tested live, so every `contact_validated` flag below remains zero.
+
+## Catalog
+
+
+Family Privacy includes **648 reconstructed standard candidates** and **303 custom-removal candidates** from the baseline. Another 1,189 current leads and one historical-only lead widen the research queue. Version 0.2.0 added 19 registered brokers that neither directory lists. These 2,160 records are neither a count of independent controllers nor a measurement of removal success.
 
 ## Use the registry
 
@@ -20,7 +38,7 @@ python -m app.registry --matrix
 
 | Capability | Bundled real candidates | Evidence needed |
 | --- | ---: | --- |
-| Cataloged | 2,141 | Traceable candidate identity |
+| Cataloged | 2,160 | Traceable candidate identity |
 | Researched | 40 | Dated secondary review and individual human guidance, including 34 standard targets |
 | Contact validated | 0 | Current authoritative destination, ownership and product scope checked |
 | Discoverable | 0 | Permitted, repeatable discovery with recognized error states |
@@ -30,7 +48,7 @@ python -m app.registry --matrix
 | Independently verifiable | 0 | Repeatable checks with completeness and freshness evidence |
 | Broker confirmation only | 0 | Tested authenticated, correlated response and scope handling |
 | Operationally tested | 0 | Labeled evidence for an authorized live run on the current version |
-| Unsupported | 2,141 | No commissioned integration. Manual tasks and research remain available |
+| Unsupported | 2,160 | No commissioned integration. Manual tasks and research remain available |
 | Retired | 0 | Authoritative evidence of retirement |
 
 The categories overlap. Human research notes and local checklists do not qualify as assisted removal. A domain matching a California registration adds a clue, without changing these flags. The UI uses `health` to show whether a domain is known and whether an adapter is healthy. The matrix's `unsupported` includes every real candidate without a commissioned integration, including rows labeled `unverified`. Synthetic fixtures and household custom targets stay outside these published counts.

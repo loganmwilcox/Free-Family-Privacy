@@ -828,7 +828,7 @@ main > *,
   grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: clamp(13px, 1vw, 16px) 5px;
 }
-.metrics button {
+.metrics > * {
   flex-direction: column;
   border-radius: 0;
   text-align: left;
@@ -839,15 +839,15 @@ main > *,
   letter-spacing: -0.028em;
   font-weight: 540;
 }
-.metrics button + button {
+.metrics > * + * {
   border-left: 1px solid var(--line);
 }
-.metrics button > span {
+.metrics > * > span {
   display: flex;
   align-items: center;
   gap: clamp(9px, 1vw, 16px);
 }
-.metrics button strong {
+.metrics > * strong {
   font-size: clamp(38px, 3.39vw, 54px);
   font-weight: 735;
   line-height: 1.07;
@@ -1234,7 +1234,7 @@ dialog.mobile-menu .brand-line {
     gap: 16px;
     padding-inline: 0;
   }
-  .metrics button {
+  .metrics > * {
     font-size: 15px;
     padding-inline: 14px;
   }
@@ -1263,7 +1263,7 @@ dialog.mobile-menu .brand-line {
   .ring-panel {
     gap: 12px;
   }
-  .metrics button {
+  .metrics > * {
     font-size: 14px;
   }
   .metrics .tile {
@@ -1306,10 +1306,10 @@ dialog.mobile-menu .brand-line {
   }
 }
 @media (max-width: 810px) {
-  .metrics button {
+  .metrics > * {
     padding-inline: 12px;
   }
-  .metrics button > span {
+  .metrics > * > span {
     gap: 7px;
   }
   .metrics .tile {
@@ -1386,17 +1386,17 @@ dialog.mobile-menu .brand-line {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: 3px 0;
   }
-  .metrics button {
+  .metrics > * {
     padding: 14px 16px;
     gap: 5px;
   }
-  .metrics button strong {
+  .metrics > * strong {
     font-size: 34px;
   }
-  .metrics button:nth-child(3) {
+  .metrics > *:nth-child(3) {
     border-left: 0;
   }
-  .metrics button:nth-child(n + 3) {
+  .metrics > *:nth-child(n + 3) {
     border-top: 1px solid var(--line);
   }
   .charts,
@@ -1504,18 +1504,18 @@ dialog.mobile-menu .brand-line {
   h2 {
     font-size: 19px;
   }
-  .metrics button {
+  .metrics > * {
     font-size: 13px;
     padding-inline: 12px;
   }
-  .metrics button > span {
+  .metrics > * > span {
     gap: 6px;
   }
   .metrics .tile {
     width: 28px;
     height: 28px;
   }
-  .metrics button strong {
+  .metrics > * strong {
     font-size: 32px;
   }
   .row {
@@ -1574,7 +1574,7 @@ dialog.mobile-menu .brand-line {
   .switcher > .quiet {
     font-size: 13px;
   }
-  .metrics button {
+  .metrics > * {
     padding-inline: 8px;
     font-size: 12px;
   }
@@ -1630,4 +1630,207 @@ dialog.mobile-menu .brand-line {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+a.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 550;
+  font-size: 0.94em;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  position: relative;
+}
+a.button:hover {
+  background: var(--hover);
+  border-color: var(--neutral);
+}
+a.button.primary {
+  background: var(--brand);
+  border-color: transparent;
+  color: white;
+}
+a.button.mini {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 0.9em;
+}
+.progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--line);
+}
+.progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.progress::-webkit-progress-value {
+  background: var(--chart);
+  border-radius: 8px;
+}
+.progress::-moz-progress-bar {
+  background: var(--chart);
+  border-radius: 8px;
+}
+.pilot-card,
+.drop {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.4vw, 22px);
+  padding: var(--pad-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.pilot-card > div,
+.drop > div {
+  flex: 1;
+  min-width: 0;
+}
+.pilot-card h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pilot-card p {
+  margin: 4px 0 0;
+}
+.pilot-card .progress {
+  margin-top: 12px;
+}
+.pilot-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 14px;
+  background: var(--brand);
+  color: white;
+}
+.pilot-icon svg {
+  width: 28px;
+  height: 28px;
+}
+.drop.highlight {
+  border-color: var(--accent);
+}
+.drop p {
+  margin-top: 4px;
+}
+.metric {
+  display: flex;
+}
+.steps {
+  list-style: none;
+  padding: 0;
+}
+.step {
+  display: flex;
+  gap: 18px;
+  padding-bottom: 26px;
+  position: relative;
+}
+.step:last-child {
+  padding-bottom: 0;
+}
+.step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 40px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--line);
+}
+.step > div {
+  flex: 1;
+  min-width: 0;
+  padding-top: 5px;
+}
+.step-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--active);
+  color: var(--accent);
+  font-weight: 700;
+}
+.step.complete .step-mark {
+  background: var(--green-bg);
+  color: var(--green-fg);
+}
+fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+legend {
+  font-weight: 640;
+  padding: 0;
+  margin-bottom: 10px;
+}
+.block {
+  display: block;
+}
+pre.letter {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 340px;
+  overflow: auto;
+  font-family: inherit;
+  font-size: 0.94em;
+}
+.reference {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .pilot-card,
+  .drop {
+    flex-wrap: wrap;
+  }
+  .pilot-card > button,
+  .drop > a.button {
+    width: 100%;
+  }
+  .row .buttons {
+    justify-content: flex-end;
+  }
+}
+.qr {
+  width: min(220px, 100%);
+  border-radius: 10px;
+  align-self: center;
+}
+.pilot-card h2 .pill {
+  font-size: 13px;
 }

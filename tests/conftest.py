@@ -41,6 +41,7 @@ def db(tmp_path, monkeypatch):
 
     for module in (
         "auth",
+        "autopilot",
         "targets",
         "identity",
         "models",

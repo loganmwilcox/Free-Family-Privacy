@@ -3,6 +3,7 @@ import type { State, Broker } from "./contracts";
 
 export const pages = [
   "Overview",
+  "Autopilot",
   "Family",
   "Exposures",
   "Brokers",

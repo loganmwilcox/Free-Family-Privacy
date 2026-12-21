@@ -14,14 +14,14 @@ from app.config import settings
 def test_pinned_inventory_reconciliation_and_maturity():
     records = registry.load_catalog()
     report = registry.coverage(records)
-    assert len(records) == len({r["id"] for r in records}) == 2141
+    assert len(records) == len({r["id"] for r in records}) == 2160
     assert report["tiers"] == {
         "Core": 162,
         "Extended": 179,
         "Ultimate": 80,
         "Expanded Reach": 227,
         "Custom Removals": 303,
-        "Additional": 1189,
+        "Additional": 1208,
         "Historical": 1,
     }
     assert report["sources"] == {
@@ -29,7 +29,7 @@ def test_pinned_inventory_reconciliation_and_maturity():
         "delistd": 1455,
         "historical": 2,
         "reconstruction": 10,
-        "cppa-2026": 23,
+        "cppa-2026": 42,
     }
     assert report["capabilities"]["researched"] == 40
     for field in set(registry.CAPABILITIES) - {"cataloged", "researched", "unsupported"}:
@@ -170,7 +170,7 @@ Spokeo,spokeo.com,Ultimate,,https://unrelated.test/claim,,true,true,other
     path.write_bytes(data)
     monkeypatch.setattr(settings, "catalog_file", str(path))
     assert registry.reconcile("Synthetic Site") == local["id"]
-    assert len(registry.load_catalog()) == 2142
+    assert len(registry.load_catalog()) == 2161
     assert registry.get_broker("spokeo")["opt_out_url"] is None
     # No mutable caller reference or unreviewed hot update.
     registry.get_broker("spokeo")["sources"].clear()
@@ -243,7 +243,7 @@ def test_offline_guidance_and_host_filings_are_separate():
     assert all(set(row) == {"host", "filing"} for row in filings)
     assert len({row["host"] for row in filings}) == 641
     assert len({row["filing"] for row in filings}) == 602
-    assert registry.coverage(rows)["registry_host_matches"] == 767
+    assert registry.coverage(rows)["registry_host_matches"] == 787
     for row in rows:
         if row["researched"]:
             assert all(
@@ -305,5 +305,5 @@ def test_broker_api_real_reference_queues_local_review_only(client, db, monkeypa
     assert client.post("/api/scan", json=body).status_code == 409
     state = client.get("/api/state").json()
     assert all("claims" not in item for item in state["brokers"])
-    assert len([r for r in state["brokers"] if r["tier"] != "Synthetic"]) == 2141
+    assert len([r for r in state["brokers"] if r["tier"] != "Synthetic"]) == 2160
     assert not state["cases"]

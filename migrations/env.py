@@ -2,7 +2,16 @@
 
 from alembic import context
 
-from app import auth, cases, identity, migration, models, rights, targets  # noqa: F401
+from app import (  # noqa: F401
+    auth,
+    autopilot,
+    cases,
+    identity,
+    migration,
+    models,
+    rights,
+    targets,
+)
 from app.db import Base, engine
 
 with engine.connect() as connection:

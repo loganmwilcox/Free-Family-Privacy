@@ -1,5 +1,7 @@
 # Private correspondence
 
+This page covers replies to manual cases. Automatic requests and replies are described in [Autopilot](autopilot.md), which uses its own mailbox connection.
+
 ## Local workflow
 
 Open a case as its owner and choose **Correspondence**. Preview generates a voluntary inquiry, local case reference and threading ID. The household draft has no prefilled recipient and includes no vault identifiers. Never paste identifiers into an unsolicited message. Check the controller's official instructions independently. Unverified directory contacts are unsuitable for dispatch.

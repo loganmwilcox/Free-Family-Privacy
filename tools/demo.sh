@@ -2,17 +2,21 @@
 # This script never selects the household database.
 set -eu
 umask 077
-mkdir -p backups/demo
-python3 -m app.bootstrap --directory .private/demo
 export FP_UID="$(id -u)" FP_GID="$(id -g)"
 if [ "$FP_UID" -eq 0 ]; then
   echo "Run as a non-root Docker operator." >&2
   exit 1
 fi
+mkdir -p backups/demo
+python3 -m app.bootstrap --directory .private/demo
 demo_compose() {
   docker compose -p family-privacy-demo -f compose.yaml -f compose.demo.yaml "$@"
 }
 demo_compose config --quiet
-demo_compose build api
+if [ -n "${FP_BUILD_CA:-}" ]; then
+  docker build --secret "id=build_ca,src=$FP_BUILD_CA" -t "family-privacy:${FP_TAG:-local}" .
+else
+  demo_compose build api
+fi
 demo_compose up -d --wait --no-build
 demo_compose port gateway 8101

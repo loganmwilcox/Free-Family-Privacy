@@ -349,6 +349,8 @@ def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
                 continue
         elif all(at < contacted.get(bid, -repeat) + repeat for bid in route.brokers):
             continue  # The contact moved. This broker already has a current request.
+        if row:
+            close_task(db, row)  # The new request replaces any open question.
         entry = Outreach(
             id=uid(),
             profile_id=profile.id,

@@ -46,6 +46,7 @@ class MailServer:
     def __init__(self, cert, password="app-password"):
         self.sent, self.inbox, self.fetched = [], [], []
         self.password, self.validity, self.next_uid = password, 7, 1
+        self.refusal = b"535 5.7.8 no\r\n"
         self.rcpt, self.drop_after_data = "250 ok", False
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.load_cert_chain(cert)
@@ -108,7 +109,7 @@ class MailServer:
                 f.write(b"250-mail.test\r\n250 AUTH PLAIN\r\n")
             elif verb == b"AUTH":
                 given = base64.b64decode(line.split()[2]).split(b"\0")[-1].decode()
-                f.write(b"235 ok\r\n" if given == self.password else b"535 5.7.8 no\r\n")
+                f.write(b"235 ok\r\n" if given == self.password else self.refusal)
             elif verb == b"RCPT":
                 f.write(self.rcpt.encode() + b"\r\n")
             elif verb == b"DATA":

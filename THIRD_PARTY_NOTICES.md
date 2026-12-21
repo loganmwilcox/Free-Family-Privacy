@@ -1,5 +1,7 @@
 # Third-party components
 
+Family Privacy's own code and documentation are under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). The components below keep their own terms, which that license does not change.
+
 Family Privacy uses original application code. The upstream opt-out projects were reviewed as design references. Their source is not combined into this application.
 
 * Optery, Inc. directory data and adaptations in `app/catalog/optery*` remain separately licensed under CC BY-NC-SA 4.0. Preserve attribution, change notices, noncommercial use and share-alike requirements. See [license](app/catalog/OPTERY-LICENSE.md) and [provenance](app/catalog/README.md).

@@ -592,3 +592,45 @@ def test_loopback_http_is_allowed_for_a_household(monkeypatch):
         else:
             with pytest.raises(RuntimeError):
                 settings.validate()
+
+
+def test_one_refused_broker_cannot_stall_the_queue(db, running, server):
+    server.rcpt = "550 5.7.1 message blocked"
+    courier.send_one(running.id)
+    refused = db.scalar(select(Outreach.id).where(Outreach.attempts == 1))
+    server.rcpt = "250 ok"
+    ready(db, running.id)
+    assert not courier.send_one(running.id, at=now() + 60)
+    assert courier.send_one(running.id, at=now() + DAY + 60)
+    assert refused and requests(db, id=refused)[0].state == "queued"
+    assert requests(db, state="sent")[0].id != refused
+
+
+def test_outage_never_counts_against_a_broker(db, running, monkeypatch):
+    def down(*args, **kwargs):
+        raise OSError("no network")
+
+    monkeypatch.setattr(socket, "getaddrinfo", down)
+    for hour in range(1, 9):
+        ready(db, running.id)
+        assert courier.send_one(running.id, at=now() + hour * 3600)
+    assert len(requests(db, state="queued")) == 493
+    assert not any(r.attempts for r in requests(db))
+    assert db.get(Mailbox, running.id, populate_existing=True).status == "ok"
+
+
+def test_temporary_sign_in_failure_is_not_a_wrong_password(db, running, server):
+    server.refusal = b"454 4.7.0 Temporary authentication failure\r\n"
+    server.password = "anything"
+    courier.send_one(running.id)
+    box = db.get(Mailbox, running.id, populate_existing=True)
+    assert (box.status, box.error) == ("ok", "unavailable")
+    assert len(requests(db, state="queued")) == 493
+
+
+def test_default_groups_reach_everything_but_europe(db, adult, house):
+    connect(db, house.id)
+    chosen = [g["id"] for g in autopilot.state(house.id, adult, db)["groups"] if g["default"]]
+    assert chosen == ["filed", "corroborated", "listed"]
+    plan = autopilot.Plan(**{**body(house), "groups": chosen})
+    assert autopilot.preview(plan, adult, db)["recipients"] == 896

@@ -10,6 +10,7 @@
 [![CI](https://github.com/loganmwilcox/Free-Family-Privacy/actions/workflows/ci.yml/badge.svg)](https://github.com/loganmwilcox/Free-Family-Privacy/actions/workflows/ci.yml)
 ![Brokers reachable](https://img.shields.io/badge/brokers_reachable-1%2C346-104ef7)
 ![Self-hosted](https://img.shields.io/badge/self--hosted-Docker-104ef7)
+[![License](https://img.shields.io/badge/license-free_for_noncommercial_use-104ef7)](LICENSE.md)
 ![Telemetry](https://img.shields.io/badge/telemetry-none-0a8f63)
 
 **[Install](#install)** · **[How it works](#how-it-works)** · **[Coverage](#coverage)** · **[Privacy](#your-data-stays-yours)** · **[FAQ](#faq)**
@@ -131,8 +132,8 @@ Your approval covers one exact letter. If you change a detail that is in it, sen
 | Route | Reach | On by default |
 | --- | ---: | :---: |
 | **Registered brokers.** Uses the privacy contact each broker filed with the California regulator | 493 contacts | ✅ |
-| **Corroborated brokers.** Privacy mailbox on the broker's own domain, found in two directories | 47 contacts | Your choice |
-| **Extended reach.** Privacy mailbox on the broker's own domain, found in one directory | 356 contacts | Your choice |
+| **Corroborated brokers.** Privacy mailbox on the broker's own domain, found in two directories | 47 contacts | ✅ |
+| **Extended reach.** Privacy mailbox on the broker's own domain, found in one directory | 356 contacts | ✅ |
 | **European brokers** | 81 contacts | Your choice |
 | **Guided web forms.** 20 priority sites plus a longer list | 247 sites | Checklist |
 | **California DROP.** The state's own service for California residents, linked in the app | 600+ brokers | Link |
@@ -201,6 +202,10 @@ Each adult should have their own account and approve their own letter. The app d
 ## Contributing
 
 The most useful contribution is a better route: a broker we miss, a contact that bounced, or an opt-out page that moved. Open an issue with the broker's name and a public link. Leave out your own details and any replies you received.
+
+## License
+
+Free to use, change and share for any noncommercial purpose, under the [PolyForm Noncommercial License](LICENSE.md). Selling it, or a service built on it, is not allowed. Contributions are accepted under the same license. The broker data keeps the terms listed below.
 
 ## Credits
 

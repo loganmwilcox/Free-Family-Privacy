@@ -38,14 +38,17 @@ def initialize(directory: Path, *, recover: bool = False):
     for name in present:
         path = directory / name
         _check(path)
-        value = path.read_bytes().strip()
+        value = path.read_bytes().removesuffix(b"\n")
+        if not value or value.strip() != value or any(c < 32 or c > 126 for c in value):
+            raise RuntimeError("Invalid secret file encoding")
         if name in KEYS:
             try:
-                if len(base64.b64decode(value, validate=True)) != 32:
+                value = base64.b64decode(value, validate=True)
+                if len(value) != 32:
                     raise ValueError
             except ValueError as exc:
                 raise RuntimeError("Invalid encryption key. Restore the original key") from exc
-        if not value or value in existing:
+        if value in existing:
             raise RuntimeError("Require independent, nonempty secrets")
         existing.add(value)
 

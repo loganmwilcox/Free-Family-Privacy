@@ -45,7 +45,7 @@ The app uses a transactionally consistent logical snapshot, bounded to roughly 1
 ## Restore without overwriting a database
 
 1. On an isolated recovery host check out the exact archived release. Rebuild its image. Supply the matching vault and backup keys and a private operator configuration. To provision fresh database passwords, put only the two original key files with mode 0600 into an operator-owned 0700 secret directory and run `python3 -m app.bootstrap --recover` (add `--directory .private/demo` for a synthetic drill). This option is for a fresh database only. A local rehearsal can also use a separate project with the existing complete secret set. Use the correct household or demo mode. Place the archive in the appropriate restricted backup mount. Review the release and keys before opening data.
-2. Choose a unique new project. The script refuses existing containers. It starts only the database, runs migrations without commissioning, then restores only to empty application tables. Never run the normal startup before restoring.
+2. Choose a unique new project. The script refuses existing containers, retained project volumes and alternative database mounts before migrations. Keep the project under exclusive control throughout the restore. It starts only the database, runs migrations without commissioning, then restores only to empty application tables. Never run the normal startup before restoring.
 
 ```sh
 COMPOSE_PROJECT_NAME=fp-restore-drill ./tools/restore.sh manual-YYYYMMDDTHHMMSSZ.fpb

@@ -42,3 +42,14 @@ The following targeted commands passed during review on temporary SQLite databas
 The three groups passed 67, 83 and 98 tests respectively. Groups overlap and were run as changes landed. The test runner warned about Starlette's transitional HTTP client dependency. Use the final build's test report for release-wide counts. No live service, real mailbox, real document export, actual broker or personal data was used.
 
 A host administrator can ultimately recover plaintext. Metadata, browser memory, already viewed screens, a mailbox provider's copies and old backups have independent risk. Configure private TLS, device locks, separate accounts and MFA, retain only necessary identifiers and keep backup keys offline. Rotate credentials and reconcile any prior revocations after restore. A seized unlocked device, malicious operator, poisoned dependency or copied backup with both keys is outside application-level isolation. No real-world efficacy or protection against those conditions is established. See [privacy impact](../privacy/impact.md) for retention and withdrawal limits.
+
+## Final operations review
+
+A separate reader reviewed the provisioning helper, restore tooling and TLS integration harness. The changes after that review include the following safeguards.
+
+* Detect both retained volumes and existing containers before startup and migrations. A prior `down` may leave household data in place. The restore test double also checks unsuccessful Docker inventory queries and an unexpected bind mount.
+* Reserve a separate image tag for the synthetic build. The optional build CA path uses the same demo tag as Compose.
+* Reject optimized Python when running the browser and household acceptance scripts. Omitted assertions could otherwise make a failed exercise look successful.
+* Verify existing operator-owned secret file modes, links, encoding, decoded encryption key size and independence. Avoid creating missing credentials in an existing set. Fresh database credentials during restore require both existing keys and the explicit recovery option.
+
+A local privileged operator can still replace files or change volumes after inspection. Use a trusted host and exclusive project access during commissioning, upgrade and recovery. Recovery requires the original keys. An empty replacement directory is indistinguishable from a first installation.

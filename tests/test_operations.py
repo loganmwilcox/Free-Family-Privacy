@@ -131,3 +131,13 @@ def test_bootstrap_recovery_requires_both_keys_and_fresh_database(tmp_path):
     bootstrap.initialize(target, recover=True)
     assert len(list(target.glob("*.password"))) == 3
     assert keys == {p.name: p.read_bytes() for p in target.glob("*.key")}
+
+
+@pytest.mark.parametrize(
+    "value", [b" leading", b"trailing ", b"x\x00y", b"\xff", b"x\ny", b"x\n\n"]
+)
+def test_bootstrap_rejects_inconsistent_password_encoding(tmp_path, value):
+    bootstrap.initialize(tmp_path)
+    (tmp_path / "owner.password").write_bytes(value)
+    with pytest.raises(RuntimeError):
+        bootstrap.initialize(tmp_path)

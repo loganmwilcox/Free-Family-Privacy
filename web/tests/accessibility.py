@@ -137,6 +137,8 @@ def run(base: str) -> None:
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Tests require Python assertions. Disable optimization.")
     parser = argparse.ArgumentParser()
     parser.add_argument("origin")
     run(parser.parse_args().origin.rstrip("/"))

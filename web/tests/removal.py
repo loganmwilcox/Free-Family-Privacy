@@ -116,6 +116,8 @@ def run(base: str, out: Path | None):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Tests require Python assertions. Disable optimization.")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base")
     parser.add_argument("--out", type=Path)

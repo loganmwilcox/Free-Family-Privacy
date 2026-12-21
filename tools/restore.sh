@@ -11,8 +11,29 @@ case "$1" in
   *.fpb) ;;
   *) exit 2 ;;
 esac
-if [ -n "$(docker compose ps --all --quiet)" ]; then
+containers=$(docker compose ps --all --quiet)
+if [ -n "$containers" ]; then
   echo "Use a new Compose project with no existing containers" >&2
+  exit 1
+fi
+# A project taken down without -v still owns data. Check before running migrations.
+# Reject alternative storage mappings whose freshness cannot be established.
+volume=$(docker compose config --format json | python3 -c '
+import json, sys
+cfg = json.load(sys.stdin)
+vol = cfg["volumes"]["dbdata"]
+mounts = cfg["services"]["db"]["volumes"]
+target = "/var/lib/postgresql/data"
+matches = [m for m in mounts if m["target"] == target]
+if (len(matches) != 1 or matches[0]["type"] != "volume"
+        or matches[0].get("source") != "dbdata"
+        or vol != {"name": cfg["name"] + "_dbdata"}):
+    sys.exit("Restore requires a new default Compose database volume")
+print(vol["name"])
+')
+volumes=$(docker volume ls --format '{{.Name}}')
+if printf '%s\n' "$volumes" | grep -Fxq -- "$volume"; then
+  echo "Retained database volume detected. Use a new project name." >&2
   exit 1
 fi
 docker compose up -d --wait db

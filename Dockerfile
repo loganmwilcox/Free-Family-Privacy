@@ -14,7 +14,7 @@ RUN --mount=type=secret,id=build_ca if [ -f /run/secrets/build_ca ]; then export
 FROM backend AS runtime
 COPY --chown=1000:1000 app/ app/
 COPY --chown=1000:1000 migrations/ migrations/
-COPY --chown=1000:1000 alembic.ini SECURITY.md THIRD_PARTY_NOTICES.md ./
+COPY --chown=1000:1000 alembic.ini LICENSE.md SECURITY.md THIRD_PARTY_NOTICES.md ./
 COPY --from=frontend --chown=1000:1000 /build/dist/ web/dist/
 RUN chmod -R a+rX /srv
 USER 1000:1000

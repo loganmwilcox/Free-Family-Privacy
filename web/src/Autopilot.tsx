@@ -723,6 +723,11 @@ export function Autopilot() {
       </>
     );
   const running = pilot.enabled && !pilot.review;
+  const silent =
+    running &&
+    !pilot.simulated &&
+    !!pilot.checked_at &&
+    Date.now() / 1000 - pilot.checked_at > 86400;
   const setup = !pilot.approved || (!pilot.simulated && pilot.mailbox !== "ok");
   const send = async (path: string, body: object, success: string) => {
     if (await change(path, { profile_id: pid, ...body }, { success })) await reload();
@@ -775,6 +780,12 @@ export function Autopilot() {
           <button className="link" onClick={() => setEditing(true)}>
             Review now
           </button>
+        </Note>
+      )}
+      {silent && !pilot.mailbox_error && (
+        <Note warning>
+          Mail was last checked {timestamp(pilot.checked_at)}. If this computer has been on for a
+          while, run ./setup.sh again to restart the mail process.
         </Note>
       )}
       {!setup && pilot.mailbox_error && <Note warning>{mailboxErrors[pilot.mailbox_error]}</Note>}

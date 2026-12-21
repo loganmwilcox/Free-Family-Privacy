@@ -7,6 +7,7 @@
 * **Autopilot.** One approval, then email requests, reply sorting, a reminder, repeat rounds and a monthly summary. See [the guide](docs/operations/autopilot.md).
 * 977 broker contacts covering 1,110 brokers, 493 of them filed with the California regulator. 19 registered brokers new to the catalog.
 * A ranked checklist of web-form opt-outs with direct links, and a pointer to California DROP.
+* [PolyForm Noncommercial license](LICENSE.md). Anyone may use, change and share the project, but not sell it.
 * `./setup.sh` and `./update.sh`. A household can run on one computer without a TLS proxy.
 * QR code for authenticator setup. Continuous integration, including a clean install.
 

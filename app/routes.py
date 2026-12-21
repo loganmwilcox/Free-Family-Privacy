@@ -30,7 +30,8 @@ GROUPS = {
         "Brokers operating mainly in Europe. Most useful if you live or lived there.",
     ),
 }
-DEFAULT_GROUPS = ("filed",)
+# Europe stays a choice: most households would share details there for little gain.
+DEFAULT_GROUPS = ("filed", "corroborated", "listed")
 PEOPLE = ("People Search Site", "Phone Directory", "Background Checks", "Profile Data Broker")
 RANK = {name: rank for rank, name in enumerate(PEOPLE)}
 

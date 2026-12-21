@@ -50,6 +50,10 @@ class NotSent(Exception):
     """Failed before message data was transferred. Safe to try again."""
 
 
+class Offline(NotSent):
+    """The mail server could not be used at all. No broker is to blame."""
+
+
 class Limited(Exception):
     """The provider is throttling this account. The recipient is fine."""
 
@@ -86,6 +90,9 @@ class _StartTLS(smtplib.SMTP):
         return _dial(host, port, timeout)
 
 
+BUSY = re.compile(r"unavailable|temporar|try again|too many|\[(?:LIMIT|INUSE|UNAVAILABLE)\]", re.I)
+
+
 def _session(box: dict):
     context = ssl.create_default_context()
     if box["port"] == 465:
@@ -98,6 +105,9 @@ def _session(box: dict):
         client.login(box["address"], box["password"])
     except smtplib.SMTPAuthenticationError as exc:
         client.close()
+        # 4xx is the provider having a bad moment, not a wrong password.
+        if exc.smtp_code < 500 or BUSY.search(str(exc.smtp_error)):
+            raise Offline from exc
         raise SignInFailed from exc
     except Exception:
         client.close()
@@ -105,7 +115,9 @@ def _session(box: dict):
     return client
 
 
-THROTTLED = re.compile(rb"5\.4\.5|5\.7\.|limit|quota|rate|spam|unsolicited|suspicious|block", re.I)
+THROTTLED = re.compile(
+    rb"5\.4\.5|5\.7\.|\b(?:limits?|quota|rate|spam|unsolicited|suspicious|blocked)\b", re.I
+)
 
 
 def _refusal(text) -> Exception:
@@ -117,10 +129,10 @@ def deliver(box: dict, message: EmailMessage):
     """Return on acceptance. Any other exception means the outcome is unknown."""
     try:
         client = _session(box)
-    except (SignInFailed, NotSent):
+    except SignInFailed:
         raise
     except Exception as exc:
-        raise NotSent from exc
+        raise Offline from exc
     try:
         try:
             code, text = client.mail(box["address"])
@@ -329,6 +341,8 @@ def _imap(box: dict):
         client.login(box["address"], box["password"])
     except client.error as exc:
         client.shutdown()
+        if BUSY.search(str(exc)):
+            raise OSError("Mailbox busy") from exc
         raise SignInFailed from exc
     if client.select("INBOX", readonly=True)[0] != "OK":
         raise OSError("Inbox unavailable")
@@ -491,19 +505,20 @@ def settle(profile_id: str, job: dict, outcome: str, at: int):
             row.sent_at = row.sent_at or at
         elif outcome == "rejected":
             row.state = "bounced"
-        elif outcome in ("limited", "sign_in"):
+        elif outcome in ("offline", "sign_in"):
             # Nothing is wrong with the broker. Put it back untouched.
             row.state = "sent" if job["reminder"] else "queued"
             row.reminded_at = None
             row.claimed_at = row.sent_at
         else:
+            # Includes a throttled message, so one refused broker cannot block the queue.
             row.attempts += 1
             row.claimed_at = row.sent_at
             if job["reminder"]:
                 row.state, row.reminded_at = "sent", None if row.attempts < MAX_ATTEMPTS else at
             else:
                 row.state = "queued" if row.attempts < MAX_ATTEMPTS else "bounced"
-            row.due_at = at + min(DAY, 900 * 4**row.attempts)
+            row.due_at = at + (DAY if outcome == "limited" else min(DAY, 900 * 4**row.attempts))
         audit(db, None, profile_id, "autopilot.delivery." + outcome, row.id)
         _mailbox_result(db, profile_id, job["revision"], outcome, at)
 
@@ -517,7 +532,7 @@ def _mailbox_result(db, profile_id, revision, outcome, at):
         ops.task(db, profile_id, "mailbox")
     elif outcome == "limited":
         box.error, box.retry_at = "limited", at + DAY
-    elif outcome == "retry":
+    elif outcome in ("retry", "offline"):
         box.error, box.retry_at = "unavailable", at + POLL_EVERY
     else:
         box.error = None
@@ -536,6 +551,8 @@ def send_one(profile_id: str, *, transport=deliver, at: int | None = None) -> bo
         outcome = "sign_in"
     except Limited:
         outcome = "limited"
+    except Offline:
+        outcome = "offline"
     except NotSent:
         outcome = "retry"
     except Exception:

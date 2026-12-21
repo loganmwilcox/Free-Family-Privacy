@@ -88,7 +88,7 @@ def journey(origin, password, server, out):
         expect(page.get_by_label("Phone")).not_to_be_checked()
         click("Review the letter")
         dialog = page.get_by_role("dialog")
-        expect(dialog).to_contain_text("493 broker contacts")
+        expect(dialog).to_contain_text("896 broker contacts")
         expect(dialog.locator("pre")).to_contain_text("Avery Bennett")
         expect(dialog.locator("pre")).not_to_contain_text("615")
         shot(page, "approve")

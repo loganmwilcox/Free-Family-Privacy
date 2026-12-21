@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Outbound requests by email | Implemented, tested locally | Real SMTP and IMAP exchanges over TLS with a local server, on SQLite and PostgreSQL. No live provider or broker. |
 | Route evidence | Implemented | Filed contacts were transcribed from the published registry on 2026-12-21. All 480 filings that overlap the pinned crosswalk agree on host and number. 255 mailboxes match a directory independently. Mailboxes are not tested. |
-| Directory routes | Implemented, off by default | The corroborated, extended and European groups rest on directory data. They need an explicit choice by the adult. This is a deliberate exception to the rule in AGENTS.md against dispatch on a directory contact, and awaits the owner's decision. |
+| Directory routes | Implemented, on by default except Europe | The corroborated and extended groups rest on role mailboxes at the broker's own domain. The owner approved this on 2026-12-21 and AGENTS.md records the rule. Expect more dead addresses here than among filed contacts. |
 | Reply sorting | Implemented, tested locally | Pattern based, with English test phrases written for the suite. No measured accuracy on real replies. |
 | Web-form sites | Assisted | Links and reminders. No automated submission or scanning. |
 | Clean install | Automated in CI | The development sandbox could not pull container images. The CI install job is the evidence. |

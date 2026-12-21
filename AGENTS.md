@@ -1,0 +1,18 @@
+# Family Privacy engineering agreement
+
+This repository is public. Keep household material offline. Never commit identity data, personal exports, credentials, case evidence, real correspondence, screenshots of people or customer source documents. Use only clearly synthetic identities and local fixtures in tests, screenshots and examples. Review Git's staged files and history before publishing. Never add a previously removed input file or a link to its old history.
+
+## Before changing behavior
+
+* Read the threat model, implementation ledger and affected modules. Record changes to trust boundaries before implementing them. Keep account authority separate from administrator powers. Default to an owner check on every query and mutation. Treat a grant as narrowly scoped and revocable.
+* Keep a single application, one transactional data model, separate isolated worker processes and reversible operations. Add a reviewed Alembic migration for every schema change. Pin dependencies and preserve licenses, source provenance and dataset boundaries. Never automatically install remote definitions or evaluate plugin code.
+* No production deployment, real submissions, real broker traffic, cloud AI, telemetry, third-party automation, payment, credential use or account creation in development. Never bypass protected access. Unsupported actions create explicit human tasks.
+* Threat-model email, HTML, attachments, imported files, redirects, sites and model output as adversarial. Never render remote markup, follow arbitrary URLs, run arbitrary commands or let content confer authority. Browser workers must receive only narrowly approved fields, no household database access, Docker socket, host services or unrestricted network.
+* Keep strong passwords, MFA, origin and CSRF validation, session revocation, scoped encryption, key isolation, encrypted backups, bounded input and privacy-safe error handling. Never require full SSNs, payment cards, identity documents, verification answers or recovery codes. Prefer minimization over retention. Store no unnecessary bystander identifiers.
+* Preserve global, broker and adult stops. Check consent and policy immediately before each action, including retries and automatic remediation. Never dispatch based on a name, ambiguous match, directory contact, imported claim or AI output. Bind approvals to destinations, scope, data, terms, form structure and workflow version. Quarantine changes. Deduplicate by person, controller and action. Reconcile uncertain side effects manually.
+* Keep exposure, progress, response, verification and health independent. Preserve prior good observations on failures. Only distinct successful checks of the original and fresh discovery can support verified public absence. A receipt, denial, challenge or empty parser result proves no deletion. Verify shared brands separately. Report paid visibility and inaccessible systems as unknown.
+* Maintain citations and review dates for jurisdiction rules. Default to voluntary requests. No presumptions of residency, coverage or representation.
+
+## Evidence before delivery
+
+Run isolated unit, integration, migration, browser, accessibility, scheduler recovery, mail, household isolation and backup tests. Verify the Compose release on a clean database. Add regression tests for discovered defects. Require independent review of security-sensitive work. Report failures and untested paths explicitly. Update the ledger, operations procedures and notices. Distinguish catalog entries, secondary research, synthetic validation and real-world evidence. Do not claim parity or recommend subscription cancellation without side-by-side household validation.

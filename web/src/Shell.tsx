@@ -13,6 +13,7 @@ import {
   Moon,
   OctagonPause,
   Radio,
+  Rocket,
   Settings as Cog,
   Sun,
   Trash2,
@@ -24,6 +25,7 @@ import { pages, useHousehold } from "./api";
 import type { Page } from "./api";
 import { Brand, ErrorNotice, Note, Success } from "./ui";
 import { queue } from "./work";
+import { Autopilot } from "./Autopilot";
 import { Overview } from "./Overview";
 import { Actions, Cases } from "./Cases";
 import { Brokers } from "./Brokers";
@@ -33,6 +35,7 @@ import { Settings } from "./Settings";
 
 const sections = {
   Overview,
+  Autopilot,
   Family,
   Exposures: Cases,
   Brokers,
@@ -44,6 +47,7 @@ const sections = {
 };
 const icons = {
   Overview: House,
+  Autopilot: Rocket,
   Family: Users,
   Exposures: Radio,
   Brokers: Building2,
@@ -316,14 +320,15 @@ export function Shell({ page, notice }: { page: Page; notice: string }) {
               private.
             </Note>
           )}
-          {data.profile.owner && (data.profile.suspended || !data.profile.authorized) && (
-            <Note warning>
-              Monitoring is {data.profile.suspended ? "paused" : "awaiting your consent"}.{" "}
-              <button className="link" onClick={() => go("Family")}>
-                Profile controls
-              </button>
-            </Note>
-          )}
+          {data.profile.owner &&
+            (data.profile.suspended || (!data.profile.authorized && page !== "Autopilot")) && (
+              <Note warning>
+                Monitoring is {data.profile.suspended ? "paused" : "awaiting your consent"}.{" "}
+                <button className="link" onClick={() => go("Family")}>
+                  Profile controls
+                </button>
+              </Note>
+            )}
           <PageComponent key={page} removals={page === "Removals"} />
         </main>
         {notice && <Success>{notice}</Success>}

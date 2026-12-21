@@ -100,11 +100,21 @@ export function Pill({ status, children }: { status: string; children?: ReactNod
     "committed",
     "online",
     "suppression_confirmed",
+    "no_record",
+    "resolved",
   ].includes(status)
     ? "green"
-    : ["confirmed", "reappeared", "high", "dead", "denied", "broken", "failed", "stopped"].includes(
-          status,
-        )
+    : [
+          "confirmed",
+          "reappeared",
+          "high",
+          "dead",
+          "denied",
+          "broken",
+          "failed",
+          "stopped",
+          "bounced",
+        ].includes(status)
       ? "red"
       : [
             "manual",
@@ -118,9 +128,20 @@ export function Pill({ status, children }: { status: string; children?: ReactNod
             "paused",
             "first_check",
             "unverified",
+            "needs_you",
+            "uncertain",
           ].includes(status)
         ? "gold"
-        : ["verifying", "prepared", "submitted", "running", "authorized", "staged"].includes(status)
+        : [
+              "verifying",
+              "prepared",
+              "submitted",
+              "running",
+              "authorized",
+              "staged",
+              "sent",
+              "acknowledged",
+            ].includes(status)
           ? "blue"
           : "gray";
   return <span className={"pill " + color}>{children ?? title(status)}</span>;

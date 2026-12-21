@@ -174,6 +174,7 @@ function App() {
   if (enrolling)
     return (
       <Enrollment
+        username={enrolling.username}
         busy={busy}
         error={error}
         signOut={signOut}

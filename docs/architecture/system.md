@@ -17,13 +17,15 @@ flowchart LR
     Migrate[One-shot Alembic and bootstrap] --> DB
     Archive[Optional backup process] --> DB
   end
+  Courier[Autopilot mail process] --> DB
+  Courier -->|TLS 465, 587, 993| Mail[Your mail provider]
   Archive --> Store[Encrypted files on operator storage]
   API --> Lab[In-process synthetic directory only]
   Converter[Optional offline document container] --> File[Owner-reviewed inert package]
   File --> Adult
 ```
 
-The gateway alone publishes a port, on loopback. It has no database network, credentials, access logs or application assets. The API, migration, scheduler and backup containers lack ordinary public egress. Runtime services drop capabilities and use read-only roots. PostgreSQL has no published port. The DB bootstrap uses distinct superuser, schema-owner and runtime passwords. The schema owner runs migrations. Runtime credentials have table DML and sequence access, no schema creation or database superuser rights. A compromised API or scheduler can still decrypt household data. This is a trusted application boundary, not protection against a hostile operator.
+The gateway alone publishes a port, on loopback. It has no database network, credentials, access logs or application assets. The API, migration, scheduler and backup containers lack ordinary public egress. The courier has egress, and its code dials only the mail hosts each adult configured. It runs only under the `autopilot` Compose profile. Runtime services drop capabilities and use read-only roots. PostgreSQL has no published port. The DB bootstrap uses distinct superuser, schema-owner and runtime passwords. The schema owner runs migrations. Runtime credentials have table DML and sequence access, no schema creation or database superuser rights. A compromised API or scheduler can still decrypt household data. This is a trusted application boundary, not protection against a hostile operator.
 
 The Playwright contract test intercepts every request in an offline context with only the approved synthetic assignment. It runs in development, separately from the service. No household browser worker ships in Compose. A future production browser must have its own process and credential-free network, no vault imports, no Docker socket, a single assignment and enforced egress at connection time. Do not place a real web adapter in the API or scheduler.
 
@@ -37,6 +39,7 @@ The Playwright contract test intercepts every request in an offline context with
 | `cases`, `case_evidence` | Unique subject/brand case, immutable sequence of encrypted observations and an optimistic revision. A single case may represent several listings. Separate exposure, workflow, response, verification and health columns. |
 | `case_submissions`, `fixture_listings` | A unique subject/controller/generation receipt and separately queried simulated site state. These are synthetic effects in the same database transaction. |
 | `custom_targets`, `rights_records` | Encrypted private references, manual outcomes, jurisdiction basis, existing request dates, reminders and appeals. |
+| `mailboxes`, `autopilot_grants`, `outreach`, `guided_checks` | Sealed mail credential, digest-bound approval, one row per adult, contact and cycle, and the web-form checklist. Request state is separate from cases and never counts as verified absence. |
 | `messages`, `import_batches` | Deduplicated encrypted review summaries and staged or mapped historical claims. An imported assertion has no authority to update case observations. |
 | `jobs`, `domain_limits`, `tasks` | Recurring work with due times and lease tokens, controller admission limits and human tasks with unique open keys. Job arguments contain opaque keys. |
 | `installation`, `reports`, `audit` | Authenticated mode sentinel, stops and heartbeat. Encrypted aggregates. Minimal event codes and opaque IDs in the audit trail. |

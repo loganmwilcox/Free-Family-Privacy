@@ -15,6 +15,7 @@ python3.12 -m venv .venv
 .venv/bin/ruff format --check app tests tools migrations web/tests
 .venv/bin/pytest -q
 .venv/bin/python web/tests/enrollment.py
+.venv/bin/python web/tests/autopilot.py
 .venv/bin/python -m app.registry
 ```
 

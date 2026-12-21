@@ -42,7 +42,9 @@ def db_url() -> str:
 @dataclass
 class Settings:
     demo: bool = flag("DEMO")
-    secure_cookie: bool = flag("SECURE_COOKIE", not flag("DEMO"))
+    secure_cookie: bool = flag(
+        "SECURE_COOKIE", not flag("DEMO") and not os.getenv("FP_ORIGIN", "").startswith("http://")
+    )
     origin: str = os.getenv(
         "FP_ORIGIN", "http://127.0.0.1:3000" if flag("DEMO") else "https://privacy.home.arpa"
     )
@@ -91,10 +93,15 @@ class Settings:
             or not re.fullmatch(r"[a-zA-Z0-9.-]+", origin.hostname)
         ):
             raise RuntimeError("Set FP_ORIGIN to one exact HTTP(S) origin without a path")
-        if origin.scheme != "https" and (
-            not self.demo or origin.hostname not in ("localhost", "127.0.0.1", "testserver")
+        # The gateway publishes on loopback only, so this traffic never leaves the computer.
+        if origin.scheme != "https" and origin.hostname not in (
+            "localhost",
+            "127.0.0.1",
+            *(("testserver",) if self.demo else ()),
         ):
-            raise RuntimeError("HTTP restricted to local demonstration")
+            raise RuntimeError("HTTP is limited to this computer. Use HTTPS for other devices")
+        if origin.scheme == "http" and self.secure_cookie:
+            raise RuntimeError("Secure cookies need an HTTPS origin")
         if origin.scheme == "https" and not self.secure_cookie:
             raise RuntimeError("HTTPS requires secure cookies")
         if not 1 <= self.concurrency <= 4:
@@ -103,10 +110,12 @@ class Settings:
             self.key = read_key(self.key_file)
         if (self.discovery or self.recurring) and not self.demo:
             raise RuntimeError("No commissioned external discovery or remediation adapters")
-        if self.external_requests or self.email or self.updates or self.confirmations:
+        if self.external_requests or self.updates or self.confirmations:
             raise RuntimeError(
-                "No commissioned external adapters in this build. Disable sending, automatic confirmation and definition updates."
+                "Browser submissions, automatic confirmation and remote definition updates are not available."
             )
+        if self.email and self.demo:
+            raise RuntimeError("The demonstration cannot send email")
         if self.mail_file and self.demo:
             raise RuntimeError("Real inboxes cannot be connected to a demonstration")
 

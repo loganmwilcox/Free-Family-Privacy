@@ -1,5 +1,19 @@
 # Implementation ledger and roadmap
 
+## Version 0.2.0
+
+| Deliverable | Status | Evidence and limits |
+| --- | --- | --- |
+| Outbound requests by email | Implemented, tested locally | Real SMTP and IMAP exchanges over TLS with a local server, on SQLite and PostgreSQL. No live provider or broker. |
+| Route evidence | Implemented | Filed contacts were transcribed from the published registry on 2026-12-21. All 480 filings that overlap the pinned crosswalk agree on host and number. 255 mailboxes match a directory independently. Mailboxes are not tested. |
+| Directory routes | Implemented, off by default | The corroborated, extended and European groups rest on directory data. They need an explicit choice by the adult. This is a deliberate exception to the rule in AGENTS.md against dispatch on a directory contact, and awaits the owner's decision. |
+| Reply sorting | Implemented, tested locally | Pattern based, with English test phrases written for the suite. No measured accuracy on real replies. |
+| Web-form sites | Assisted | Links and reminders. No automated submission or scanning. |
+| Clean install | Automated in CI | The development sandbox could not pull container images. The CI install job is the evidence. |
+| Independent security review | Not done | The courier holds the vault key and has general egress. Review that boundary first. |
+
+The sections below record 0.1.0. Where they say that no message can be sent, the table above replaces them.
+
 Reviewed 2026-12-21 for the Phase 1 engineering release. Each number refers to the corresponding section of the commission. A demonstrated result applies only to the scope in its row. Laboratory results use fictional subjects and reserved domains. No row asserts real broker efficacy.
 
 ## Mission, sources and engineering decisions

@@ -1,4 +1,4 @@
-"""Same-origin application server. Real external actions are deliberately unavailable."""
+"""Same-origin application server. It has no internet route. The courier delivers mail."""
 
 import json
 from contextlib import asynccontextmanager
@@ -17,7 +17,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from starlette.formparsers import MultiPartParser
 from starlette.staticfiles import StaticFiles
 
-from app import auth, identity, mail, migration, rights, scheduler, targets
+from app import auth, autopilot, identity, mail, migration, rights, scheduler, targets
 from app import db as database
 from app import operations as ops
 from app.auth import User, current_user
@@ -40,7 +40,7 @@ async def lifecycle(_):
 
 app = FastAPI(
     title="Family Privacy",
-    version="0.1.0",
+    version="0.2.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -134,7 +134,7 @@ async def conflict(_, exc):
     return error(409, "State changed. Refresh before retrying.")
 
 
-for module in (auth, identity, rights, migration, targets):
+for module in (auth, autopilot, identity, rights, migration, targets):
     app.include_router(module.router)
 
 
@@ -209,6 +209,7 @@ def state(
         "reports": ops.reports(db, pid) if owner else [],
         "messages": mail.messages(db, pid) if owner else [],
         "tasks": ops.tasks(db, pid) if owner else [],
+        "autopilot": autopilot.overview(db, profile) if owner else None,
         "stopped": system.stopped,
         "paused_brokers": json.loads(system.paused),
         "controls": settings.controls,

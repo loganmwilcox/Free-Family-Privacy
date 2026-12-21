@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Lock, OctagonPause, ShieldCheck } from "lucide-react";
 import { quantity, title, useHousehold } from "./api";
 import { Preferences } from "./Family";
+import { QrCode, setupLink } from "./QrCode";
 import { Imports } from "./Migration";
 import { Check, Confirmation, Facts, Modal, Note, PageTitle, Panel, Pill, Row, Tile } from "./ui";
 
@@ -61,9 +62,9 @@ function SecurityModal({ action, close }: { action: SecurityAction; close: () =>
         {secret ? (
           <>
             <p>
-              Enter this private setup key into your authenticator app using a 30-second time-based
-              code. Never share the key.
+              Scan this with your authenticator app, or type the key below it. Never share either.
             </p>
+            <QrCode text={setupLink(secret, data.user.username)} />
             <pre>{secret}</pre>
             {otp}
           </>
@@ -194,8 +195,8 @@ export function Settings() {
       )}
       <Panel title="Installation controls">
         <p>
-          These flags are managed on the host. Enabling a flag alone cannot activate an
-          unimplemented integration. External requests and delivery are unavailable in this build.
+          These are set in the .env file on the server. Autopilot email is the only feature that
+          contacts anyone outside this installation.
         </p>
         <Facts
           items={Object.entries(data.controls).map(([name, enabled]) => [
@@ -206,8 +207,8 @@ export function Settings() {
       </Panel>
       <Panel title="Mailboxes and backups">
         <p>
-          Use a dedicated mailbox or scoped alias per adult. The operator configures retrieval and
-          secrets on the host. You can review local .eml files from a case under Correspondence.
+          Connect your own mailbox in Autopilot. You can also review a saved .eml file from a case
+          under Correspondence.
         </p>
         <p>
           Encrypted backups and restores are operator-only commands. Keep the backup key separate

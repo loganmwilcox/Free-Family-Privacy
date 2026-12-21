@@ -1,0 +1,17 @@
+name: Broker route
+description: A broker we miss, a contact that bounced, or an opt-out page that moved
+labels: [coverage]
+body:
+  - type: markdown
+    attributes:
+      value: This is public. Leave out your own details, listing links and any replies you received.
+  - type: input
+    attributes: { label: Broker name }
+    validations: { required: true }
+  - type: dropdown
+    attributes:
+      label: What is wrong?
+      options: [Missing broker, Contact bounced, Opt-out page moved, Something else]
+    validations: { required: true }
+  - type: input
+    attributes: { label: Public link that shows the right contact or page }

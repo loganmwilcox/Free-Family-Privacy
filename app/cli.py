@@ -24,7 +24,7 @@ def main():
     user.add_argument("handle")
     user.add_argument("--admin", action="store_true")
     subs.add_parser("reset-access").add_argument("handle")
-    for command in ("commission", "check", "support", "worker-health", "stop"):
+    for command in ("commission", "check", "support", "worker-health", "stop", "has-users"):
         subs.add_parser(command)
     for command in ("backup", "restore", "backup-loop"):
         subs.add_parser(command).add_argument("path", type=Path)
@@ -50,6 +50,10 @@ def main():
             database.audit(db, None, None, "operator.stopped")
             print("Emergency stop active. Only an authenticated administrator can resume.")
             return
+        if args.cmd == "has-users":
+            if not db.scalar(select(auth.User.id).limit(1)):
+                sys.exit(1)
+            return
         if args.cmd == "worker-health":
             if not system.last_seen or now() - system.last_seen >= 120:
                 sys.exit(1)
@@ -61,7 +65,8 @@ def main():
                 raise ValueError("Use an interactive terminal")
             pwd = getpass.getpass("Passphrase (12–256 characters): ")
             if pwd != getpass.getpass("Repeat passphrase: "):
-                raise ValueError("Passphrases differ")
+                print("The two passphrases did not match. Try again.", file=sys.stderr)
+                sys.exit(2)
             if args.cmd == "reset-access":
                 if not system.stopped:
                     raise ValueError("Stop processing before resetting credentials")
@@ -78,8 +83,13 @@ def main():
                 database.audit(db, None, None, "operator.access_reset", account.id)
                 print("Sessions revoked. Require fresh MFA enrollment before resuming.")
                 return
-            auth.create_user(db, args.handle, pwd, args.admin)
-            print("Created adult account. Sign in to set up MFA and consent.")
+            try:
+                auth.create_user(db, args.handle, pwd, args.admin)
+            except ValueError as exc:
+                # These messages describe the rule that was missed, never the input.
+                print(exc, file=sys.stderr)
+                sys.exit(2)
+            print("Account created. Sign in to set up your authenticator app.")
             return
         if args.cmd == "commission" and settings.demo:
             demo.household(db)
@@ -87,7 +97,7 @@ def main():
             print(
                 json.dumps(
                     dict(
-                        version="0.1.0",
+                        version="0.2.0",
                         demo=settings.demo,
                         engine=db.get_bind().dialect.name,
                         controls=settings.controls,
@@ -108,7 +118,7 @@ def main():
             p.authorized and not p.suspended and p.synthetic == settings.demo for p in owners
         )
         healthy = bool(system.last_seen and now() - system.last_seen < 120)
-        enrolled = len(users) >= 2 and all(u.mfa_enabled for u in users)
+        enrolled = bool(users) and all(u.mfa_enabled for u in users)
         has_admin = any(u.admin for u in users)
         print(
             json.dumps(
@@ -131,7 +141,7 @@ def main():
                         and active == len(users)
                         and not system.stopped
                     ),
-                    "external_dispatch": "unavailable",
+                    "external_dispatch": "autopilot email" if settings.email else "off",
                 },
                 indent=2,
             )

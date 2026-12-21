@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { ArrowRight, Building2, CircleCheck, Clock, Radio, Scan, ShieldCheck } from "lucide-react";
 import { profileBlocked, timestamp, title, useHousehold } from "./api";
 import type { Case } from "./contracts";
+import { AutopilotCard } from "./Autopilot";
 import { ActionQueue } from "./Cases";
 import { Choice, Empty, PageTitle, Panel, Row, Tile } from "./ui";
 import { exposed, queue } from "./work";
@@ -360,8 +361,10 @@ export function Overview() {
                 Last scan {date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
               </span>
             </>
-          ) : (
+          ) : data.demo ? (
             <>No recent scans</>
+          ) : (
+            <>Your privacy at a glance</>
           )
         }
       >
@@ -369,6 +372,10 @@ export function Overview() {
           (!data.profile.authorized || data.profile.suspended ? (
             <button className="primary" onClick={() => go("Family")}>
               Review consent
+            </button>
+          ) : !data.demo ? (
+            <button className="primary" onClick={() => go("Autopilot")}>
+              Open Autopilot
             </button>
           ) : (
             <button
@@ -379,9 +386,7 @@ export function Overview() {
                   "scan",
                   { profile_id: data.profile.id },
                   {
-                    success: data.demo
-                      ? "Synthetic scan complete."
-                      : "Local scan review created. No websites contacted.",
+                    success: "Synthetic scan complete.",
                   },
                 )
               }
@@ -391,6 +396,7 @@ export function Overview() {
             </button>
           ))}
       </PageTitle>
+      <AutopilotCard />
       <MetricStrip />
       <div className="charts">
         <Trend />

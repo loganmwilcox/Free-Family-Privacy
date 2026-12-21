@@ -4,10 +4,11 @@ import secrets
 
 from sqlalchemy import select
 
-from app import auth, cases, identity, scheduler
+from app import auth, autopilot, cases, identity, routes, scheduler
 from app import operations as ops
 from app.config import settings
-from app.db import Audit, now
+from app.crypto import seal
+from app.db import Audit, now, uid
 from app.operations import DAY
 
 
@@ -90,3 +91,78 @@ def household(db):
         db.add(Audit(at=anchor, actor_id=None, profile_id=profile.id, event="discovery.completed"))
         ops.report(db, profile)
         scheduler.schedule(db, profile, now())
+    pretend_autopilot(db, primary[1])
+
+
+FIRST = "Bluefern Quillstone Marlow Tidewell Ashgrove Copperline Fernhollow Glasswing".split()
+SECOND = ("Data", "Insights", "Audiences", "Leads", "Records", "Reach", "Signals", "Lists")
+
+
+def pretend_autopilot(db, profile):
+    """Invented progress for invented brokers. No mailbox exists and nothing is sent."""
+    start = now() - 38 * DAY
+    sender = "avery@example.test"
+    chosen = [
+        f["id"]
+        for f in identity.identifiers(profile)
+        if f["kind"] in ("first_name", "last_name", "email")
+    ]
+    plan = {
+        "fields": chosen,
+        "groups": ["filed"],
+        "include_new": True,
+        "summary": True,
+        "daily": 40,
+        "repeat_days": 180,
+        "routes": [],
+    }
+    plan["digest"] = autopilot.digest(autopilot._values(profile, chosen), sender, plan)
+    box = autopilot.Mailbox(profile_id=profile.id, revision=uid(), status="ok", checked_at=now())
+    box.encrypted = seal({"address": sender}, f"mailbox:{profile.id}:{box.revision}")
+    db.add(box)
+    db.add(
+        autopilot.Grant(
+            profile_id=profile.id,
+            enabled=True,
+            granted_at=start,
+            summary_at=start,
+            encrypted=seal(plan, f"grant:{profile.id}"),
+        )
+    )
+    names = [f"{a} {b}" for b in SECOND for a in FIRST]
+    for index, name in enumerate(names):
+        row = autopilot.Outreach(
+            id=uid(),
+            profile_id=profile.id,
+            route_id=f"demo-{index}",
+            created_at=start,
+            due_at=start + index,
+            state="queued",
+        )
+        host = name.lower().replace(" ", "-") + ".test"
+        row.encrypted = seal(
+            {"brokers": ["demo-kite"], "names": [name], "reply": None}, row.context
+        )
+        db.add(row)
+        if index >= 58:
+            continue
+        row.sent_at = row.claimed_at = start + index * DAY // 2
+        row.state = "sent"
+        category = (
+            "needs_you"
+            if index in (7, 31)
+            else "bounced"
+            if index == 19
+            else ("done", "done", "no_record", "acknowledged", None)[index % 5]
+        )
+        if category:
+            autopilot.note_reply(db, row, category, host, row.sent_at + 2 * DAY)
+    for site in routes.guided()[:7]:
+        db.add(
+            autopilot.GuidedCheck(
+                profile_id=profile.id,
+                broker_id=site["id"],
+                done_at=start,
+                due_at=start + 180 * DAY,
+            )
+        )

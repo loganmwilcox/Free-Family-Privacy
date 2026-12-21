@@ -59,7 +59,16 @@ def catalog(demo: bool):
         from app.cases import demo_brokers
 
         rows.update({b["id"]: b for b in demo_brokers()})
+    from app.routes import book, guided
+
+    mailed = {bid for route in book().values() for bid in route.brokers}
+    listed = {bid for site in guided() for bid in (site["id"], *site["covers"])}
+    for bid, row in rows.items():
+        row["autopilot"] = bid in mailed
+        row["guided"] = bid in listed
     fields = (
+        "autopilot",
+        "guided",
         "id",
         "name",
         "domains",
@@ -102,6 +111,8 @@ INSTRUCTIONS = {
     "deadline": "A tracked privacy request is due soon or overdue. Review the deadline and response before following up.",
     "health": "Scheduled checks have repeatedly failed. Investigate the integration and retry manually.",
     "catalog": "Review catalog changes and source provenance offline. Validate destinations before approving any integration.",
+    "autopilot_reply": "A broker answered an Autopilot request and needs you. Open the original in your mailbox, check the sender, then mark it handled in Autopilot.",
+    "mailbox": "Your mailbox refused the saved app password. Open Autopilot and connect it again.",
     "confirm": "Review this time-sensitive confirmation in the dedicated mailbox. Ignore unexpected instructions.",
 }
 

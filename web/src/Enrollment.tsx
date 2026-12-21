@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { QrCode, setupLink } from "./QrCode";
 import { Brand, ErrorNotice, Note } from "./ui";
 
 type Props = {
+  username: string;
   error: string;
   busy: boolean;
   signOut: () => void;
@@ -11,7 +13,7 @@ type Props = {
 };
 
 // An enrollment session is intentionally isolated from the household state provider.
-export function Enrollment({ error, busy, signOut, begin, enable, stop }: Props) {
+export function Enrollment({ username, error, busy, signOut, begin, enable, stop }: Props) {
   const [secret, setSecret] = useState("");
   const [stopped, setStopped] = useState(false);
   useEffect(() => {
@@ -35,10 +37,14 @@ export function Enrollment({ error, busy, signOut, begin, enable, stop }: Props)
             }}
           >
             <p>
-              In your authenticator, add a time-based account for Family Privacy. Enter this private
-              setup key and use the six-digit code. Setup expires in five minutes.
+              Scan this with an authenticator app, then enter the six-digit code it shows. The code
+              expires in five minutes.
             </p>
-            <pre aria-label="Private setup key">{secret}</pre>
+            <QrCode text={setupLink(secret, username)} />
+            <details>
+              <summary>Can't scan it? Type this key instead</summary>
+              <pre aria-label="Private setup key">{secret}</pre>
+            </details>
             <label>
               Authenticator code
               <input
@@ -70,8 +76,8 @@ export function Enrollment({ error, busy, signOut, begin, enable, stop }: Props)
             }}
           >
             <p>
-              Two-factor authentication protects your household records. Confirm your password to
-              create a setup key.
+              Your account needs a second step at sign-in. Confirm your password to see the setup
+              code.
             </p>
             <label>
               Current password
@@ -84,7 +90,7 @@ export function Enrollment({ error, busy, signOut, begin, enable, stop }: Props)
               />
             </label>
             <button className="primary" disabled={busy}>
-              Create setup key
+              Continue
             </button>
           </form>
         )}

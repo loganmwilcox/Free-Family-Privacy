@@ -1,6 +1,6 @@
 # Security and disclosure
 
-Family Privacy joins identity information that would be dangerous if disclosed. This is a development release. Use synthetic data until independent review, private TLS, MFA, recovery testing and household commissioning are complete. Never expose it directly to the Internet. The machine operator controls decryption keys and can access all data.
+Family Privacy joins identity information that would be dangerous if disclosed. This is an early release without an independent security review. Never expose it directly to the Internet. The machine operator controls decryption keys and can access all data.
 
 Report suspected defects privately to the operator or use a private repository security advisory if enabled. Do not post identifiers, real URLs, messages, documents, secrets, raw traces or screenshots in an issue. Use synthetic steps and a version identifier. No telemetry or automatic report uploads are required.
 

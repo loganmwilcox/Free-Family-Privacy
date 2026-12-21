@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from cryptography.fernet import Fernet
 from sqlalchemy import delete, select, update
 
-from app import auth, cases, migration, rights, targets  # noqa: F401
+from app import auth, autopilot, cases, migration, rights, targets  # noqa: F401
 from app.config import read_key, settings
 from app.db import Base, audit, now
 from app.identity import Delegation, Profile
@@ -102,6 +102,7 @@ def restore(db, path: Path):
         .values(status="dead", last_error="review_after_restore", lease=None, lease_until=None)
     )
     db.execute(update(Domain).values(lease=None, available=0))
+    autopilot.after_restore(db)
     audit(db, None, None, "backup.restored")
 
 

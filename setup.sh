@@ -1,0 +1,94 @@
+#!/bin/sh
+# One command to install, repair or restart Family Privacy. Safe to run again.
+set -eu
+cd "$(dirname "$0")"
+umask 077
+
+say() { printf '\n\033[1m%s\033[0m\n' "$1"; }
+stop() { printf '\n%s\n' "$1" >&2; exit 1; }
+
+origin=""
+account=yes
+port=3101
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --origin) [ "$#" -ge 2 ] || stop "Add the address after --origin."; origin="$2"; shift 2 ;;
+    --port) [ "$#" -ge 2 ] || stop "Add a number after --port."; port="$2"; shift 2 ;;
+    --no-account) account=no; shift ;;
+    -h|--help)
+      echo "Usage: ./setup.sh [--port 3101] [--origin https://privacy.example.lan]"
+      echo "  --origin  HTTPS address, if you put a TLS proxy in front for other devices"
+      echo "  --no-account  Skip creating the first account"
+      exit 0 ;;
+    *) stop "Unknown option: $1. Try ./setup.sh --help" ;;
+  esac
+done
+case "$port" in ''|*[!0-9]*) stop "The port must be a number." ;; esac
+case "$origin" in ''|https://*) ;; *) stop "--origin must start with https://" ;; esac
+
+[ "$(id -u)" -ne 0 ] || stop "Run this as your normal user, not with sudo."
+command -v docker >/dev/null 2>&1 || stop "Install Docker first: https://docs.docker.com/get-docker/"
+docker compose version >/dev/null 2>&1 || stop "Update Docker. This needs Docker Compose v2."
+docker info >/dev/null 2>&1 || stop "Docker is not running, or your user cannot use it. Start Docker and try again."
+
+if [ ! -f .env ]; then
+  say "Writing settings to .env"
+  if [ -n "$origin" ]; then secure=true; else origin="http://127.0.0.1:$port"; secure=false; fi
+  sed -e "s|^FP_ORIGIN=.*|FP_ORIGIN=$origin|" \
+      -e "s|^FP_SECURE_COOKIE=.*|FP_SECURE_COOKIE=$secure|" \
+      -e "s|^FP_PORT=.*|FP_PORT=$port|" \
+      -e "s|^FP_UID=.*|FP_UID=$(id -u)|" \
+      -e "s|^FP_GID=.*|FP_GID=$(id -g)|" .env.example > .env.new
+  mv .env.new .env
+else
+  echo "Using your existing .env"
+  if ! grep -q '^FP_EMAIL=true' .env || ! grep -q '^COMPOSE_PROFILES=.*autopilot' .env; then
+    echo "Autopilot is off. To turn it on, set FP_EMAIL=true and COMPOSE_PROFILES=autopilot,backup in .env"
+  fi
+fi
+mkdir -p backups
+
+if [ ! -f .private/vault.key ]; then
+  # A database without its key cannot be opened. Never replace a missing key silently.
+  if docker volume ls --format '{{.Name}}' | grep -Fxq "${COMPOSE_PROJECT_NAME:-family-privacy}_dbdata"; then
+    stop "Found an existing database but no .private/vault.key. Restore your key files first. See docs/operations/recovery.md"
+  fi
+  say "Creating encryption keys"
+fi
+if [ -n "${FP_BUILD_CA:-}" ]; then
+  docker build --secret "id=build_ca,src=$FP_BUILD_CA" -t "family-privacy:local" .
+else
+  say "Building. The first time takes a few minutes."
+  docker compose build api
+fi
+# Runs in the image, so the host needs Docker and nothing else.
+docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/host" \
+  "family-privacy:$(sed -n 's/^FP_TAG=//p' .env)" python -m app.bootstrap --directory /host/.private
+
+say "Starting"
+docker compose up -d --wait --no-build
+
+if [ "$account" = yes ] && ! docker compose exec -T api python -m app.cli has-users; then
+  say "Create your account"
+  created=""
+  while [ -z "$created" ]; do
+    printf 'Choose a username (3 or more letters, numbers or dashes): '
+    read -r name || stop "Run ./setup.sh again in a terminal to create your account."
+    if docker compose exec api python -m app.cli create-user "$name" --admin; then created=yes; fi
+  done
+fi
+
+address=$(sed -n 's/^FP_ORIGIN=//p' .env)
+say "Ready: $address"
+cat <<EOF
+Next:
+  1. Open $address and sign in.
+  2. Scan the code with an authenticator app.
+  3. Open Autopilot and follow the three steps.
+
+Copy the .private folder somewhere safe and offline. Your backups cannot be
+opened without it.
+
+Add another adult:  docker compose exec api python -m app.cli create-user NAME
+Update later:       ./update.sh
+EOF

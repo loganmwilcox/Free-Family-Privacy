@@ -2,7 +2,7 @@
 # This script never selects the household database.
 set -eu
 umask 077
-export FP_DEMO_TAG=synthetic-demo
+export FP_DEMO_TAG=synthetic-demo COMPOSE_PROFILES=""
 export FP_UID="$(id -u)" FP_GID="$(id -g)"
 if [ "$FP_UID" -eq 0 ]; then
   echo "Run as a non-root Docker operator." >&2

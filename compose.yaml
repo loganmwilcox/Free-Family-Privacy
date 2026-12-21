@@ -16,7 +16,7 @@ x-runtime: &runtime
   environment: &environment
     FP_DEMO: "false"
     FP_ORIGIN: ${FP_ORIGIN:-https://privacy.home.arpa}
-    FP_SECURE_COOKIE: "true"
+    FP_SECURE_COOKIE: ${FP_SECURE_COOKIE:-true}
     FP_KEY_FILE: /run/secrets/vault_key
     FP_DB_PASSWORD_FILE: /run/secrets/db_password
     FP_DISCOVERY: ${FP_DISCOVERY:-false}
@@ -106,6 +106,18 @@ services:
       interval: 30s
       timeout: 10s
       retries: 4
+  # The only container with an internet route. It reaches your mail provider and nothing else.
+  courier:
+    <<: *runtime
+    profiles: [autopilot]
+    networks: [private, internet]
+    command: ["python","-m","app.courier"]
+    healthcheck:
+      test: ["CMD","python","-c","import os,time; assert time.time()-os.stat('/tmp/courier.alive').st_mtime < 600"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
   backup:
     <<: *runtime
     profiles: [backup]
@@ -117,6 +129,7 @@ services:
     command: ["python","-m","app.cli","backup-loop","/archives"]
 networks:
   ingress: {}
+  internet: {}
   frontend:
     internal: true
   private:

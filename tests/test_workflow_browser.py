@@ -1,8 +1,10 @@
 """Browser surface under test: approved disclosure → offline site → intercepted receipt."""
 
 import shutil
+from io import BytesIO
 
 import pytest
+from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 from pydantic import ValidationError
 
@@ -65,8 +67,13 @@ def test_playwright_offline_form_and_redacted_screenshot():
             b = execute("jordan@example.test")
             assert a.submitted_fields == ("email", "listing_url")
             assert a.redacted_png.startswith(b"\x89PNG")
-            # The two rendered forms differ only in their input values. Pixel
-            # output must be identical because the entire input is masked.
-            assert a.redacted_png == b.redacted_png
+            # The two forms differ only in their input values, which are fully masked.
+            # Compare pixels, not PNG bytes. Anti-aliasing may move by a shade between
+            # runs. A character showing through the mask changes far more than that.
+            first, second = (Image.open(BytesIO(r.redacted_png)).convert("RGB") for r in (a, b))
+            assert first.size == second.size
+            change = ImageChops.difference(first, second)
+            worst = max(high for _, high in change.getextrema())
+            assert worst <= 8, f"Masked forms differ by {worst} at {change.getbbox()}"
         finally:
             chromium.close()

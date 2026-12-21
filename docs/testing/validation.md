@@ -1,0 +1,100 @@
+# Testing and local development
+
+All demonstrations use dedicated synthetic data. Use a separate checkout, Docker project and private storage. Never reuse a household database, account, document or key. No real domain is an authorized test destination. Keep debugging traces, logs and captures outside the repository.
+
+## Clean environment
+
+Use Linux, Python 3.12, Node 24, npm, a current Chromium and Docker Compose v2. Run commands from the repository root as a non-root user. The browser scripts use `CHROMIUM_PATH`, the system Chromium or the browser installed with Playwright. For a missing browser, install it with `.venv/bin/python -m playwright install chromium`. Package installation and advisory checks require network access to development services.
+
+```sh
+umask 077
+python3.12 -m venv .venv
+.venv/bin/python -m pip install --require-hashes -r requirements-dev.txt
+(cd web && npm ci --ignore-scripts && npm run check && npm run build)
+.venv/bin/ruff check app tests tools migrations web/tests
+.venv/bin/ruff format --check app tests tools migrations web/tests
+.venv/bin/pytest -q
+.venv/bin/python web/tests/enrollment.py
+.venv/bin/python -m app.registry
+```
+
+An alternative tested installer is `uv venv --python 3.12` followed by `uv pip sync --require-hashes requirements-dev.txt`. The two requirements locks include all transitive versions for the supported environment. Review regenerated locks, upstream notices and image digests before accepting upgrades.
+
+The Python tests include SQLite migrations, replay and rollback, API authorization and transaction failures, consent and account isolation, matching, multiple listings, consent changes, reappearance, controller-level deduplication, mail and AI failures, scheduler recovery, encrypted backup, document handling and an intercepted browser fixture. The browser fixture forbids real navigation, scripts and service workers. The separate enrollment test starts ephemeral local HTTPS in household mode with generated credentials. It checks the MFA barrier, protected cookies, fresh TOTP, minimized state, explicit vault reads and leaving the vault.
+
+## Full stack regression
+
+Use a new checkout with a new demo key directory and **new** `fp-test-*` project for each run. Reusing an old volume may invalidate the expected initial states. Both override files and environment variables must remain in scope in this shell. A successful command against production data would violate the test boundary.
+
+```sh
+umask 077
+export COMPOSE_FILE=compose.yaml:compose.demo.yaml
+export COMPOSE_PROJECT_NAME=fp-test-$(date -u +%Y%m%d%H%M%S)
+export FP_PORT=3102 FP_TAG=phase1-check
+export FP_UID="$(id -u)" FP_GID="$(id -g)"
+python3 -m app.bootstrap --directory .private/demo
+mkdir -p backups/demo .private/captures
+docker compose config --quiet
+docker compose build --no-cache api
+docker compose --profile backup up -d --wait --no-build
+docker compose --profile backup ps -a
+docker compose run --rm -T --no-deps migrate alembic check
+docker compose exec -T api python -m app.cli check
+base="http://127.0.0.1:$FP_PORT"
+.venv/bin/python web/tests/accessibility.py "$base"
+.venv/bin/python web/tests/removal.py "$base" --out .private/captures
+.venv/bin/python web/tests/browser_flows.py "$base"
+./tools/backup.sh
+./tools/support.sh
+./tools/demo-recovery.sh
+.venv/bin/python web/tests/household_stack.py
+```
+
+If an enterprise CA is needed for builds, substitute the Docker build described in [installation](../deployment/install.md) with the same tag as `FP_TAG`. The last test requires the image, Postgres and Nginx already in the default local Docker engine. It creates its own random project, ephemeral keys and private TLS endpoint, mounts PostgreSQL storage in RAM and removes the test containers on exit. It uses household settings with two generated test accounts. No household configuration or demo cookies are carried in.
+
+The demo intentionally fails the **household** readiness check. Confirm a live worker, a matching catalog and the absence of a dispatcher. The separate household test requires a positive local readiness check with two individually enrolled and consenting adults.
+
+| Exercise | Required evidence |
+| --- | --- |
+| Browser removal | Strong synthetic match, exact disclosure preview, owner approval, a receipt, confirmation without proof, two separated original-plus-fresh checks, a replacement URL and one repeat submission |
+| Browser flows | Real UI interaction with review guidance, minimized export, report preview, duplicate detection, rollback, delegation and voluntary drafting |
+| Accessibility | Nine destinations and two dialogs in light desktop and dark mobile, plus responsive width checks and no automated WCAG 2.1 A/AA violations |
+| Worker recovery | The script stops only a selected test worker, claims a report with a process that exits, expires the lease, restarts PostgreSQL and asserts one recovery event and one new report. Use after a fresh run. |
+| Restore | Follow [recovery](../operations/recovery.md) with a different project, the same image, keys, mode and a new empty database. Verify the stop, suspended subjects, dropped sessions, revoked grants and expected record counts. |
+
+Stop the demo with `docker compose --profile backup down`. Stop the separate restored database with its explicit project name. Keep encrypted archives and retained Docker volumes under the test storage policy. Do not start both copies as active households.
+
+## Fast development loop
+
+For a disposable single-worker SQLite development session, first build the frontend above. Use an empty directory and keep the following settings in the process environment only.
+
+```sh
+umask 077
+export FP_DEMO=true FP_RECURRING=true FP_SECURE_COOKIE=false FP_CONCURRENCY=1
+export FP_ORIGIN=http://127.0.0.1:3100
+export FP_DATABASE_URL=sqlite:///.private/dev/demo.sqlite3
+export FP_KEY_FILE=.private/dev/vault.key FP_BACKUP_KEY_FILE=.private/dev/backup.key
+python3 -m app.bootstrap --directory .private/dev
+.venv/bin/alembic upgrade head
+.venv/bin/python -m app.cli commission
+.venv/bin/python -m app.scheduler &
+worker=$!
+trap 'kill "$worker" 2>/dev/null || true' EXIT
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 3100 --no-access-log --no-proxy-headers
+```
+
+Run `npm run watch` in `web` for incremental front-end work. Refresh the loopback application after a build. Exit the development shell to terminate the worker. Never use this shared HTTP configuration for real information.
+
+## Security review
+
+Review [the threat model](../security/threat-model.md), [independent review](../security/independent-review.md) and [account review](../security/auth-review.md). In a trusted development environment use current advisory data and inspect the final artifact.
+
+```sh
+(cd web && npm audit --audit-level=moderate)
+uvx pip-audit --disable-pip --no-deps -r requirements-dev.txt -s pypi
+uvx bandit -q -r app tools -lll
+git diff --check
+git status --short
+```
+
+The Python advisory command reads the fully resolved lock. The static scan selects high-severity findings. Neither evaluates OS packages, application logic, upstream service behavior or browser accessibility for every user. Record failures and warnings with exact dependency versions and synthetic reproduction steps.

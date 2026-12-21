@@ -94,3 +94,40 @@ def test_health_has_no_personal_payload_and_oversize_rejected(client):
     assert r.headers["cache-control"] == "no-store"
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
     assert "unsafe-inline" not in r.headers["content-security-policy"]
+
+
+@pytest.mark.parametrize("damage", ["missing", "symlink", "group", "truncated", "duplicate"])
+def test_bootstrap_refuses_damaged_secret_set(tmp_path, damage):
+    target = tmp_path / "secrets"
+    bootstrap.initialize(target)
+    key = target / "backup.key"
+    if damage == "missing":
+        key.unlink()
+    elif damage == "symlink":
+        key.unlink()
+        key.symlink_to(target / "vault.key")
+    elif damage == "group":
+        key.chmod(0o640)
+    elif damage == "truncated":
+        key.write_text("broken")
+    else:
+        key.write_bytes((target / "vault.key").read_bytes())
+    snapshot = {p.name: p.read_bytes() for p in target.iterdir()}
+    with pytest.raises(RuntimeError):
+        bootstrap.initialize(target)
+    assert snapshot == {p.name: p.read_bytes() for p in target.iterdir()}
+
+
+def test_bootstrap_recovery_requires_both_keys_and_fresh_database(tmp_path):
+    target = tmp_path / "recovery"
+    bootstrap.initialize(target)
+    keys = {p.name: p.read_bytes() for p in target.glob("*.key")}
+    with pytest.raises(RuntimeError):
+        bootstrap.initialize(target, recover=True)
+    for password in target.glob("*.password"):
+        password.unlink()
+    with pytest.raises(RuntimeError):
+        bootstrap.initialize(target)
+    bootstrap.initialize(target, recover=True)
+    assert len(list(target.glob("*.password"))) == 3
+    assert keys == {p.name: p.read_bytes() for p in target.glob("*.key")}

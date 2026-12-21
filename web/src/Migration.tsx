@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FileUp, RotateCcw } from "lucide-react";
-import { profileBlocked, timestamp, title, useHousehold } from "./api";
+import { profileBlocked, timestamp, quantity, title, useHousehold } from "./api";
 import type { Claim } from "./contracts";
 import { Choice, Confirmation, Facts, Modal, Note, PageList, Panel, Pill, Row } from "./ui";
 
@@ -86,7 +86,7 @@ function ImportFile({ close }: { close: () => void }) {
           }}
         >
           <h3>
-            {stage.format.toUpperCase()} · {stage.rows} rows
+            {stage.format.toUpperCase()} · {quantity(stage.rows, "row")}
           </h3>
           {Object.entries(fields).map(([key, label]) => (
             <label key={key}>

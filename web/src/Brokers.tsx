@@ -1,7 +1,7 @@
 import { Targets } from "./Targets";
 import { useEffect, useState } from "react";
 import { Building2, FilePenLine, Plus, Scan } from "lucide-react";
-import { problem, profileBlocked, request, title, useHousehold } from "./api";
+import { problem, profileBlocked, request, quantity, title, useHousehold } from "./api";
 import type { Broker, BrokerDetail } from "./contracts";
 import { CaseDetails, ObservationForm } from "./Cases";
 import { DraftRequest } from "./Requests";
@@ -224,7 +224,7 @@ export function Brokers() {
       />
       <Panel
         title="Broker directory"
-        action={<span className="muted">{results.length.toLocaleString()} results</span>}
+        action={<span className="muted">{quantity(results.length, "result")}</span>}
       >
         <div className="toolbar">
           <SearchBox

@@ -82,6 +82,17 @@ def run(base: str, out: Path | None):
         assert set(initial["preview"]["fields"]) == {"email", "listing_url"}
         assert initial["preview"]["destination"] == "https://atlas.test/suppress"
         modal.get_by_role("checkbox", name=re.compile("Allow repeat removal")).check()
+        expect(modal.get_by_text("1 second", exact=True)).to_be_visible()
+        expect(modal.get_by_text("Listing URL", exact=True)).to_be_visible()
+        modal.get_by_text("Review disclosure", exact=True).evaluate(
+            """node => {
+                const dialog = node.closest('dialog');
+                const head = dialog.querySelector('.modal-title');
+                dialog.scrollTop += node.getBoundingClientRect().top -
+                    head.getBoundingClientRect().bottom - 22;
+            }"""
+        )
+        expect(modal.get_by_text(initial["preview"]["destination"], exact=True)).to_be_in_viewport()
         snap("approval")
 
         def step(button, action, progress):
@@ -108,6 +119,8 @@ def run(base: str, out: Path | None):
         assert reopened["exposure"] == "reappeared" and reopened["url"] != initial["url"]
         assert reopened["verification"] == "unverified"
         assert sum(e["event"] == "recurring_submission" for e in reopened["history"]) == 1
+        modal.evaluate("dialog => dialog.scrollTop = 0")
+        snap("reappearance")
         assert not errors, errors
         print(
             "PASS · synthetic match, minimum disclosure, approval, submission, confirmation, two checks, changed URL and one automatic remediation"

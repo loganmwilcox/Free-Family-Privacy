@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowDownToLine, FilePlus2, RefreshCw } from "lucide-react";
-import { profileBlocked, timestamp, title, useHousehold } from "./api";
+import { profileBlocked, timestamp, quantity, title, useHousehold } from "./api";
 import type { Job, Snapshot } from "./contracts";
 import { Comparison, Imports } from "./Migration";
 import { Trend, Verification } from "./Overview";
@@ -277,7 +277,7 @@ export function Reports() {
                   r.reappeared +
                   " reappeared"
                 }
-                end={<Pill status="gray">{r.total} cases</Pill>}
+                end={<Pill status="gray">{quantity(r.total, "case")}</Pill>}
               />
             )}
           />

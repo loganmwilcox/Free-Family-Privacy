@@ -85,10 +85,19 @@ export function useHousehold() {
   if (!app) throw new Error("Workspace not loaded");
   return app;
 }
+export function quantity(value: number | undefined, unit: string) {
+  if (value == null) return "—";
+  return `${value.toLocaleString()} ${unit}${value === 1 ? "" : "s"}`;
+}
+export function duration(seconds?: number) {
+  if (!seconds || seconds % 60) return quantity(seconds, "second");
+  return seconds % 3600 ? quantity(seconds / 60, "minute") : quantity(seconds / 3600, "hour");
+}
 export function title(text?: string | null) {
   if (!text) return "—";
   return text
     .replaceAll("_", " ")
+    .replace(/\burl\b/gi, "URL")
     .replaceAll(".", " · ")
     .replace(/^[a-z]/, (s) => s.toUpperCase());
 }

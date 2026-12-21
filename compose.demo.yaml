@@ -1,0 +1,28 @@
+name: family-privacy-demo
+x-lab: &lab
+  FP_DEMO: "true"
+  FP_ORIGIN: http://127.0.0.1:${FP_PORT:-3101}
+  FP_SECURE_COOKIE: "false"
+  FP_RECURRING: "true"
+  FP_CONCURRENCY: "2"
+services:
+  migrate:
+    environment: *lab
+  api:
+    environment: *lab
+  worker:
+    environment: *lab
+  backup:
+    volumes: ["./backups/demo:/archives"]
+    environment: *lab
+secrets:
+  vault_key:
+    file: .private/demo/vault.key
+  db_password:
+    file: .private/demo/db.password
+  owner_password:
+    file: .private/demo/owner.password
+  postgres_password:
+    file: .private/demo/postgres.password
+  backup_key:
+    file: .private/demo/backup.key

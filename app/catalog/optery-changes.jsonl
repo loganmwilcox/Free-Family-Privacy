@@ -1,0 +1,198 @@
+{"change": "changed", "id": "16852", "previous": {"route": "https://ms.arrestwarrant.org/InfoPayOpt-OutNew.pdf"}}
+{"change": "added", "id": "16873", "row": {"category": "Phone Directory", "domain": "lookify.io", "id": "16873", "lead": "https", "name": "Lookify.io", "role": "support@lookify.io", "route": "https://lookify.io/opt-out", "tier": "Core"}}
+{"change": "missing", "id": "17295", "row": {"category": "People Search Site", "domain": "nuwber.com", "id": "17295", "lead": "https", "name": "Nuwber", "role": "support@nuwber.com", "route": "https://nuwber.com/removal/link", "tier": "Ultimate"}}
+{"change": "changed", "id": "17299", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "17300", "previous": {"tier": "Ultimate"}}
+{"change": "missing", "id": "18261", "row": {"category": "People Search Site", "domain": "usatrace.com", "id": "18261", "lead": "https", "name": "USATrace", "route": "https://www.usatrace.com/contact-us/", "tier": "Ultimate"}}
+{"change": "missing", "id": "18572", "row": {"category": "Phone Directory", "domain": "areacode-lookup.com", "id": "18572", "lead": "https", "name": "Areacode-Lookup", "route": "https://www.areacode-lookup.com/optout", "tier": "Core"}}
+{"change": "missing", "id": "18579", "row": {"category": "B2B Lead Generation", "domain": "data-axle.com", "id": "18579", "lead": "https", "name": "Data Axle", "route": "https://www.data-axle.com/do-not-sell-my-data/", "tier": "Core"}}
+{"change": "changed", "id": "18593", "previous": {"tier": "Core"}}
+{"change": "changed", "id": "18604", "previous": {"role": null, "route": "https://spydialer.com/Consumers/", "tier": "Core"}}
+{"change": "missing", "id": "18611", "row": {"category": "People Search Site", "domain": "411.info", "id": "18611", "lead": "https", "name": "411.info", "role": "privacy@411.info", "route": "https://411.info/manage/", "tier": "Ultimate"}}
+{"change": "changed", "id": "18626", "previous": {"route": "https://thedatatrust.com/do-not-sell-my-personal-information/"}}
+{"change": "changed", "id": "18627", "previous": {"tier": "Core"}}
+{"change": "missing", "id": "19490", "row": {"category": "B2B Lead Generation", "domain": "trustoria.com", "id": "19490", "lead": "https", "name": "Trustoria", "route": "https://trustoria.com/control/privacy", "tier": "Ultimate"}}
+{"change": "changed", "id": "19492", "previous": {"route": null}}
+{"change": "changed", "id": "19498", "previous": {"category": "Business Search"}}
+{"change": "changed", "id": "19500", "previous": {"category": "Business Search"}}
+{"change": "changed", "id": "20479", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "20485", "previous": {"tier": "Extended"}}
+{"change": "added", "id": "20488", "row": {"category": "Marketing", "domain": "yobi.ai", "id": "20488", "lead": "https", "name": "Yobi.AI", "route": "https://www.yobi.ai/opt-out", "tier": "Extended"}}
+{"change": "changed", "id": "20490", "previous": {"tier": "Ultimate"}}
+{"change": "missing", "id": "20500", "row": {"category": "Marketing", "domain": "qualcomm.com", "id": "20500", "lead": "email_only", "name": "Qualcomm", "role": "privacy@qualcomm.com", "tier": "Expanded Reach"}}
+{"change": "changed", "id": "20505", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "20525", "previous": {"tier": "Extended"}}
+{"change": "missing", "id": "20534", "row": {"category": "Marketing", "domain": "novalist.com", "id": "20534", "lead": "email_only", "name": "Novalist", "tier": "Expanded Reach"}}
+{"change": "missing", "id": "20536", "row": {"category": "Marketing", "domain": "nexxen.com", "id": "20536", "lead": "email_only", "name": "Nexxen", "tier": "Expanded Reach"}}
+{"change": "changed", "id": "20717", "previous": {"lead": "email_only", "route": null}}
+{"change": "missing", "id": "20730", "row": {"category": "Marketing", "domain": "dice.com", "id": "20730", "lead": "https", "name": "Dice", "role": "dpo@dice.com", "tier": "Expanded Reach"}}
+{"change": "added", "id": "20733", "row": {"category": "B2B Lead Generation", "domain": "coresignal.com", "id": "20733", "lead": "https", "name": "Coresignal", "role": "privacy@coresignal.com", "route": "https://coresignal.com/privacy-rights/", "tier": "Core"}}
+{"change": "missing", "id": "20777", "row": {"category": "Marketing", "domain": "webbula.com", "id": "20777", "lead": "https", "name": "Webbula", "role": "privacy@webbula.com", "tier": "Ultimate"}}
+{"change": "changed", "id": "20794", "previous": {"tier": "Expanded Reach"}}
+{"change": "missing", "id": "20806", "row": {"category": "Marketing", "domain": "spycloud.com", "id": "20806", "lead": "email_only", "name": "SpyCloud", "role": "legal@spycloud.com", "tier": "Expanded Reach"}}
+{"change": "missing", "id": "20808", "row": {"category": "Marketing", "domain": "sms-inc.com", "id": "20808", "lead": "email_only", "name": "Specialists Marketing Services", "tier": "Expanded Reach"}}
+{"change": "missing", "id": "20816", "row": {"category": "Marketing", "domain": "sentilink.com", "id": "20816", "lead": "email_only", "name": "SentiLink", "role": "privacy@sentilink.com", "tier": "Expanded Reach"}}
+{"change": "changed", "id": "20830", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "20843", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "20892", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "20897", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "20909", "previous": {"lead": "email_only", "route": null}}
+{"change": "changed", "id": "20912", "previous": {"tier": "Expanded Reach"}}
+{"change": "missing", "id": "20945", "row": {"category": "B2B Lead Generation", "domain": "demandbase.com", "id": "20945", "lead": "https", "name": "Demandbase", "role": "privacy@demandbase.com", "tier": "Expanded Reach"}}
+{"change": "changed", "id": "20949", "previous": {"lead": "email_only", "route": null}}
+{"change": "changed", "id": "20967", "previous": {"role": "support@convexlabs.io"}}
+{"change": "added", "id": "20989", "row": {"category": "B2B Lead Generation", "domain": "bookyourdata.com", "id": "20989", "lead": "https", "name": "Book Your Data", "route": "https://optout.bookyourdata.com/", "tier": "Core"}}
+{"change": "missing", "id": "21020", "row": {"category": "Marketing", "domain": "mediaocean.com", "id": "21020", "lead": "https", "name": "Mediaocean", "route": "https://www.mediaocean.com/your-privacy-rights", "tier": "Expanded Reach"}}
+{"change": "changed", "id": "21026", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21028", "previous": {"tier": "Ultimate"}}
+{"change": "missing", "id": "21029", "row": {"category": "People Search Site", "domain": "southcarolinapublicrecords.com", "id": "21029", "lead": "https", "name": "SouthCarolinaPublicRecords.com", "route": "https://www.truthfinder.com/opt-out/v2/submit/", "tier": "Ultimate"}}
+{"change": "changed", "id": "21031", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21034", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21035", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21036", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21037", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21038", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21039", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21042", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21053", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "21054", "previous": {"tier": "Extended"}}
+{"change": "missing", "id": "21056", "row": {"category": "People Search Site", "domain": "usa-official.com", "id": "21056", "lead": "https", "name": "USA Public Data Search", "role": "support@usa-official.com", "route": "https://usa-official.com/optout", "tier": "Extended"}}
+{"change": "added", "id": "21057", "row": {"category": "B2B Lead Generation", "domain": "signalhire.com", "id": "21057", "lead": "https", "name": "SignalHire", "role": "support@signalhire.com", "route": "https://www.signalhire.com/opt-out", "tier": "Ultimate"}}
+{"change": "changed", "id": "21061", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "21085", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21087", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21088", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21093", "previous": {"tier": "Ultimate"}}
+{"change": "missing", "id": "21095", "row": {"category": "People Search Site", "domain": "locate-friend.com", "id": "21095", "lead": "email_only", "name": "Locate-Friend", "tier": "Ultimate"}}
+{"change": "missing", "id": "21103", "row": {"category": "People Search Site", "domain": "officialusa.com", "id": "21103", "lead": "https", "name": "OfficialUSA", "role": "support@officialusa.com", "route": "https://www.officialusa.com/opt-out/", "tier": "Extended"}}
+{"change": "changed", "id": "21104", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21105", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21106", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21107", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21108", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21109", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21110", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21111", "previous": {"tier": "Ultimate"}}
+{"change": "missing", "id": "21112", "row": {"category": "People Search Site", "domain": "freebackgroundchecks.com", "id": "21112", "lead": "https", "name": "FreeBackgroundChecks.com", "role": "privacy@freebackgroundchecks.com", "route": "https://freebackgroundchecks.com/optout/", "tier": "Extended"}}
+{"change": "changed", "id": "21113", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21120", "previous": {"route": null, "tier": "Ultimate"}}
+{"change": "changed", "id": "21124", "previous": {"role": "privacy@uplead.com", "tier": "Ultimate"}}
+{"change": "added", "id": "21135", "row": {"category": "B2B Lead Generation", "domain": "lusha.com", "id": "21135", "lead": "https", "name": "Lusha", "role": "privacy@lusha.com", "route": "https://www.lusha.com/privacy-center/request-removal/", "tier": "Extended"}}
+{"change": "added", "id": "21146", "row": {"category": "People Search Site", "domain": "localcrimenews.com", "id": "21146", "lead": "unresolved", "name": "Local Crime News", "tier": "Extended"}}
+{"change": "changed", "id": "21147", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21150", "previous": {"tier": "Core"}}
+{"change": "missing", "id": "21154", "row": {"category": "People Search Site", "domain": "privatenumberchecker.com", "id": "21154", "lead": "https", "name": "PrivateNumberChecker.com", "role": "support@privatenumberchecker.com", "route": "https://www.privatenumberchecker.com/removal-request/", "tier": "Extended"}}
+{"change": "changed", "id": "21164", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "21176", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "21178", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "21179", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "21180", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "21183", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "21184", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21194", "previous": {"lead": "email_only", "role": "support@peoplesearch.org"}}
+{"change": "changed", "id": "21195", "previous": {"tier": "Ultimate"}}
+{"change": "missing", "id": "21209", "row": {"category": "People Search Site", "domain": "rain-street.org", "id": "21209", "lead": "https", "name": "Rain Street", "role": "support@arrestfacts.com", "route": "https://rain-street.org/page/contact", "tier": "Ultimate"}}
+{"change": "changed", "id": "21213", "previous": {"role": null}}
+{"change": "missing", "id": "21214", "row": {"category": "People Search Site", "domain": "quickpeopletrace.com", "id": "21214", "lead": "email_only", "name": "Quick People Trace", "tier": "Ultimate"}}
+{"change": "changed", "id": "21217", "previous": {"tier": "Ultimate"}}
+{"change": "missing", "id": "21218", "row": {"category": "People Search Site", "domain": "publicdatausa.com", "id": "21218", "lead": "https", "name": "PublicDataUSA", "role": "support@usa-official.com", "route": "https://publicdatausa.com/optout", "tier": "Extended"}}
+{"change": "changed", "id": "21223", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21227", "previous": {"tier": "Ultimate"}}
+{"change": "changed", "id": "21232", "previous": {"route": "https://www.intelius.com/suppression-center/"}}
+{"change": "missing", "id": "21233", "row": {"category": "People Search Site", "domain": "clustrmaps.com", "id": "21233", "lead": "https", "name": "ClustrMaps", "role": "support@clustrmaps.com", "route": "https://clustrmaps.com/bl/opt-out", "tier": "Extended"}}
+{"change": "changed", "id": "21237", "previous": {"route": "https://www.advancedbackgroundchecks.com/removal"}}
+{"change": "missing", "id": "21240", "row": {"category": "People Search Site", "domain": "radaris.com", "id": "21240", "lead": "https", "name": "Radaris", "route": "https://radaris.com/control-privacy", "tier": "Ultimate"}}
+{"change": "added", "id": "21365", "row": {"category": "People Search Site", "domain": "hawaiicourtrecords.us", "id": "21365", "lead": "https", "name": "HawaiiCourtRecords.us", "role": "privacy@courtrecords.us", "route": "https://hawaiicourtrecords.us/optout/", "tier": "Extended"}}
+{"change": "changed", "id": "21373", "previous": {"lead": "email_only", "route": null}}
+{"change": "changed", "id": "21382", "previous": {"route": "https://www.aceagents.ai/privacy"}}
+{"change": "changed", "id": "21387", "previous": {"route": "https://texaswarrantroundup.org/InfoPayOpt-OutNew.pdf"}}
+{"change": "changed", "id": "21394", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "21401", "previous": {"tier": "Core"}}
+{"change": "changed", "id": "21402", "previous": {"route": "https://isapps.acxiom.com/optout/optout.aspx"}}
+{"change": "missing", "id": "21406", "row": {"category": "People Search Site", "domain": "telephonedirectories.us", "id": "21406", "lead": "https", "name": "Telephone Directories", "role": "support@telephonedirectories.us", "route": "https://www.telephonedirectories.us/Edit_Records", "tier": "Core"}}
+{"change": "changed", "id": "21409", "previous": {"tier": "Core"}}
+{"change": "missing", "id": "21410", "row": {"category": "People Search Site", "domain": "rehold.com", "id": "21410", "lead": "https", "name": "Rehold", "route": "https://rehold.com/control/privacy", "tier": "Core"}}
+{"change": "missing", "id": "21411", "row": {"category": "People Search Site", "domain": "hudwayglass.com", "id": "21411", "lead": "https", "name": "HudwayGlass", "route": "https://hudwayglass.com/page/privacy", "tier": "Core"}}
+{"change": "added", "id": "21422", "row": {"category": "People Search Site", "domain": "addresssearch.com", "id": "21422", "lead": "https", "name": "AddressSearch.com", "route": "https://www.addresssearch.com/remove-info.php", "tier": "Core"}}
+{"change": "missing", "id": "21423", "row": {"category": "People Search Site", "domain": "neighbor.report", "id": "21423", "lead": "https", "name": "Neighbor.Report", "route": "https://neighbor.report/remove", "tier": "Extended"}}
+{"change": "changed", "id": "21432", "previous": {"role": "support@staterecords.org"}}
+{"change": "missing", "id": "21437", "row": {"category": "People Search Site", "domain": "governmentregistry.org", "id": "21437", "lead": "https", "name": "GovernmentRegistry.org", "role": "privacy@governmentregistry.org", "route": "https://www.governmentregistry.org/opt-out", "tier": "Extended"}}
+{"change": "missing", "id": "21438", "row": {"category": "People Search Site", "domain": "phonebooks.com", "id": "21438", "lead": "https", "name": "PhoneBooks.com", "role": "support@phonebooks.com", "route": "https://www.phonebooks.com/opt-out", "tier": "Ultimate"}}
+{"change": "missing", "id": "21443", "row": {"category": "People Search Site", "domain": "corporationwiki.com", "id": "21443", "lead": "https", "name": "CorporationWiki", "route": "https://www.corporationwiki.com/profiles/public", "tier": "Core"}}
+{"change": "changed", "id": "21445", "previous": {"route": "https://www.numberguru.com/svc/optout/search/optouts/search_person_result"}}
+{"change": "added", "id": "22151", "row": {"category": "Business Search", "domain": "dnb.com", "id": "22151", "lead": "https", "name": "Dun & Bradstreet", "route": "https://submit-irm.trustarc.eu/services/validation/ba81b98f-997d-4216-b4cc-d64cf261b082", "tier": "Ultimate"}}
+{"change": "changed", "id": "22161", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "22184", "previous": {"tier": "Extended"}}
+{"change": "missing", "id": "22189", "row": {"category": "People Search Site", "domain": "fastpeoplesearch.io", "id": "22189", "lead": "https", "name": "FastPeopleSearch.io", "role": "support@fastpeoplesearch.io", "route": "https://fastpeoplesearch.io/remove-my-info", "tier": "Extended"}}
+{"change": "missing", "id": "22214", "row": {"category": "People Search Site", "domain": "searchpeoplefree.net", "id": "22214", "lead": "https", "name": "SearchPeopleFree.net", "role": "support@searchpeoplefree.net", "route": "https://searchpeoplefree.net/resource/remove-my-info", "tier": "Extended"}}
+{"change": "added", "id": "22219", "row": {"category": "People Search Site", "domain": "yellowbook.com", "id": "22219", "lead": "https", "name": "YellowBook", "route": "https://www.beenverified.com/app/optout/search", "tier": "Extended"}}
+{"change": "missing", "id": "22222", "row": {"category": "People Search Site", "domain": "realpeoplesearch.com", "id": "22222", "lead": "https", "name": "RealPeopleSearch", "role": "support@realpeoplesearch.com", "route": "https://realpeoplesearch.com/about/remove-my-info", "tier": "Extended"}}
+{"change": "missing", "id": "22223", "row": {"category": "People Search Site", "domain": "truepeoplesearch.net", "id": "22223", "lead": "https", "name": "TruePeopleSearch.net", "role": "support@truepeoplesearch.net", "route": "https://truepeoplesearch.net/remove-my-info", "tier": "Extended"}}
+{"change": "changed", "id": "22228", "previous": {"tier": "Extended"}}
+{"change": "missing", "id": "22231", "row": {"category": "People Search Site", "domain": "findpeoplefast.net", "id": "22231", "lead": "https", "name": "FindPeopleFast.net", "role": "support@findpeoplefast.net", "route": "https://findpeoplefast.net/company/remove-my-info", "tier": "Extended"}}
+{"change": "missing", "id": "22234", "row": {"category": "People Search Site", "domain": "cocofinder.net", "id": "22234", "lead": "https", "name": "CocoFinder", "role": "support@cocofinder.net", "route": "https://cocofinder.net/remove-my-info", "tier": "Extended"}}
+{"change": "changed", "id": "22535", "previous": {"tier": "Ultimate"}}
+{"change": "missing", "id": "22707", "row": {"category": "People Search Site", "domain": "simplecontacts.com", "id": "22707", "lead": "https", "name": "SimpleContacts", "role": "support@simplecontacts.com", "route": "https://www.simplecontacts.com/opt-out", "tier": "Extended"}}
+{"change": "changed", "id": "23109", "previous": {"tier": "Extended"}}
+{"change": "changed", "id": "23282", "previous": {"tier": "Ultimate"}}
+{"change": "missing", "id": "24061", "row": {"category": "Marketing", "domain": "yankeegroup.com", "id": "24061", "lead": "https", "name": "The Yankee Group", "role": "support@yankeegroup.com", "route": "https://www.yankeegroup.com/optout", "tier": "Extended"}}
+{"change": "missing", "id": "25277", "row": {"category": "People Search Site", "domain": "clustermaps.net", "id": "25277", "lead": "https", "name": "Clustermaps.NET", "role": "support@clustermaps.net", "route": "https://clustermaps.net/opt-out/", "tier": "Extended"}}
+{"change": "missing", "id": "25327", "row": {"category": "Phone Directory", "domain": "usphonelookup.com", "id": "25327", "lead": "email_only", "name": "USPhoneLookup", "role": "support@usphonelookup.com", "tier": "Core"}}
+{"change": "missing", "id": "26281", "row": {"category": "People Search Site", "domain": "menstoppingviolence.org", "id": "26281", "lead": "https", "name": "Men Stopping Violence", "route": "https://www.menstoppingviolence.org/privacy/", "tier": "Custom Removals"}}
+{"change": "missing", "id": "26333", "row": {"category": "B2B Lead Generation", "domain": "clay.com", "id": "26333", "lead": "email_only", "name": "Clay", "role": "support@clay.com", "tier": "Custom Removals"}}
+{"change": "missing", "id": "26348", "row": {"category": "B2B Lead Generation", "domain": "finalscout.com", "id": "26348", "lead": "https", "name": "FinalScout", "role": "privacy@finalscout.com", "route": "https://finalscout.com/privacy", "tier": "Custom Removals"}}
+{"change": "missing", "id": "26360", "row": {"category": "Phone Directory", "domain": "processingbordeaux.org", "id": "26360", "lead": "unresolved", "name": "ProcessingBordeaux", "tier": "Custom Removals"}}
+{"change": "missing", "id": "26454", "row": {"category": "People Search Site", "domain": "propertychecker.com", "id": "26454", "lead": "https", "name": "PropertyChecker.com", "role": "privacy@propertychecker.com", "route": "https://propertychecker.com/optout", "tier": "Custom Removals"}}
+{"change": "changed", "id": "26471", "previous": {"name": "OM's Small &#038; Medium Businesses Directory"}}
+{"change": "missing", "id": "26498", "row": {"category": "B2B Lead Generation", "domain": "salesgear.io", "id": "26498", "lead": "https", "name": "Salesgear.io", "role": "support@salesgear.io", "route": "https://support.salesgear.io/en/articles/5646120-how-do-you-opt-out-a-contact", "tier": "Custom Removals"}}
+{"change": "missing", "id": "26530", "row": {"category": "Profile Data Broker", "domain": "experience.com", "id": "26530", "lead": "email_only", "name": "BuyersRoad, Inc.", "role": "privacy@experience.com", "tier": "Custom Removals"}}
+{"change": "changed", "id": "26547", "previous": {"name": "The National Directory of Registered Tax Return Preparers &#038; Professionals, Ltd."}}
+{"change": "missing", "id": "26554", "row": {"category": "Phone Directory", "domain": "lookify.io", "id": "26554", "lead": "email_only", "name": "Lookify", "role": "privacy@lookify.io", "tier": "Custom Removals"}}
+{"change": "changed", "id": "26568", "previous": {"lead": "email_only", "route": null}}
+{"change": "changed", "id": "26574", "previous": {"category": "People Search Site", "lead": "email_only"}}
+{"change": "missing", "id": "26576", "row": {"category": "Profile Data Broker", "domain": "ziprecruiter.com", "id": "26576", "lead": "https", "name": "ZipRecruiter, Inc.", "route": "https://www.ziprecruiter.com/ccpa-opt-out", "tier": "Custom Removals"}}
+{"change": "changed", "id": "26616", "previous": {"name": "SoundCloud Global Limited &#038; Co. KG"}}
+{"change": "missing", "id": "26695", "row": {"category": "Profile Data Broker", "domain": "webmd.com", "id": "26695", "lead": "https", "name": "WebMD Health Corp.", "role": "privacy@webmd.com", "route": "https://www.webmd.com/about-webmd-policies/about-ccpa-do-not-sell", "tier": "Custom Removals"}}
+{"change": "missing", "id": "26706", "row": {"category": "Business Search", "domain": "opengovwa.com", "id": "26706", "lead": "email_only", "name": "OpenGov", "tier": "Custom Removals"}}
+{"change": "changed", "id": "26712", "previous": {"name": "Downing &#038; Lahey Mortuaries &#038; Crematory"}}
+{"change": "changed", "id": "26741", "previous": {"domain": "pointcom.com"}}
+{"change": "missing", "id": "26745", "row": {"category": "Business Search", "domain": "mapquest.com", "id": "26745", "lead": "email_only", "name": "MapQuest, Inc.", "role": "legal@system1group.com", "tier": "Custom Removals"}}
+{"change": "missing", "id": "26748", "row": {"category": "B2B Lead Generation", "domain": "signalhire.com", "id": "26748", "lead": "https", "name": "SignalHire", "role": "support@signalhire.com", "route": "https://www.signalhire.com/do-not-sell/", "tier": "Custom Removals"}}
+{"change": "missing", "id": "27245", "row": {"category": "Business Search", "domain": "doctor.webmd.com", "id": "27245", "lead": "email_only", "name": "WebMD", "tier": "Custom Removals"}}
+{"change": "changed", "id": "27263", "previous": {"domain": "number.com", "lead": "email_only", "role": "privacy@thenumber.com"}}
+{"change": "missing", "id": "27286", "row": {"category": "People Search Site", "domain": "yellowbook.com", "id": "27286", "lead": "email_only", "name": "Yellowbook", "tier": "Custom Removals"}}
+{"change": "added", "id": "28276", "row": {"category": "People Search Site", "domain": "npiprofile.com", "id": "28276", "lead": "https", "name": "NPI Profile", "route": "https://npiprofile.com/opt-out", "tier": "Ultimate"}}
+{"change": "added", "id": "28329", "row": {"category": "B2B Lead Generation", "domain": "salesgear.io", "id": "28329", "lead": "email_only", "name": "SalesGear", "role": "support@salesgear.io", "tier": "Core"}}
+{"change": "added", "id": "28330", "row": {"category": "B2B Lead Generation", "domain": "finalscout.com", "id": "28330", "lead": "https", "name": "FinalScout", "role": "support@finalscout.com", "route": "https://finalscout.com/page-removal", "tier": "Ultimate"}}
+{"change": "added", "id": "28332", "row": {"category": "B2B Lead Generation", "domain": "growjo.com", "id": "28332", "lead": "https", "name": "GrowJo", "route": "https://growjo.com/do_not", "tier": "Ultimate"}}
+{"change": "added", "id": "28335", "row": {"category": "People Search Site", "domain": "importkey.com", "id": "28335", "lead": "email_only", "name": "ImportKey", "tier": "Ultimate"}}
+{"change": "added", "id": "28502", "row": {"category": "People Search Site", "domain": "propertychecker.com", "id": "28502", "lead": "https", "name": "PROPERTYCHECKER", "role": "privacy@propertychecker.com", "route": "https://propertychecker.com/optout", "tier": "Ultimate"}}
+{"change": "added", "id": "28529", "row": {"category": "Marketing", "domain": "accurateappend.com", "id": "28529", "lead": "https", "name": "Accurate Append", "role": "support@accurateappend.com", "route": "https://clients.accurateappend.com/Public/OptOut/Capture", "tier": "Core"}}
+{"change": "added", "id": "28534", "row": {"category": "B2B Lead Generation", "domain": "experience.com", "id": "28534", "lead": "https", "name": "Experience", "role": "privacy@experience.com", "route": "https://app.sixfifty.com/request-easy/6385-4387/questions/5303735", "tier": "Ultimate"}}
+{"change": "added", "id": "28535", "row": {"category": "Marketing", "domain": "uplevelrewards.com", "id": "28535", "lead": "https", "name": "FlashRewards", "route": "https://preferences.myprivacyrequest.com/", "tier": "Core"}}
+{"change": "added", "id": "28536", "row": {"category": "Marketing", "domain": "g2.com", "id": "28536", "lead": "https", "name": "G2", "role": "privacy@g2.com", "route": "https://legal.g2.com/privacy-request", "tier": "Core"}}
+{"change": "added", "id": "28537", "row": {"category": "People Search Site", "domain": "healthgrades.com", "id": "28537", "lead": "https", "name": "Healthgrades", "role": "legal@rvohealth.com", "route": "https://privacyportal.onetrust.com/webform/b45407c6-ee79-4a08-912e-02ce898f9a14/4a6e3feb-6c38-43c7-83bb-72190fadd991", "tier": "Ultimate"}}
+{"change": "added", "id": "28542", "row": {"category": "People Search Site", "domain": "processingbordeaux.org", "id": "28542", "lead": "email_only", "name": "ProcessingBordeaux", "tier": "Core"}}
+{"change": "added", "id": "28551", "row": {"category": "B2B Lead Generation", "domain": "seedtable.com", "id": "28551", "lead": "email_only", "name": "Seedtable", "tier": "Ultimate"}}
+{"change": "added", "id": "28554", "row": {"category": "People Search Site", "domain": "lookups.io", "id": "28554", "lead": "https", "name": "Lookups.io", "role": "support@lookups.io", "route": "https://lookups.io/data-claim", "tier": "Core"}}
+{"change": "added", "id": "28555", "row": {"category": "People Search Site", "domain": "menstoppingviolence.org", "id": "28555", "lead": "https", "name": "Men Stopping Violence", "route": "https://www.menstoppingviolence.org/opt-out/", "tier": "Extended"}}
+{"change": "added", "id": "29480", "row": {"category": "People Search Site", "domain": "opengovwa.com", "id": "29480", "lead": "https", "name": "OpenGovWA", "route": "https://opengovwa.com/contact", "tier": "Ultimate"}}
+{"change": "added", "id": "29482", "row": {"category": "People Search Site", "domain": "uloop.com", "id": "29482", "lead": "https", "name": "Uloop", "route": "https://www.uloop.com/contact.php", "tier": "Ultimate"}}
+{"change": "added", "id": "29484", "row": {"category": "People Search Site", "domain": "maxpreps.com", "id": "29484", "lead": "email_only", "name": "MaxPreps", "tier": "Ultimate"}}
+{"change": "added", "id": "29485", "row": {"category": "People Search Site", "domain": "patronview.com", "id": "29485", "lead": "https", "name": "PatronView", "route": "https://patronview.com/removal", "tier": "Ultimate"}}
+{"change": "added", "id": "30282", "row": {"category": "People Search Site", "domain": "mapquest.com", "id": "30282", "lead": "https", "name": "MapQuest", "route": "https://system1.com/terms/privacy-policy/privacy-inquiries", "tier": "Core"}}
+{"change": "added", "id": "30641", "row": {"category": "B2B Lead Generation", "domain": "juicebox.ai", "id": "30641", "lead": "https", "name": "Juicebox", "role": "privacy@juicebox.ai", "route": "https://juicebox.ai/privacy-center", "tier": "Ultimate"}}
+{"change": "added", "id": "30642", "row": {"category": "B2B Lead Generation", "domain": "clay.com", "id": "30642", "lead": "https", "name": "Clay", "role": "privacy@clay.com", "route": "https://app.clay.com/privacy/request", "tier": "Ultimate"}}
+{"change": "added", "id": "30644", "row": {"category": "B2B Lead Generation", "domain": "unifygtm.com", "id": "30644", "lead": "https", "name": "Unify GTM", "role": "privacy@unifygtm.com", "route": "https://www.unifygtm.com/do-not-sell-my-info", "tier": "Core"}}
+{"change": "added", "id": "30646", "row": {"category": "B2B Lead Generation", "domain": "leadgenius.com", "id": "30646", "lead": "https", "name": "LeadGenius", "role": "optout@leadgenius.com", "tier": "Ultimate"}}
+{"change": "added", "id": "30653", "row": {"category": "B2B Lead Generation", "domain": "weekday.works", "id": "30653", "lead": "https", "name": "Weekday", "role": "privacy@weekday.works", "route": "https://www.weekday.works/delete-data", "tier": "Core"}}
+{"change": "added", "id": "30673", "row": {"category": "B2B Lead Generation", "domain": "batchdata.io", "id": "30673", "lead": "https", "name": "BatchData", "role": "privacy@batchdata.io", "route": "https://batchdata.io/your-privacy-choices", "tier": "Ultimate"}}
+{"change": "added", "id": "30674", "row": {"category": "B2B Lead Generation", "domain": "datamoon.com", "id": "30674", "lead": "https", "name": "DataMoon", "role": "support@datamoon.com", "route": "https://datamoon.com/opt-out", "tier": "Ultimate"}}
+{"change": "added", "id": "30676", "row": {"category": "B2B Lead Generation", "domain": "rb2b.com", "id": "30676", "lead": "https", "name": "RB2B", "role": "support@rb2b.com", "route": "https://www.rb2b.com/your-privacy-choices", "tier": "Core"}}
+{"change": "added", "id": "30682", "row": {"category": "People Search Site", "domain": "opennpi.com", "id": "30682", "lead": "https", "name": "OpenNPI", "route": "https://opennpi.com/contact", "tier": "Ultimate"}}
+{"change": "added", "id": "30683", "row": {"category": "Marketing", "domain": "winrdata.com", "id": "30683", "lead": "https", "name": "WinR Data", "role": "privacy@winrdata.com", "route": "https://privacyportal-au.onetrust.com/webform/ad3cafad-4bf2-4d22-951f-57cc1fd05690/d1a19402-f516-4c1f-8ce0-9f58e9cecbd9", "tier": "Core"}}
+{"change": "added", "id": "30684", "row": {"category": "B2B Lead Generation", "domain": "upcell.io", "id": "30684", "lead": "https", "name": "Upcell", "role": "privacy@upcell.io", "route": "https://www.upcell.io/data-claim", "tier": "Core"}}
+{"change": "added", "id": "31578", "row": {"category": "People Search Site", "domain": "findaneighborhood.com", "id": "31578", "lead": "https", "name": "FindANeighborhood", "role": "support@findaneighborhood.com", "route": "https://www.findaneighborhood.com/opt-out", "tier": "Ultimate"}}
+{"change": "added", "id": "31579", "row": {"category": "B2B Lead Generation", "domain": "clodo.ai", "id": "31579", "lead": "https", "name": "Clodo", "route": "https://clodo.ai/opt-out", "tier": "Core"}}
+{"change": "added", "id": "31623", "row": {"category": "B2B Lead Generation", "domain": "getuntitled.ai", "id": "31623", "lead": "https", "name": "Untitled", "role": "support@getuntitled.ai", "route": "https://getuntitled.ai/do-not-sell-or-share-my-info/", "tier": "Extended"}}
+{"change": "added", "id": "31628", "row": {"category": "B2B Lead Generation", "domain": "nymeria.io", "id": "31628", "lead": "https", "name": "Nymeria", "role": "privacy@nymeria.io", "route": "https://www.nymeria.io/do-not-sell", "tier": "Extended"}}

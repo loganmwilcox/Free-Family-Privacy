@@ -1,0 +1,238 @@
+// All timestamps use Unix seconds. Account and profile IDs are distinct.
+export type User = {
+  id: string;
+  username: string;
+  admin: boolean;
+  mfa_enabled: boolean;
+  mfa_required: boolean;
+  csrf: string;
+};
+export type ProfileSummary = {
+  id: string;
+  name: string;
+  owner: boolean;
+  authorized: boolean;
+  suspended: boolean;
+  synthetic: boolean;
+};
+export type Identifier = {
+  id?: string;
+  kind: string;
+  value: string;
+  from_year?: number | null;
+  to_year?: number | null;
+  discover: boolean;
+  brokers: string[];
+};
+export type Profile = ProfileSummary & {
+  retention_days: number;
+  vault_loaded: boolean;
+  policy_version?: number;
+  identifiers: Identifier[];
+  delegates: string[];
+  completeness: number;
+  suggestions: string[];
+  frequency: string;
+};
+export type Broker = {
+  id: string;
+  name: string;
+  domains: string[];
+  tier: string;
+  category: string;
+  health: string;
+  researched: boolean;
+  tested: boolean;
+  contact_validated: boolean;
+  discoverable: boolean;
+  automated: boolean;
+  assisted: boolean;
+  verifiable: boolean;
+  parent: string | null;
+};
+export type BrokerDetail = Broker & {
+  conflicts?: string[];
+  registry_filings?: number[];
+  cofiled_hosts?: string[];
+  mechanism?: string;
+  checkpoint?: string;
+  limitation?: string;
+  sources?: string[];
+  related?: string[];
+  instructions?: string | null;
+  opt_out_url?: string | null;
+};
+export type Case = {
+  id: string;
+  broker_id: string;
+  exposure: string;
+  progress: string;
+  response: string;
+  verification: string;
+  health: string;
+  created_at: number;
+  updated_at: number;
+  severity: string;
+  score: number;
+  signals: string[];
+  actions: string[];
+  recurring: boolean;
+  url: string | null;
+  urls: string[];
+  due_at: number | null;
+  limitation: string | null;
+  last_valid_at?: number | null;
+  visibility?: {
+    surface: string;
+    result: string;
+    method: string;
+    at: number | null;
+    limitation: string | null;
+  }[];
+  history: {
+    at: number;
+    event: string;
+    urls?: string[];
+    method?: string;
+    health?: string;
+    response?: string;
+    result?: string;
+    surface?: string;
+    exposure: string;
+    progress: string;
+    verification: string;
+  }[];
+  preview: {
+    destination: string;
+    fields: Record<string, string>;
+    action: string;
+    version: string;
+    token: string;
+    steps: string[];
+    scope: string[];
+    confirmation?: string;
+    criteria?: string;
+    terms?: string;
+    jurisdiction?: string;
+    channel?: string;
+    cooldown?: number;
+    expires_in?: number;
+  } | null;
+};
+export type Task = {
+  id: string;
+  kind: string;
+  broker_id: string | null;
+  case_id: string | null;
+  created_at: number;
+  due_at: number | null;
+  status: string;
+  detail: string;
+};
+export type Mail = {
+  id: string;
+  case_id: string;
+  at: number;
+  classification: string;
+  trust: string;
+  subject: string;
+  expires_at: number | null;
+};
+export type Claim = {
+  import_id?: string;
+  row?: number;
+  has_screenshot?: boolean;
+  verification_gap?: boolean;
+  broker: string;
+  broker_id: string | null;
+  status: string;
+  url: string;
+  date: string;
+  verification: string;
+  confidence: string;
+};
+export type Migration = {
+  history: {
+    id: string;
+    at: number;
+    format: string;
+    rows: number;
+    status: string;
+    duplicates: number;
+  }[];
+  conflict_ids?: string[];
+  new_exposure_ids?: string[];
+  comparison: Record<string, number>;
+  gaps: string[];
+  claims: Claim[];
+};
+export type Right = {
+  id: string;
+  broker_id: string;
+  action: string;
+  basis: string;
+  received_on: string;
+  due_on: string | null;
+  remind_on: string | null;
+  status: string;
+  extended: boolean;
+};
+type Option = { id: string; label: string };
+export type Rights = {
+  actions: Option[];
+  requirements: Option[];
+  tracked: Right[];
+  disclaimer: string;
+};
+export type Snapshot = {
+  at: number;
+  active: number;
+  verified: number;
+  limited: number;
+  reappeared: number;
+  total: number;
+};
+export type Job = {
+  id: string;
+  kind: string;
+  broker_id: string | null;
+  status: string;
+  due_at: number;
+  last_run?: number | null;
+  attempts: number;
+  last_error: string | null;
+  interval: number;
+};
+export type State = {
+  user: User;
+  demo: boolean;
+  profiles: ProfileSummary[];
+  profile: Profile;
+  brokers: Broker[];
+  targets?: {
+    task_id?: string | null;
+    id: string;
+    category: string;
+    label: string;
+    url: string;
+    request: string;
+    status: string;
+    created_at: number;
+    updated_at: number;
+    due_at: number | null;
+    history: { at: number; status: string }[];
+  }[];
+  cases: Case[];
+  tasks: Task[];
+  imports: Migration;
+  rights: Rights;
+  stopped: boolean;
+  paused_brokers: string[];
+  controls: Record<string, boolean>;
+  worker: { last_seen: number | null; healthy: boolean };
+  overview: Omit<Snapshot, "at"> & { history: { at: number; active: number }[] };
+  jobs: Job[];
+  activity: { at: number; event: string; target: string | null }[];
+  reports: Snapshot[];
+  messages: Mail[];
+};

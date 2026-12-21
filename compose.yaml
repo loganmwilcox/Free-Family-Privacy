@@ -1,0 +1,136 @@
+name: family-privacy
+x-runtime: &runtime
+  image: family-privacy:${FP_TAG:-local}
+  build:
+    context: .
+  user: "${FP_UID:-1000}:${FP_GID:-1000}"
+  init: true
+  cap_drop: [ALL]
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=64m"]
+  pids_limit: 128
+  mem_limit: 1g
+  networks: [private]
+  secrets: [vault_key, db_password]
+  environment: &environment
+    FP_DEMO: "false"
+    FP_ORIGIN: ${FP_ORIGIN:-https://privacy.home.arpa}
+    FP_SECURE_COOKIE: "true"
+    FP_KEY_FILE: /run/secrets/vault_key
+    FP_DB_PASSWORD_FILE: /run/secrets/db_password
+    FP_DISCOVERY: ${FP_DISCOVERY:-false}
+    FP_EXTERNAL_REQUESTS: ${FP_EXTERNAL_REQUESTS:-false}
+    FP_EMAIL: ${FP_EMAIL:-false}
+    FP_CONFIRMATIONS: ${FP_CONFIRMATIONS:-false}
+    FP_RECURRING: ${FP_RECURRING:-false}
+    FP_AI: ${FP_AI:-false}
+    FP_AI_MODEL: ${FP_AI_MODEL:-}
+    FP_UPDATES: ${FP_UPDATES:-false}
+    FP_CONCURRENCY: ${FP_CONCURRENCY:-2}
+    FP_CATALOG_FILE: /run/catalog/inventory.csv
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  restart: unless-stopped
+services:
+  db:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    entrypoint: ["/bin/sh","/opt/database.sh"]
+    environment:
+      POSTGRES_DB: privacy
+      POSTGRES_PASSWORD_FILE: /run/postgresql/postgres.password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+    secrets:
+      - source: db_password
+        target: db.password
+      - source: owner_password
+        target: owner.password
+      - source: postgres_password
+        target: postgres.password
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+      - ./deploy/database.sh:/opt/database.sh:ro
+      - ./deploy/roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    tmpfs: ["/run/postgresql:rw,nosuid,nodev,noexec,size=16m"]
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","privacy"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    networks: [private]
+    mem_limit: 1536m
+    restart: unless-stopped
+  migrate:
+    <<: *runtime
+    depends_on:
+      db:
+        condition: service_healthy
+    secrets: [vault_key,owner_password]
+    environment:
+      <<: *environment
+      FP_DB_PASSWORD_FILE: /run/secrets/owner_password
+      FP_DB_ROLE: privacy_owner
+    command: ["sh","-ec","alembic upgrade head && python -m app.cli commission"]
+    restart: "no"
+  api:
+    <<: *runtime
+    networks: [private, frontend]
+    healthcheck:
+      test: ["CMD","python","-c","import os,http.client,urllib.parse; c=http.client.HTTPConnection('127.0.0.1',8100,timeout=3); c.request('GET','/healthz',headers={'Host':urllib.parse.urlsplit(os.environ['FP_ORIGIN']).netloc}); assert c.getresponse().status==200"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+  gateway:
+    image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    user: "101:101"
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    networks: [frontend, ingress]
+    ports: ["127.0.0.1:${FP_PORT:-3101}:8101"]
+    volumes: ["./deploy/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=32m"]
+    mem_limit: 192m
+    pids_limit: 16
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+  worker:
+    <<: *runtime
+    command: ["python","-m","app.scheduler"]
+    healthcheck:
+      test: ["CMD","python","-m","app.cli","worker-health"]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+  backup:
+    <<: *runtime
+    profiles: [backup]
+    secrets: [vault_key, db_password, backup_key]
+    environment:
+      <<: *environment
+      FP_BACKUP_KEY_FILE: /run/secrets/backup_key
+    volumes: ["./backups:/archives"]
+    command: ["python","-m","app.cli","backup-loop","/archives"]
+networks:
+  ingress: {}
+  frontend:
+    internal: true
+  private:
+    internal: true
+volumes:
+  dbdata:
+secrets:
+  vault_key:
+    file: ${FP_KEYS:-.private}/vault.key
+  db_password:
+    file: ${FP_KEYS:-.private}/db.password
+  owner_password:
+    file: ${FP_KEYS:-.private}/owner.password
+  postgres_password:
+    file: ${FP_KEYS:-.private}/postgres.password
+  backup_key:
+    file: ${FP_KEYS:-.private}/backup.key

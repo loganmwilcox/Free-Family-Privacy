@@ -1,0 +1,250 @@
+[
+  {
+    "id": "whitepages",
+    "source": "optery:16513",
+    "filing": 1170,
+    "parent": "Whitepages, Inc.",
+    "method": "listing suppression",
+    "instructions": "Find the exact free listing if available. Check Consumer Rights and distinguish a suppression form from a support ticket. Directory routes conflict. Handle any phone challenge personally and check 411.com separately.",
+    "mechanism": "Check the standard listing suppression form before looking at Premium support. A public URL may be sufficient to start.",
+    "checkpoint": "A phone challenge is reported. The affected adult must handle any call privately. Never save a verification code.",
+    "limitation": "Check the original listing and a fresh search again on another day. A clear public search says nothing about Premium reports."
+  },
+  {
+    "id": "spokeo",
+    "source": "optery:17279",
+    "filing": 1361,
+    "parent": "Spokeo, Inc.",
+    "method": "listing opt-out",
+    "automation_prohibition_reported": true,
+    "instructions": "Find the public listing manually. Check its URL against the opt-out page and verify the current email confirmation steps before disclosing anything. Track ThatsThem separately even though the filing lists both brands.",
+    "mechanism": "Look for a listing-specific opt-out using the confirmed public profile URL. A paid report should not be needed to identify the teaser.",
+    "checkpoint": "Expect a possible CAPTCHA and a time-limited email. Compare the destination and sender to the current official policy and case.",
+    "limitation": "Check the original profile and a new search. Subscriber data and related brands need separate evidence."
+  },
+  {
+    "id": "beenverified",
+    "source": "optery:21447",
+    "filing": 1322,
+    "parent": "BeenVerified, LLC and affiliates",
+    "method": "multi-brand opt-out",
+    "automation_prohibition_reported": true,
+    "instructions": "Check the comprehensive consumer opt-out and any written alternative. Compare the brands named on the actual confirmation before requesting again for PeopleLooker or PeopleSmart. Recheck each listing separately.",
+    "mechanism": "Look for the comprehensive public information opt-out. Property search may have a separate process.",
+    "checkpoint": "Select only a corroborated record, complete any CAPTCHA yourself and verify the confirmation message. Stop if the request changes scope.",
+    "limitation": "A receipt may cover more than one site. Verify listings on each site and record property results separately."
+  },
+  {
+    "id": "mylife",
+    "source": "optery:17294",
+    "filing": 1387,
+    "parent": "Insightbridge LLC",
+    "method": "privacy request",
+    "instructions": "Inspect the privacy request portal for a free listing option. Delistd reports email delivery trouble. Do not use a bounced address or assume account closure suppresses public data.",
+    "mechanism": "Check for a consumer privacy request without buying membership or using a profile editing subscription.",
+    "checkpoint": "Review the form owner before entering details. Omit optional birth information and stop at ID upload or account creation.",
+    "limitation": "Check the original listing and a new search. A missing form or bounced email leaves the request unresolved."
+  },
+  {
+    "id": "fastpeoplesearch",
+    "source": "optery:21243",
+    "filing": 1366,
+    "parent": "Mississippi Tornado Alley, LLC",
+    "method": "listing suppression",
+    "instructions": "Sources disagree on the removal path. Verify it from the official privacy page, check the public record carefully and handle any challenge yourself. Track USPhoneBook separately.",
+    "mechanism": "Compare any public preview with the official removal form. Look for more than one listing, without using a paid referral.",
+    "checkpoint": "Select only your record. Handle consent, any CAPTCHA and email check personally. Stop if the domain changes.",
+    "limitation": "Only a successful, complete public check can support public absence. Report upsells remain unverified."
+  },
+  {
+    "id": "truepeoplesearch",
+    "source": "optery:17297",
+    "filing": 1346,
+    "parent": "Free Data Services, LLC",
+    "method": "listing suppression",
+    "instructions": "Check the free removal route from the site's privacy page. Complete human verification yourself. An access denial leaves visibility unknown. Do not fall back to unverified email.",
+    "mechanism": "Look for the .com removal page and a free matching record. The .net service has a different domain.",
+    "checkpoint": "Expect possible CAPTCHA and email checks. Verify the exact website and do not disclose a full address history.",
+    "limitation": "Record blocks as restricted. Recheck the original .com URL and run a fresh public search separately."
+  },
+  {
+    "id": "intelius",
+    "source": "optery:17293",
+    "filing": 1242,
+    "parent": "Intelius, LLC",
+    "method": "suppression center",
+    "automation_prohibition_reported": true,
+    "instructions": "Review the Privacy Center's public-record suppression option and any PeopleConnect handoff. Distinguish suppression from deleting user account data. Check the written scope before another US Search request.",
+    "mechanism": "Look for the PeopleConnect suppression center. Its reported free email verification route differs from paid report access.",
+    "checkpoint": "Review the participating brands and terms personally. Handle any birth date or contact challenge outside this app.",
+    "limitation": "A suppression setting is evidence about the portal. Check the public listing again and keep paid results unknown."
+  },
+  {
+    "id": "truthfinder",
+    "source": "optery:17298",
+    "filing": 1241,
+    "parent": "TruthFinder, LLC",
+    "method": "suppression center",
+    "instructions": "Inspect the Privacy Center and any PeopleConnect handoff manually. Confirm which brands the suppression covers. A public check cannot establish paid report visibility.",
+    "mechanism": "Check the free PeopleConnect suppression center from the current brand privacy notice.",
+    "checkpoint": "Use only an inbox you control and review the selected record. Stop for unexpected terms, payment or identity proof.",
+    "limitation": "Compare any suppression status with a fresh TruthFinder preview. An inaccessible full report stays unverified."
+  },
+  {
+    "id": "instantcheckmate",
+    "source": "optery:17292",
+    "filing": 1243,
+    "parent": "Instant Checkmate LLC",
+    "method": "suppression center",
+    "instructions": "Compare any Privacy Center handoff with existing suppression receipts. Treat this as a separate registration and verify this brand independently. Do not buy a report.",
+    "mechanism": "Look for the consumer suppression option or a verified PeopleConnect referral before considering any account flow.",
+    "checkpoint": "Check identity and brand scope in the portal personally. Never save a confirmation code or verification answers here.",
+    "limitation": "A portal receipt can support reported suppression. Public previews and subscriber reports are distinct."
+  },
+  {
+    "id": "ussearch",
+    "source": "optery:21242",
+    "filing": 1242,
+    "parent": "Intelius, LLC",
+    "method": "multi-brand suppression",
+    "instructions": "The Intelius registration names US Search. Check for an existing suppression covering both. Verify the US Search listing independently and record any paid access limit.",
+    "mechanism": "Look for the Intelius privacy center or a documented free PeopleConnect suppression handoff.",
+    "checkpoint": "Check whether US Search is explicitly included on the receipt. Pause at an unfamiliar origin or new data requirement.",
+    "limitation": "A US Search public teaser needs its own repeat check. Another brand's status cannot close this case."
+  },
+  {
+    "id": "acxiom",
+    "source": "optery:21402",
+    "filing": 1175,
+    "parent": "Acxiom LLC",
+    "method": "consumer disclosure and opt-out",
+    "instructions": "Look for the free consumer file and marketing opt-out in the privacy center. Review country scope first. Handle identity checks outside this app. Retain any written response separately from public visibility.",
+    "mechanism": "Check for a free marketing opt-out and a separate consumer disclosure request. Request only the desired restrictions.",
+    "checkpoint": "Confirm the official regional route. Require a personal decision for each requested address, phone number or authentication step.",
+    "limitation": "Keep the written scope and any exclusions. No public result can establish deletion from an internal marketing file."
+  },
+  {
+    "id": "unpan",
+    "source": "reconstruction:unpan",
+    "method": "profile URL review",
+    "instructions": "The candidate opt-out requires a profile URL. First establish the domain, controller and a match to your exact listing. Review any form owner or redirect before sharing the URL. The route remains untested.",
+    "mechanism": "A profile-specific opt-out is reported. Free access, eligibility and the site's current identity remain unconfirmed.",
+    "checkpoint": "Verify the exact listing URL first. Stop if it identifies a namesake or if the request introduces a different recipient.",
+    "limitation": "Only the particular public record can be rechecked. Do not infer deletion from a broken link."
+  },
+  {
+    "id": "leadocean",
+    "source": "reconstruction:leadocean",
+    "method": "written request review",
+    "instructions": "Review the written request route from the current privacy policy. Check the recipient independently and ask what data is held before offering more identifiers. Track a written response separately from public visibility.",
+    "mechanism": "A written removal channel is reported. Confirm the legal entity and fee policy before considering a request.",
+    "checkpoint": "Independently verify the recipient. Do not supply alternate work addresses or send proof by reply.",
+    "limitation": "Separate no-match responses from suppression and deletion. The strongest available evidence may be the written statement."
+  },
+  {
+    "id": "radaris",
+    "source": "delistd:radaris",
+    "method": "privacy controls",
+    "instructions": "The historical directory and Delistd paths disagree. Delistd reports a bot check. Inspect the current control page manually and stop on an access challenge. The German entry is distinct.",
+    "mechanism": "Review the control options for the exact US listing. Verify any free account requirement and avoid paid upgrades.",
+    "checkpoint": "Do any selection or email confirmation personally. Stop when a bot check blocks access. Do not bypass it.",
+    "limitation": "Use a clean public session to check the URL and a new search. Account-only controls do not establish public absence."
+  },
+  {
+    "id": "peoplefinders",
+    "source": "optery:18328",
+    "filing": 1180,
+    "parent": "Peoplefinders, LLC",
+    "method": "listing opt-out",
+    "automation_prohibition_reported": true,
+    "instructions": "Inspect the free opt-out for the correct listing manually and confirm its scope. PeoplefindersDaaS has a separate filing. Do not assume both records will change.",
+    "mechanism": "Check the public opt-out page for a free listing process and applicable state conditions.",
+    "checkpoint": "Review the listing and any time limit on email confirmation. Never claim residency or authority you have not established.",
+    "limitation": "Check this domain after processing. Treat affiliated sites and business products as separate evidence targets."
+  },
+  {
+    "id": "usphonebook",
+    "source": "optery:21213",
+    "filing": 1366,
+    "parent": "Mississippi Tornado Alley, LLC",
+    "method": "listing suppression",
+    "instructions": "Inspect the web removal form. Delistd reports email issues and a time-limited confirmation. Check the sender, case and deadline personally. Recheck this brand separately from FastPeopleSearch.",
+    "mechanism": "Look for the consumer removal page and a public listing for a number that actually belongs to you.",
+    "checkpoint": "Do not suppress a record on a shared number alone. Review any email confirmation promptly and stop on access restrictions.",
+    "limitation": "Check the listing again with a fresh search. A failed confirmation or blocked search is inconclusive."
+  },
+  {
+    "id": "familytreenow",
+    "source": "optery:21165",
+    "filing": 1347,
+    "parent": "Family Tree Now, LLC",
+    "method": "listing opt-out",
+    "instructions": "Check the current free opt-out from the privacy page. Use independent signals to distinguish relatives and similarly named people. Avoid storing household trees or other people's records.",
+    "mechanism": "Check the public directory and the separate consumer opt-out for each confirmed entry.",
+    "checkpoint": "Check ambiguous family links yourself. Complete any email challenge personally and avoid collecting relatives' details.",
+    "limitation": "Recheck only your own record. Removal of a listing does not establish any change to underlying public records."
+  },
+  {
+    "id": "clustrmaps",
+    "source": "historical:21233",
+    "method": "historical opt-out",
+    "instructions": "Only historical directory evidence is available for this route. Re-establish the current site and privacy controls independently before use. A missing directory row does not prove retirement.",
+    "mechanism": "Historical sources describe a listing-specific removal page. Confirm the current domain and any free route first.",
+    "checkpoint": "Locate your own entry before reviewing any form. A street address alone may identify a different resident.",
+    "limitation": "No current directory listing or old opt-out form proves that the service has retired. Check current accessibility."
+  },
+  {
+    "id": "thatsthem",
+    "source": "optery:21439",
+    "filing": 1361,
+    "parent": "Spokeo, Inc.",
+    "method": "listing opt-out",
+    "automation_prohibition_reported": true,
+    "instructions": "Check this brand's free opt-out manually. Compare any prior Spokeo confirmation with the listed brand scope. Recheck the public listing independently.",
+    "mechanism": "Check the public record and the listing opt-out. A separate paid protection offer may be present.",
+    "checkpoint": "Review required fields individually. Skip optional sales offers and stop before any transaction.",
+    "limitation": "Recheck each affected listing here. A related Spokeo result gives no independent proof for this brand."
+  },
+  {
+    "id": "peoplelooker",
+    "source": "optery:21424",
+    "filing": 1322,
+    "parent": "BeenVerified, LLC and affiliates",
+    "method": "multi-brand opt-out",
+    "instructions": "Review any existing BeenVerified receipt first. Check whether a comprehensive or a brand-specific opt-out is required. Recheck the PeopleLooker listing independently.",
+    "mechanism": "Check this site's opt-out and whether BeenVerified's comprehensive free option lists this brand.",
+    "checkpoint": "Confirm the selected person and handle any CAPTCHA and email step manually. Do not start another request while scope is unclear.",
+    "limitation": "Check this brand independently. A shared confirmation can be recorded only for the products explicitly covered."
+  },
+  {
+    "id": "peoplesmart",
+    "source": "optery:21444",
+    "filing": 1322,
+    "parent": "BeenVerified, LLC and affiliates",
+    "method": "multi-brand opt-out",
+    "instructions": "Check whether the verified opt-out covers contact data, listings or both. Review the scope of previous BeenVerified requests and recheck this brand separately.",
+    "mechanism": "Review the contact-information opt-out and whether a comprehensive BeenVerified request already covers that data.",
+    "checkpoint": "Validate the exact origin and product. Complete any email confirmation yourself and respect browser access limits.",
+    "limitation": "A contact-data restriction may leave public listings visible. Preserve separate observations."
+  },
+  {
+    "id": "411-com",
+    "source": "optery:17289",
+    "method": "possible shared route",
+    "instructions": "The directory points to Whitepages. Confirm the connection and scope through current official instructions before using another site's privacy process. Recheck this listing separately.",
+    "mechanism": "A Whitepages suppression route is listed as a candidate. Confirm that it covers 411.com before any cross-site disclosure.",
+    "checkpoint": "Keep the 411.com listing URL and any Whitepages record distinct. Review a phone challenge privately if required.",
+    "limitation": "Verify 411.com separately even after a Whitepages confirmation."
+  },
+  {
+    "id": "zoominfo",
+    "source": "optery:17301",
+    "filing": 1137,
+    "parent": "ZoomInfo Technologies, LLC",
+    "method": "professional directory privacy request",
+    "instructions": "Look for a free Trust Center disclosure or removal option. Confirm which work identifiers are necessary. Do not provide unrelated household details. Subscriber visibility remains unknown.",
+    "mechanism": "Check a professional listing against the free Trust Center disclosure or profile removal option.",
+    "checkpoint": "Use only an applicable work identity you control. If a prior employer's inbox is required, seek a safe alternative.",
+    "limitation": "Visibility in subscriber databases may be unverifiable. Retain the written scope and watch for the profile's return."
+  }
+]

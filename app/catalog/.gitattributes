@@ -1,0 +1,3 @@
+# Byte-exact public snapshot integrity checks also apply to Windows checkouts.
+*.jsonl text eol=lf
+*.json text eol=lf

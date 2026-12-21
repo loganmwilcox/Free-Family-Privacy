@@ -1,0 +1,4 @@
+Run alembic upgrade head before starting the API or worker. For schema changes use
+alembic revision --autogenerate -m "..." on an up-to-date disposable database.
+Review SQL, data transformations, foreign keys, backups and restore compatibility.
+Do not downgrade a live vault. See docs/operations/recovery.md.

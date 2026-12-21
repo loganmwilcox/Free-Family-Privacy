@@ -1,0 +1,107 @@
+"""Owner-reported observations. This module never visits submitted URLs."""
+
+from urllib.parse import urlsplit
+
+from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy.orm import Session
+
+from app.matching import Match, match
+from app.workflows.references import display_reference
+from app.workflows.store import File, by_broker
+
+
+class Observation(BaseModel):
+    model_config = ConfigDict(
+        strict=True, str_max_length=400, extra="forbid", str_strip_whitespace=True
+    )
+    url: str = Field(default="", max_length=1024)
+    name: str = ""
+    email: str = ""
+    phone: str = ""
+    address: str = ""
+    city: str = ""
+    state: str = ""
+    birth_year: str = Field(default="", pattern=r"^(?:[0-9]{4})?$")
+    year: int | None = Field(default=None, ge=1800, le=2200)
+
+
+def _source(url: str, domains: list[str]) -> str:
+    try:
+        normalized = display_reference(url)
+    except ValueError:
+        normalized = ""
+    host = urlsplit(normalized).hostname
+    if not host or not any(host in {domain, "www." + domain} for domain in domains):
+        raise HTTPException(
+            422, "Use a cataloged HTTPS listing without query parameters or fragments"
+        )
+    return normalized
+
+
+def log_observation(
+    db: Session,
+    profile_id: str,
+    catalog_entry: dict,
+    fields: list[dict],
+    observation: dict,
+    at: int,
+) -> File:
+    try:
+        row = Observation.model_validate(observation)
+    except ValidationError:
+        raise HTTPException(422, "Check the observation fields") from None
+    if not row.name and not row.url:
+        raise HTTPException(422, "Enter a listing URL or a name")
+    if row.url:
+        row.url = _source(row.url, catalog_entry.get("domains", []))
+    candidate = row.model_dump(exclude={"url"})
+    result = match(fields, candidate) if row.name else Match("possible", 0, (), ())
+    if result.status == "rejected":
+        raise HTTPException(
+            422, "Identifiers conflict or lack discovery consent. No observation stored"
+        )
+    file = by_broker(db, profile_id, catalog_entry["id"], at)
+    c, d = file.case, file.data
+    if c.exposure == "confirmed" and result.status != "confirmed":
+        raise HTTPException(409, "Review the additional listing separately before adding it")
+    if c.exposure != "confirmed" and result.status == "confirmed":
+        # An unrelated prior URL cannot inherit another listing's strong match.
+        d["urls"] = []
+    if row.url and row.url not in d["urls"] and len(d["urls"]) >= 20:
+        raise HTTPException(409, "Listing limit reached")
+    if row.url:
+        d["urls"] = sorted(set(d["urls"]) | {row.url})
+    c.exposure = result.status
+    # A repeat observation must not erase an existing request or broker claim.
+    if c.progress not in {"submitted", "completed"}:
+        c.progress = "manual" if result.status == "confirmed" else "review"
+    c.verification = "limited"
+    d.update(
+        score=result.score,
+        signals=list(result.signals),
+        source="owner",
+        last_valid_at=at,
+        limitation="Self-reported observation. Independent verification is unavailable.",
+    )
+    file.save(
+        db,
+        "owner_observation",
+        at,
+        method="manual",
+        score=result.score,
+        signals=list(result.signals),
+    )
+    return file
+
+
+def handoff(db: Session, profile_id: str, broker_id: str, at: int) -> File:
+    file = by_broker(db, profile_id, broker_id, at)
+    if not file.case.sequence:
+        file.case.progress = "manual"
+        file.case.verification = "limited"
+        file.data.update(
+            source="owner", limitation="Manual review needed. No live discovery adapter."
+        )
+        file.save(db, "manual_review_requested", at)
+    return file

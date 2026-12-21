@@ -1,0 +1,139 @@
+[
+  {
+    "id": "optery-21237", "spec": "advancedbackgroundchecks",
+    "method": "listing selection",
+    "mechanism": "A search and removal path is reported, with conflicting entry pages.",
+    "instructions": "Verify the current consumer form on AdvancedBackgroundChecks, then match the selected entry to more than a name. Review the second form independently.",
+    "checkpoint": "A search result is not consent to release additional details. Stop on redirection or a change in required fields.",
+    "limitation": "Recheck the original URL and fresh results for this domain. A shared filing does not establish shared removal."
+  },
+  {
+    "id": "optery-21147", "spec": "apollo",
+    "method": "professional contact removal",
+    "mechanism": "Look for a business contact opt-out tied to a work inbox.",
+    "instructions": "Verify that the employer and listing are yours. Confirm the current privacy route before entering the specific email already associated with that listing.",
+    "checkpoint": "The adult must control that mailbox and complete any challenge. If a previous employer controls it, seek another method.",
+    "limitation": "A receipt for one work address cannot establish suppression across employers or paid customer lists."
+  },
+  {
+    "id": "optery-18630", "spec": "epsilon",
+    "method": "marketing file request",
+    "mechanism": "Check the consumer rights form for a voluntary request or a valid regional option.",
+    "instructions": "Verify the current policy, form owner, country and desired restriction. Separate an access inquiry from opting out of marketing.",
+    "checkpoint": "Review any third-party form host and confirm an expected message personally. Reject inapplicable legal attestations.",
+    "limitation": "A written response may be the only evidence. Public searches cannot test private marketing files."
+  },
+  {
+    "id": "optery-21436", "spec": "infotracer",
+    "method": "listing selection",
+    "mechanism": "A free consumer lookup inside the suppression flow is a candidate. The directory routes disagree.",
+    "instructions": "Start from an independently verified privacy page. Check the listing and confirm which products a suppression covers before contacting another InfoPay brand.",
+    "checkpoint": "Review the selected entry and handle any human challenge yourself. Do not send an entire list of household identifiers.",
+    "limitation": "A common opt-out URL may serve many brands with different databases. Each needs an independent check."
+  },
+  {
+    "id": "delistd-lexisnexis", "spec": "lexisnexis",
+    "method": "consumer file request",
+    "mechanism": "Investigate the no-cost consumer disclosure process separately from any restricted suppression program.",
+    "instructions": "Confirm the Risk Solutions product, reason for requesting a file and applicable rules. Check reporting, correction and suppression choices individually.",
+    "checkpoint": "Identity documents or government identifiers may be requested. Stop in this app. Handle that decision and any verification independently.",
+    "limitation": "A consumer file covers only the reported product and time. Opt-outs may have legal or product-specific exclusions."
+  },
+  {
+    "id": "optery-26747", "spec": "locatefamily",
+    "method": "entry-specific request",
+    "mechanism": "Check for a consumer removal page using an existing listing link and record number.",
+    "instructions": "Identify only your own entry on a shared page. Verify the current request route and whether each page requires a distinct request.",
+    "checkpoint": "Do not copy the page or send details about relatives. Stop on an ambiguous match.",
+    "limitation": "Check the specific entry again even if the shared page itself remains available."
+  },
+  {
+    "id": "optery-21135", "spec": "lusha",
+    "method": "professional directory request",
+    "mechanism": "Review the privacy center removal option before considering subscriber access.",
+    "instructions": "Match the professional profile first. Identify the minimum one work contact already linked to the listing and request a clear statement of scope.",
+    "checkpoint": "Review any request for more phone numbers or email addresses separately. Do not volunteer unrelated identifiers.",
+    "limitation": "Do not treat a successful form as permanent erasure. Keep subscriber visibility unknown until independently evidenced."
+  },
+  {
+    "id": "optery-21445", "spec": "numberguru",
+    "method": "phone listing opt-out",
+    "mechanism": "A listing-level control and a broader BeenVerified-family route are candidates.",
+    "instructions": "Check the confirmed number's entry first and compare any existing receipt with the current NumberGuru opt-out wording.",
+    "checkpoint": "A recycled or household number is ambiguous. A person must confirm the entry belongs to the requesting adult.",
+    "limitation": "Measure only this listing. Do not infer coverage from the shared California filing."
+  },
+  {
+    "id": "delistd-nuwber", "spec": "nuwber",
+    "method": "profile link review",
+    "mechanism": "The historical listing-link removal page may provide a no-cost path.",
+    "instructions": "Verify the current site and privacy controls, then identify the exact profile URL. A missing current directory record is not proof of retirement.",
+    "checkpoint": "Review any email confirmation and stop before sending screenshots containing other people.",
+    "limitation": "Check the original URL and a fresh search separately. A rejected URL leaves the listing unresolved."
+  },
+  {
+    "id": "optery-26649", "spec": "peopleconnect",
+    "method": "multi-brand suppression",
+    "mechanism": "A free email-verified suppression tool has been reported for multiple people-search sites.",
+    "instructions": "Check current participating brands and products. Distinguish management of public record visibility from deleting a tool account, which could affect existing suppressions.",
+    "checkpoint": "The adult must handle identity challenges and review terms privately. Never send verification secrets through this app.",
+    "limitation": "The portal can describe its own status. Recheck each covered brand and record inaccessible paid views separately.",
+    "automation_prohibition_reported": true
+  },
+  {
+    "id": "optery-21431", "spec": "peoplewhiz",
+    "method": "manual identity review",
+    "mechanism": "A public consumer form is listed. The cost and availability of an alternative to identity documents are unknown.",
+    "instructions": "Check whether a lower-disclosure channel is available. If there is no suitable alternative, document the limitation.",
+    "checkpoint": "Document submission or postal verification is a private decision outside this app. Never upload ID here.",
+    "limitation": "An incomplete identity check is an open task. It provides no evidence of suppression."
+  },
+  {
+    "id": "optery-21393", "spec": "pipl",
+    "method": "personal information request",
+    "mechanism": "A dedicated personal information request form is listed separately from professional search access.",
+    "instructions": "Review the current request types and select only the desired action. Ask for written confirmation of products and exceptions.",
+    "checkpoint": "Handle any CAPTCHA personally. Keep optional text free of unrelated aliases or documents.",
+    "limitation": "A private database may provide written confirmation only. Subscriber visibility is unverified."
+  },
+  {
+    "id": "optery-21125", "spec": "rocketreach",
+    "method": "work inbox confirmation",
+    "mechanism": "Look for a no-cost profile removal tool that uses a linked professional email.",
+    "instructions": "Confirm the current profile and destination first. Review the scope of the final page independently of any verification message.",
+    "checkpoint": "Stop if you do not control the associated work inbox. Never ask another adult to share a verification code.",
+    "limitation": "No email does not establish no record. Record verification problems and request alternatives only when warranted."
+  },
+  {
+    "id": "optery-21224", "spec": "searchpeoplefree",
+    "method": "individual listing review",
+    "mechanism": "Check the public opt-out for each confirmed listing.",
+    "instructions": "Look for duplicate profiles on this exact domain. Compare a corroborating address or contact to distinguish same-name records.",
+    "checkpoint": "Confirm each selected record. Similar domains and shared registrations require independent review.",
+    "limitation": "Recheck known listing URLs and fresh results after processing. One absent duplicate cannot close the others."
+  },
+  {
+    "id": "optery-18604", "spec": "spydialer",
+    "method": "sale and sharing choices",
+    "mechanism": "Look for a privacy choice covering sale or sharing of an identified phone record.",
+    "instructions": "Confirm any state selection is truthful. Review the exact restriction before deciding if a separate listing request is appropriate.",
+    "checkpoint": "Complete any challenge personally. An invitation to add identifiers does not mean all are needed.",
+    "limitation": "A sharing restriction need not change public visibility. Track those outcomes separately."
+  },
+  {
+    "id": "optery-21215", "spec": "veripages",
+    "method": "listing URL review",
+    "mechanism": "A page-specific privacy control is reported, with conflicting paths.",
+    "instructions": "Identify the exact public listing. Confirm the current official instructions before using a link from an older directory.",
+    "checkpoint": "Handle any browser challenge or email confirmation yourself. Stop if form ownership cannot be established.",
+    "limitation": "Retain the prior sighting when the form or parser fails. A challenge is not evidence of public absence."
+  },
+  {
+    "id": "optery-21241", "spec": "peopleconnect",
+    "method": "shared suppression review",
+    "mechanism": "The public directory points to a shared suppression tool. Check the current Intelius and PeopleConnect scope.",
+    "instructions": "Compare ZabaSearch's current privacy notice to the brands and products listed on any prior receipt. Avoid a second request while coverage is uncertain.",
+    "checkpoint": "Verify that a cross-domain handoff is documented and that the identities and products match.",
+    "limitation": "Keep public ZabaSearch visibility independent from any portal confirmation or Intelius result."
+  }
+]

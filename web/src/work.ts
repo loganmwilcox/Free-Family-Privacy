@@ -1,0 +1,85 @@
+import {
+  BadgeCheck,
+  Clock,
+  FileQuestion,
+  Fingerprint,
+  Mail,
+  Radio,
+  ScanSearch,
+  ShieldCheck,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { title } from "./api";
+import type { Case, State, Task } from "./contracts";
+
+export function exposed(c: Case) {
+  return ["confirmed", "reappeared"].includes(c.exposure);
+}
+
+export const actionNames: Record<string, string> = {
+  approve: "Approve removal",
+  submit: "Simulate submission",
+  confirm: "Process confirmation",
+  verify: "Check for absence",
+  relist: "Simulate reappearance",
+  revoke: "Revoke approval",
+  dispute: "Report false positive",
+  dismiss: "Dismiss task",
+  report: "Report missed exposure",
+  marked_submitted: "Record manual submission",
+  marked_confirmed: "Record broker reply",
+};
+type WorkItem = { label: string; icon: LucideIcon; color: string; rank: number };
+export function caseWork(c: Case): WorkItem | null {
+  if (c.actions.includes("approve"))
+    return { label: "Approve removal", icon: ShieldCheck, color: "green", rank: 1 };
+  if (c.actions.includes("submit"))
+    return { label: "Simulate submission", icon: BadgeCheck, color: "blue", rank: 1 };
+  if (c.actions.includes("confirm"))
+    return { label: "Process confirmation", icon: Mail, color: "blue", rank: 1 };
+  if (c.actions.includes("verify"))
+    return {
+      label: c.verification === "first_check" ? "Repeat absence check" : "Check for absence",
+      icon: ScanSearch,
+      color: "violet",
+      rank: 2,
+    };
+  if (["dismissed", "completed"].includes(c.progress)) return null;
+  if (c.progress === "review" || c.exposure === "possible")
+    return { label: "Review potential match", icon: Radio, color: "red", rank: 3 };
+  if (c.progress === "manual" || c.progress === "suspended" || c.progress === "prepared")
+    return { label: "Review manually", icon: Fingerprint, color: "violet", rank: 4 };
+  return null;
+}
+export type Work = WorkItem & { id: string; broker: string | null; task?: Task; finding?: Case };
+export function queue(data: State): Work[] {
+  const output: Work[] = [];
+  // A reviewed multi-brand disclosure produces one approval. Observation and
+  // verification tasks remain independent for each brand after dispatch.
+  const proposed = new Set<string>();
+  for (const c of data.cases) {
+    if (
+      c.preview?.token &&
+      c.preview.scope.length > 1 &&
+      ["prepared", "authorized"].includes(c.progress)
+    ) {
+      if (proposed.has(c.preview.token)) continue;
+      proposed.add(c.preview.token);
+    }
+    const item = caseWork(c);
+    if (item) output.push({ ...item, id: c.id, broker: c.broker_id, finding: c });
+  }
+  for (const task of data.tasks) {
+    if (task.status !== "open") continue;
+    output.push({
+      label: title(task.kind),
+      icon: task.due_at ? Clock : FileQuestion,
+      color: task.due_at ? "gold" : "blue",
+      rank: task.due_at && task.due_at < Date.now() / 1000 ? 0 : 4,
+      id: task.id,
+      broker: task.broker_id,
+      task,
+    });
+  }
+  return output.sort((a, b) => a.rank - b.rank);
+}

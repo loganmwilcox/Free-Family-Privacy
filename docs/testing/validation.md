@@ -30,7 +30,7 @@ Use a new checkout with a new demo key directory and **new** `fp-test-*` project
 umask 077
 export COMPOSE_FILE=compose.yaml:compose.demo.yaml
 export COMPOSE_PROJECT_NAME=fp-test-$(date -u +%Y%m%d%H%M%S)
-export FP_PORT=3102 FP_TAG=phase1-check
+export FP_PORT=3102 FP_TAG=phase1-check FP_DEMO_TAG=phase1-check
 export FP_UID="$(id -u)" FP_GID="$(id -g)"
 python3 -m app.bootstrap --directory .private/demo
 mkdir -p backups/demo .private/captures

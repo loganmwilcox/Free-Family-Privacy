@@ -7,13 +7,17 @@ x-lab: &lab
   FP_CONCURRENCY: "2"
 services:
   migrate:
+    image: family-privacy:${FP_DEMO_TAG:-synthetic-demo}
     environment: *lab
   api:
+    image: family-privacy:${FP_DEMO_TAG:-synthetic-demo}
     environment: *lab
   worker:
+    image: family-privacy:${FP_DEMO_TAG:-synthetic-demo}
     environment: *lab
   backup:
     volumes: ["./backups/demo:/archives"]
+    image: family-privacy:${FP_DEMO_TAG:-synthetic-demo}
     environment: *lab
 secrets:
   vault_key:

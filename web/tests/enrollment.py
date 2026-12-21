@@ -231,4 +231,6 @@ def run():
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Tests require Python assertions. Disable optimization.")
     run()

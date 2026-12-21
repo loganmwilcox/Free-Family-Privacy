@@ -2,6 +2,7 @@
 # This script never selects the household database.
 set -eu
 umask 077
+export FP_DEMO_TAG=synthetic-demo
 export FP_UID="$(id -u)" FP_GID="$(id -g)"
 if [ "$FP_UID" -eq 0 ]; then
   echo "Run as a non-root Docker operator." >&2
@@ -14,7 +15,7 @@ demo_compose() {
 }
 demo_compose config --quiet
 if [ -n "${FP_BUILD_CA:-}" ]; then
-  docker build --secret "id=build_ca,src=$FP_BUILD_CA" -t "family-privacy:${FP_TAG:-local}" .
+  docker build --secret "id=build_ca,src=$FP_BUILD_CA" -t "family-privacy:$FP_DEMO_TAG" .
 else
   demo_compose build api
 fi

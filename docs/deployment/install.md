@@ -15,7 +15,7 @@ To exercise optional backups set `COMPOSE_FILE=compose.yaml:compose.demo.yaml` a
 ## Household installation
 
 1. Read [security](../../SECURITY.md), the [threat model](../security/threat-model.md) and [limitations](../implementation-ledger.md). Keep the host patched. Use private DNS, LAN ACLs or a private VPN. No public port forwarding. Keep Docker access limited to trusted operators.
-2. From a new checkout on the operator's encrypted volume prepare non-public configuration and strong random keys. Use a new `.env` and a new secret directory for the first boot only. The helper initializes a fresh directory or checks an existing complete set. It refuses partial sets, unsafe file permissions and duplicate secrets. It cannot recognize an entirely lost directory or detect substitution of a well-formed key. On an existing database restore missing secrets from secure recovery media instead of regenerating them.
+2. From a new checkout on the operator's encrypted volume prepare non-public configuration and strong random keys. Reserve the `synthetic-demo` image tag for the isolated demonstration. Use a new `.env` and a new secret directory for the first boot only. The helper initializes a fresh directory or checks an existing complete set. It refuses partial sets, unsafe file permissions and duplicate secrets. It cannot recognize an entirely lost directory or detect substitution of a well-formed key. On an existing database restore missing secrets from secure recovery media instead of regenerating them.
 
 ```sh
 umask 077

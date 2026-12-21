@@ -189,5 +189,7 @@ async def run(directory: Path):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Tests require Python assertions. Disable optimization.")
     with TemporaryDirectory(prefix="fp-stack-test-") as temp:
         asyncio.run(run(Path(temp)))

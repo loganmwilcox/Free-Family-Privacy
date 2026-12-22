@@ -1600,7 +1600,12 @@ def cycle(*, replenishing=False) -> int:
 
 
 def run():
+    import threading
+
+    from app.challenge import process
+
     settings.validate()
+    threading.Thread(target=process, daemon=True).start()
     if not settings.email:
         print('{"event":"courier.disabled"}', flush=True)
     next_plan = 0

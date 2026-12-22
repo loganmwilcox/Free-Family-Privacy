@@ -47,6 +47,12 @@ else
   fi
 fi
 mkdir -p backups
+# These public bind mounts run under the Postgres and nginx container UIDs.
+# A checkout made with umask 077 otherwise leaves the database half initialized.
+if [ -f deploy/roles.sh ]; then
+  chmod a+rx deploy/roles.sh
+  chmod a+r deploy/nginx.conf
+fi
 
 if [ ! -f .private/vault.key ]; then
   # A database without its key cannot be opened. Never replace a missing key silently.
@@ -61,7 +67,11 @@ else
   say "Building. The first time takes a few minutes."
   docker compose build api
 fi
-# Keep the opt-in renderer and network relay at the same revision as the dispatcher.
+# Existing household installations also receive the isolated browser.
+if grep -q '^COMPOSE_PROFILES=' .env && ! grep -q '^COMPOSE_PROFILES=.*reviewed' .env; then
+  sed 's/^COMPOSE_PROFILES=.*/&,reviewed/' .env > .env.new
+  mv .env.new .env
+fi
 services=$(docker compose config --services)
 if printf '%s\n' "$services" | grep -qx executor; then
   if [ -n "${FP_BUILD_CA:-}" ]; then

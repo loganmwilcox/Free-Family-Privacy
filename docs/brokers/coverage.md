@@ -45,7 +45,7 @@ and the Radaris ownership hold remain visible outside the guided list.
 
 Compared with 0.5.0, historical challenges at TruePeopleSearch and FamilyTreeNow
 now allow research and a separately authorized search. A current challenge stops
-the task. The seven helper routes include six agent form candidates. None has
+the task. The seven helper routes include seven agent form candidates. None has
 a qualified built-in workflow. The weekly read-only workflow checks pinned
 data and coverage offline. It neither probes sites nor writes updates.
 

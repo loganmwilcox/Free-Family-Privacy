@@ -53,7 +53,10 @@ def fictional_site(directory):
             host = self.headers["host"]
             site.seen.append((self.command, host, self.path, body))
             path = urlsplit(self.path).path
-            reply = site.pages.get((self.command, path), site.pages.get(path, (404, "missing")))
+            reply = site.pages.get(
+                (host, self.command, path),
+                site.pages.get((self.command, path), site.pages.get(path, (404, "missing"))),
+            )
             if isinstance(reply, str):
                 reply = (200, reply)
             status, text, *headers = reply

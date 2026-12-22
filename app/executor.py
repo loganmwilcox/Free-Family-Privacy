@@ -363,7 +363,12 @@ def main():
     from app import auth, cases, identity  # noqa: F401
 
     settings.validate()
-    if not settings.builtin or settings.demo or not work.reviewed.REVIEWED:
+    if settings.demo:
+        raise SystemExit("Live browser unavailable in demo.")
+    from app.visit_worker import start
+
+    start()
+    if settings.builtin and not work.reviewed.REVIEWED:
         raise SystemExit("No reviewed built-in workflows enabled.")
     while True:
         try:

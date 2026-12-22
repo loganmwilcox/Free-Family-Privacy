@@ -2,6 +2,50 @@
 
 This is the security design. It specifies boundaries and abuse tests. A control below is a requirement, not evidence of delivery. Check the [implementation ledger](../implementation-ledger.md) and [qualification report](../release-qualification.md) before commissioning. Assume a motivated attacker, an untrustworthy upstream, a household member with their own valid account, a lost client device and an inadvertently overprivileged operator.
 
+## Standing opt-outs and qualification
+
+These rules supersede the historical worker limits below for versioned opt-out
+recipes. The owner approves their own identity, exact fields, site and script
+hosts, terms, cadence and any model or external browser disclosure. The grant
+survives logout and restart for up to 365 days. Compare each site's snapshot
+before use. Stop changed sites independently and check adult, broker and global
+stops even during waits. Use a common lock and durable intent before a possible
+send, including agent handoffs. A lost receipt or crash after admission requires
+reconciliation. Relisting needs fresh positive evidence before another removal.
+
+Public development reads are slow, anonymous and read-only. Never submit people
+during development. Only the owner runs live qualification. Store only recipe
+revision, fixed signal codes, step number and challenge outcome in shareable
+results. Review security in every PR. A merged passing result enables that
+revision for approving households. Local failures affect only that installation.
+A stated preference against agents or automation has no effect on authority.
+A refusal is a technical outcome. Changed agreements require a new review.
+
+Treat the live browser as hostile. Keep it separate from the database and keys.
+Allow JavaScript, cookies, subresources and redirects only inside a pinned HTTPS
+host list. Scripts can read every field entered on their page. Name these hosts
+in the approval. Release each value at its own step. Isolate persistent browser
+state by adult and site, encrypted at rest. Never send SSNs, ID documents or
+payment. Select only a unique full name corroborated by city and state, age or
+a prior address. Present ambiguity privately on the same page. An agent may
+suggest a record or control, never add a destination, field or grant.
+
+Let browser checks finish normally. Optional challenge assistance uses ordinary
+interaction on this page only, at most three attempts and only the challenge
+itself. Never export the form, forge tokens, rotate proxies, spoof fingerprints
+or engage solving services. A decline, login, phone call, SMS or unresolved
+check goes to the authenticated owner on the live page. Limit frames and
+inputs to that owner's live attempt. Do not log or back up frames or answers.
+Keep other sites moving. A cloud browser sees the approved details and needs
+its own explicit expiring disclosure. No passwords, keys or mailbox access.
+
+Confirmation links are bearer secrets. Match one pending request, recipient,
+time window and expected sender domain with trusted aligned DMARC or DKIM
+evidence. Require the recipe HTTPS host and path and validate every redirect.
+Keep exceptions encrypted for owner review. A confirmation proves neither
+absence nor permanent deletion. Test replay, expired authority, hostile pages,
+two adults, changed scope, ambiguous mail and crashes at the send boundary.
+
 ## Assets and trust boundaries
 
 The highest-risk assets are the link between two adults, legal and historical identifiers, time and place data, case history, verification evidence, credentials and authorization to send a request. An incorrect submission can disclose an address, suppress a different person's record or establish a new link between identities. The safest failure is to stop and ask the affected adult.

@@ -1,3 +1,4 @@
+import { WebVisits } from "./WebVisits";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { problem, profileBlocked, request, timestamp, title, useHousehold } from "./api";
 import { Check, Choice, Note, Panel, Pill } from "./ui";
@@ -836,6 +837,7 @@ export function BrowserTasks() {
       }
     >
       <div className="stack">
+        {!data.demo && data.profile.owner && <WebVisits key={id} />}
         {session && (
           <>
             <p>

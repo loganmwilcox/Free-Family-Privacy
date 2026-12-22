@@ -15,7 +15,7 @@ FROM mcr.microsoft.com/playwright/python:v1.66.1-noble@sha256:1d5f6a9023d01cfbde
 ENV PYTHONDONTWRITEBYTECODE=1 HOME=/tmp
 RUN --mount=type=bind,source=requirements-agent.txt,target=/requirements-agent.txt --mount=type=secret,id=build_ca install -d -o 11001 -g 11001 -m 0755 /run/render && if [ -f /run/secrets/build_ca ]; then export PIP_CERT=/run/secrets/build_ca; fi; python -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r /requirements-agent.txt
 WORKDIR /srv
-COPY --chmod=0555 tools/browser_client.py tools/privacy_browser.py tools/reviewed_browser.py tools/worker_socket.py tools/
+COPY --chmod=0555 tools/browser_client.py tools/privacy_browser.py tools/reviewed_browser.py tools/live_browser.py tools/worker_socket.py tools/
 USER 11001:11001
 CMD ["python","-m","tools.reviewed_browser"]
 

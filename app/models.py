@@ -148,3 +148,22 @@ class BrowserFollowup(Base):
     active: Mapped[bool]
     encrypted: Mapped[str]
     handle: Mapped[str | None]
+
+
+class WebVisit(Base):
+    """One active authority per adult and site. No bearer credentials in cleartext."""
+
+    __tablename__ = "web_visits"
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    site: Mapped[str] = mapped_column(primary_key=True)
+    state: Mapped[str]
+    until: Mapped[int] = mapped_column(BigInteger)
+    encrypted: Mapped[str]
+    transient: Mapped[str | None] = mapped_column(deferred=True)
+    storage: Mapped[str | None] = mapped_column(deferred=True)
+
+    @property
+    def context(self):
+        return f"web:{self.profile_id}:{self.site}"

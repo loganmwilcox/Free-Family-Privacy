@@ -453,6 +453,11 @@ def serve(sock, *, launch=None):
     try:
         while True:
             command = read()
+            if isinstance(command, dict) and "program" in command:
+                from tools.live_browser import run
+
+                run(command, request, launch)
+                return
             result = worker.advance() if command == "advance" else worker.visit(command)
             sock.sendall(json.dumps(dict(result=result)).encode() + b"\n")
     except (EOFError, OSError):

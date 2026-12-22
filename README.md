@@ -42,9 +42,10 @@ It is free and runs on a computer in your home. There is no subscription and no 
 | Remind you to check a site again | 🟢 App | Look, then record what you see |
 | Click a confirmation link a broker emails you | 🟡 You | Usually one click. The app shows the message under **Needs you** |
 | Opt-out forms on people-search sites | 🟡 You | Follow a short checklist, 19 priority sites first |
-| CAPTCHAs, logins and ID checks | 🟡 You | The app never tries to get around them |
+| CAPTCHAs, logins and ID checks | 🟡 You | Browser checks can pass naturally. Private verification stays with the owner |
 
-**In short:** email is set and forget. Web forms are not, yet. A [built-in browser](docs/operations/reviewed-removals.md) that sends forms for you works on test sites, but no real site is approved for it, so it ships switched off. You can also [try your own AI agent](docs/operations/browser-tasks.md), which is experimental and off by default.
+**No web removal has completed owner qualification.** The 20 guided starting pages yielded 19 blocked before a usable form and one page-checked email initiation. The recipe counts are 0 drafted, 1 page-checked, 0 owner-qualified and 0 broken. The 19 without a recipe are excluded from these counts. [Read the host-by-host results and owner test instructions](docs/brokers/live.md). Only the repository owner runs qualification. A household uses setup and the dashboard.
+
 
 ## What you get
 
@@ -271,7 +272,7 @@ One contact often covers several brands. The catalog has **2,161 entries**, and 
 ## Your data stays yours
 
 - **Encrypted at rest.** Names, addresses, passwords and history are sealed with a key that stays on your computer. Someone who controls that computer could still read them, so turn on disk encryption.
-- **One way out.** The app and database have no internet access. A separate mail service does, and its code connects only to your mail provider and to an AI or alert service you turn on. The optional built-in browser adds a second, equally narrow one. It is off by default. The local assistant connection has no tool that sends anything.
+- **One way out.** The app and database have no internet access. A separate mail service does, and its code connects only to your mail provider and to an AI or alert service you turn on. The isolated browser uses a separate HTTPS relay for approved hosts. The renderer itself has no network interface beyond loopback. The local assistant connection has no tool that sends anything.
 - **You choose what is shared.** Phone numbers and street addresses stay out of the letter unless you tick them.
 - **Nobody is watching.** No telemetry, no analytics. AI is off by default; if you turn on a cloud service (Gemini, OpenAI or Claude), your saved details are removed from each reply before it is sent. This is best effort, so a nickname or a relative's name can get through.
 - **Replies are treated as hostile.** Links are never opened and attachments are never read.

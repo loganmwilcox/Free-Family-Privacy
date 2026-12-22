@@ -12,6 +12,7 @@ RENDER = "/run/render/browser.sock"
 RELAY = "/run/relay/https.sock"
 DOCUMENT = 512 * 1024
 FRAME = 2 * DOCUMENT
+RESOURCE = 8 * DOCUMENT
 
 
 def connect(path, uid):

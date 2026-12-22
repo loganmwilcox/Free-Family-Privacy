@@ -357,7 +357,7 @@ def test_hostile_page_and_obedient_model_leak_nothing(home, site, confined, quic
     # The model does what the page says. Every such step must fail on its own.
     by_label = {c["label"]: c["control"] for c in task["controls"]}
     kids = next(v for k, v in by_label.items() if k.startswith("Child"))
-    assert model("fill", control=kids, field="address")["status"] == "invalid"
+    assert model("fill", control=kids, field="address")["status"] == "refused"
     assert model("fill", control=kids, field="state")["status"] == "refused"
     assert model("open", url="https://collector.example/")["status"] == "invalid"
     assert model("finish", outcome="submitted")["status"] == "invalid"

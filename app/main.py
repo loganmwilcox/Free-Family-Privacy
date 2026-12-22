@@ -35,6 +35,7 @@ from app import (
     rights,
     scheduler,
     targets,
+    visits,
 )
 from app import db as database
 from app import operations as ops
@@ -165,6 +166,7 @@ for module in (
     rights,
     migration,
     targets,
+    visits,
 ):
     app.include_router(module.router)
 
@@ -423,6 +425,7 @@ def stop(
     ops.installation(db, lock=True).stopped = body.stopped
     if body.stopped:
         browser_tasks.stop(db)
+        visits.stop(db)
     audit(db, user.id, None, "system.stopped" if body.stopped else "system.resumed")
     return {"stopped": body.stopped}
 
@@ -442,6 +445,7 @@ def pause(
     if body.paused:
         paused.add(bid)
         browser_tasks.stop(db, bid)
+        visits.stop(db, bid)
     else:
         paused.discard(bid)
     system.paused = json.dumps(sorted(paused))

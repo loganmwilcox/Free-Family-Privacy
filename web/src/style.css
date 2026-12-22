@@ -1911,3 +1911,18 @@ pre.letter {
 .browser-url {
   overflow-wrap: anywhere;
 }
+
+.visit-frame,
+.visit-frame:disabled {
+  display: block;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  max-width: 1000px;
+  opacity: 1;
+  overflow: hidden;
+}
+.visit-frame img {
+  display: block;
+  width: 100%;
+}

@@ -399,6 +399,11 @@ def _catalog() -> _Index:
     return _configured(settings.catalog_file)
 
 
+def bundled_catalog() -> list[dict]:
+    """Only checksummed release data. Never parse an operator's private CSV here."""
+    return deepcopy(list(_bundled().records.values()))
+
+
 def load_catalog() -> list[dict]:
     return deepcopy(list(_catalog().records.values()))
 
@@ -654,6 +659,11 @@ def main():
     parser.add_argument(
         "--matrix", action="store_true", help="Include one capability row per catalog ID"
     )
+    parser.add_argument(
+        "--backlog",
+        action="store_true",
+        help="Include per-product gaps grouped by exact guided URL",
+    )
     args = parser.parse_args()
     catalog = _with_inventory(args.inventory) if args.inventory else _catalog()
     records = list(catalog.records.values())
@@ -664,7 +674,11 @@ def main():
     }
     if result["sources"].get("inventory"):
         result["inventory_reconciliation"] = reconciliation_report(records)
-    if args.matrix:
+    if args.backlog:
+        from app.backlog import inventory
+
+        result["backlog"] = inventory()
+    if args.matrix or args.backlog:
         result["notices"] = {
             "optery": {
                 "source": "https://github.com/optery/optery-data-brokers-directory",
@@ -692,11 +706,12 @@ def main():
             *CAPABILITIES,
             *EVIDENCE,
         )
-        result["matrix"] = [
-            {key: r.get(key) for key in fields}
-            | {kind: r["id"] in ids for kind, ids in channels.items()}
-            for r in records
-        ]
+        if args.matrix:
+            result["matrix"] = [
+                {key: r.get(key) for key in fields}
+                | {kind: r["id"] in ids for kind, ids in channels.items()}
+                for r in records
+            ]
     print(json.dumps(result, indent=2, ensure_ascii=False))
 
 

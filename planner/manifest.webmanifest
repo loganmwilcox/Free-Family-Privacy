@@ -1,0 +1,10 @@
+{
+  "name": "Family Privacy Removal Planner",
+  "short_name": "Planner",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#1446df",
+  "background_color": "#f7f6f5",
+  "icons": [{ "src": "shield.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

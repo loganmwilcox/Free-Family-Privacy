@@ -330,7 +330,17 @@ async def run(directory: Path):
 
         docker = ["docker", "--context", "default", "compose", "--env-file", os.devnull]
         docker += ["-p", project, "-f", str(ROOT / "compose.yaml"), "-f", str(override)]
-        pipe = ["exec", "-T", "-e", "FP_AGENT_TOKEN", "-e", "FP_AGENT_AUDIENCE", "api"]
+        pipe = [
+            "exec",
+            "-T",
+            "-e",
+            "FP_AGENT_TOKEN",
+            "-e",
+            "FP_AGENT_AUDIENCE",
+            "-e",
+            "FP_WORKER_CHANNEL",
+            "api",
+        ]
         pipe += ["python", "-m", "app.agent"]
         # The confined browser starts Docker itself. Values must match the running project.
         os.environ.update({k: v for k, v in env.items() if k.startswith("FP_")})

@@ -31,3 +31,35 @@ This covers [browser tasks](../operations/browser-tasks.md). Email requests and 
 | Record a removal | Nobody can declare it | Only the ordinary recheck rules can support it |
 
 An agent, a site or an administrator can never add a site, a detail, a recipient, more time or another person. Agent access is refused when saved birth details show, or cannot rule out, someone under 18. [Dependent records](dependents.md) are never offered to any agent. A guardian declaration does not change that.
+
+## Optional built-in execution under development
+
+The new controlled executor needs neither a model nor an agent. A paired
+coordinator receives a fixed status only. A separately authorized link lets
+the courier read matching messages in the connected inbox and lets the browser
+open one removal URL. The site sees the token and visit. A monitoring approval
+lets it see later requests for that exact original address. Both may run after
+sign-out until their separate limits. Revoke them in Action Center.
+
+The app seals the listing, receipt, workflow, timestamps and observations for
+the adult. Encrypted backups exclude usable link handles. A restored copy
+cannot continue a follow-up. The [offline planner](../operations/planner.md)
+keeps inputs in memory and offers explicit clipboard and file exports.
+
+One built-in approval can cover up to 32 selected removals split into two
+sessions of at most 16. Both end by the deadline shown on the plan. Under
+**Needs you**, a private human check opens the reviewed verification address
+in your own browser. The site can see the check reference, IP address and
+its own cookies. Your browser may save the visit. Your answer stays with
+that site. The worker sends the same reference on up to six read-only
+status checks, 30 seconds apart, after you open the check. Only matching
+success and a fresh review of the approved form allow resumption. The app
+keeps the reference in the encrypted session, excluded from backups,
+general task summaries and agent responses. No real broker has been
+qualified for this flow.
+
+An adult can open their encrypted planner file in **Brokers**. Decryption
+runs in the browser. The signed-in app sends a request for the full public
+projection with the current profile ID. No draft, passphrase, recipient or
+chosen service goes with it. Choosing to open the broker record then requests
+the ordinary service details from the app. The draft is cleared.

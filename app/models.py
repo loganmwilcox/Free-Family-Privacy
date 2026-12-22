@@ -136,3 +136,15 @@ class BrowserWork(Base):
     state: Mapped[str]
     lease_until: Mapped[int] = mapped_column(BigInteger, default=0)
     encrypted: Mapped[str]
+
+
+class BrowserFollowup(Base):
+    """An accepted, exact listing. No transferable browser or mailbox authority."""
+
+    __tablename__ = "browser_followups"
+    task_id: Mapped[str] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True
+    )
+    active: Mapped[bool]
+    encrypted: Mapped[str]
+    handle: Mapped[str | None]

@@ -1,0 +1,38 @@
+name: Offline catalog audit
+on:
+  schedule:
+    - cron: "27 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements-dev.txt
+      - run: python -m app.registry --backlog > "$RUNNER_TEMP/catalog.json"
+      - run: pytest -q tests/test_registry.py tests/test_export_discovery.py -k 'registry or matrix or backlog'
+      - name: Report current capability and expiry
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          report = json.loads((Path(os.environ["RUNNER_TEMP"]) / "catalog.json").read_text())
+          data = report["backlog"]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              print("## Bundled catalog only", file=out)
+              print(data["unique_urls"], "distinct URLs covering", data["products"], "products.", file=out)
+              for name, count in data["counts"].items():
+                  print("-", name, count, file=out)
+              print("No site or mailbox was contacted.", file=out)
+          if min(data["counts"].values()) == 0:
+              raise SystemExit("Check dated evidence for expired coverage.")
+          PY

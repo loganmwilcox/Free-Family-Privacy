@@ -14,7 +14,7 @@ class Refused(RuntimeError):
 
 
 class Client:
-    def __init__(self, reader, writer, capabilities=("navigate", "report")):
+    def __init__(self, reader, writer, capabilities=("navigate", "report"), *, channel=None):
         self.reader, self.writer = reader, writer
         self.resume = None
         self.number = 0
@@ -23,7 +23,9 @@ class Client:
             {
                 "protocolVersion": "2025-11-25",
                 "capabilities": {
-                    "experimental": {"familyPrivacy": {"capabilities": list(capabilities)}}
+                    "experimental": {
+                        "familyPrivacy": {"capabilities": list(capabilities), "channel": channel}
+                    }
                 },
                 "clientInfo": {"name": "family-privacy-reference", "version": "0.5.0"},
             },

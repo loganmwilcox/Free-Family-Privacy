@@ -1,6 +1,6 @@
 # Implementation ledger
 
-What works today, how it was shown, and what is missing. Current for the 0.5.0 release candidate. See the [qualification report](release-qualification.md) for test results and the [change log](../CHANGELOG.md) for history.
+What works today, how it was shown, and what is missing. The 0.5.0 baseline is preserved below the development notes. See the [qualification report](release-qualification.md) for test results and the [change log](../CHANGELOG.md) for history.
 
 **Evidence levels**
 
@@ -10,6 +10,24 @@ What works today, how it was shown, and what is missing. Current for the 0.5.0 r
 | Simulated | Works only in the built-in demonstration |
 | Research | Read from public sources. Not tried |
 | Live | Shown with a real service. **Nothing has reached this level** |
+
+## Development since 0.5.0
+
+Review coverage includes passive terms notices, distinct conflicting confirmation links and a stop during a browser visit. Ambiguous links now produce owner work while separate listing checks stay scheduled. Late receipts cannot overwrite a stop.
+
+A second review added sentence-level notice handling, retries of outages before disclosure, one lane per adult in the dispatcher and mail matching from admission. Mailbox changes no longer cancel separately approved listing checks. The worker is still not packaged in the image.
+
+| Capability | Evidence | Limit |
+| --- | --- | --- |
+| Built-in submission, controlled email confirmation and direct rechecks | Local Chromium, TLS IMAP, sealed intents, delayed mail, two worker sessions | Disabled, empty reviewed index, no external qualification |
+| One approval across two built-in sessions | Local 20-target runs, 390 px approval and owner handoff | One adult and operation, 32 sites total, 30 minutes, no live workflows |
+| Automatic continuation after private human check | Exact response and form reference, expiry and stop tests | Only reviewed verification-only pages with a status endpoint, no generic CAPTCHA handling |
+| Status-only MCP action | Private child process in a synthetic integration test | No hosted transport or real model |
+| Guided coverage and audit | 179 unique URLs, 257 product rows, 14 research and search routes | Offline inventory only |
+| Standalone planner | Mobile, offline cache, encrypted draft round trip and generic calendar | Local full-app preview and service selection only. No identity or approval transfer |
+
+Read the [development report](post-05-report.md) for remaining work. The following
+sections describe the prior release.
 
 ## Changes in 0.5.0
 

@@ -2,6 +2,7 @@
 
 import json
 import os
+import secrets
 import sys
 
 from fastapi import HTTPException
@@ -30,6 +31,19 @@ CALLS = 1024
 
 
 def tools(meta):
+    if meta["method"] == "coordinated":
+        return [
+            {
+                "name": "browser_advance",
+                "description": "Run one approved removal in the local executor. Return only its status.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {},
+                    "required": [],
+                    "additionalProperties": False,
+                },
+            }
+        ]
     names = ["claim", "result"]
     purposes = set(meta["purposes"])
     confined = "confined" in meta["capabilities"]
@@ -81,13 +95,15 @@ def tools(meta):
 class Pipe:
     """One client process. Connecting shows the tools. The first real call uses up the code."""
 
-    def __init__(self, code, audience):
+    def __init__(self, code, audience, channel=None):
+        self.channel = channel
         self.code, self.audience = code, audience
         self.key = self.declared = None
         self.resume = False
         self.ready = self.active = False
         self.strikes = 0
         self.seen = set()
+        self.browser = None
 
     def meta(self, session):
         if self.key:
@@ -101,32 +117,50 @@ class Pipe:
         experimental = capabilities.get("experimental") or {}
         work.require(isinstance(experimental, dict))
         declared = experimental.get("familyPrivacy")
+        supplied = declared.get("channel") if isinstance(declared, dict) else None
+        trusted = bool(
+            self.channel
+            and len(self.channel) == 43
+            and isinstance(supplied, str)
+            and supplied.isascii()
+            and secrets.compare_digest(self.channel, supplied)
+        )
         if isinstance(declared, dict):  # The protocol describes each experiment as an object.
             declared = declared.get("capabilities")
         if isinstance(declared, list):
-            self.resume = "resume" in declared
+            if not trusted:
+                declared = [c for c in declared if c != "confined"]
+            self.resume = trusted and "resume" in declared
             declared = [cap for cap in declared if cap != "resume"]
         self.declared = declared
         with db.Sessions.begin() as session:
-            self.meta(session)
+            coordinated = self.meta(session)["method"] == "coordinated"
+        if coordinated:
+            self.resume = False
         self.ready = True
         version = params.get("protocolVersion")
         return {
             "protocolVersion": version if version in assistant.VERSIONS else assistant.VERSIONS[0],
             "serverInfo": {"name": "family-privacy-browser", "version": "0.5.0"},
             "capabilities": {"tools": {}},
-            "instructions": INSTRUCTIONS,
+            "instructions": "Call browser_advance until finished. A human check leaves other tasks available."
+            if coordinated
+            else INSTRUCTIONS,
         }
 
     def call(self, params):
         work.require(set(params) <= {"name", "arguments", "_meta"})
-        name, args = params.get("name"), params.get("arguments") or {}
+        name, args = params.get("name"), params.get("arguments", {})
         with db.Sessions.begin() as session:
             spec = next((t for t in tools(self.meta(session)) if t["name"] == name), None)
         work.require(
             spec and isinstance(args, dict) and set(args) == set(spec["inputSchema"]["required"])
         )
-        step = work.Step(action=name.removeprefix("browser_"), **args)
+        step = (
+            None
+            if name == "browser_advance"
+            else work.Step(action=name.removeprefix("browser_"), **args)
+        )
         extra = {}
         if not self.key:
             with db.Sessions.begin() as session:
@@ -137,6 +171,22 @@ class Pipe:
             if self.resume:
                 extra["_meta"] = {"familyPrivacy/resume": work.resume_code(key)}
         try:
+            if step is None:
+                from app.executor import Dispatcher, PrivateBrowser
+                from tools.browser_client import Refused
+
+                try:
+                    if self.browser is None:
+                        self.browser = PrivateBrowser(Dispatcher(key=self.key))
+                    status = self.browser.advance()
+                except Refused:
+                    self.browser.close()
+                    self.browser = None
+                    raise HTTPException(409, "Executor unavailable") from None
+                return {
+                    "content": [{"type": "text", "text": json.dumps({"status": status})}],
+                    **extra,
+                }
             # Commit claims, rotated tokens and admission before emitting any result.
             with db.Sessions.begin() as session:
                 text = json.dumps(work.run(session, self.key, step), allow_nan=False)
@@ -166,8 +216,16 @@ class Pipe:
         return self.call(params)
 
 
-def serve(stream, out, token, audience):
-    pipe = Pipe(token, audience)
+def serve(stream, out, token, audience, *, channel=None):
+    pipe = Pipe(token, audience, channel)
+    try:
+        _serve(pipe, stream, out)
+    finally:
+        if pipe.browser:
+            pipe.browser.close()
+
+
+def _serve(pipe, stream, out):
     for _ in range(CALLS):
         raw = stream.readline(assistant.LIMIT + 1)
         if not raw or len(raw) > assistant.LIMIT or not raw.endswith(b"\n"):
@@ -209,7 +267,13 @@ def main():
     if not settings.agents or not token or not audience:
         raise SystemExit("Operational access unavailable")
     settings.validate()
-    serve(sys.stdin.buffer, sys.stdout, token, audience)
+    serve(
+        sys.stdin.buffer,
+        sys.stdout,
+        token,
+        audience,
+        channel=os.environ.pop("FP_WORKER_CHANNEL", None),
+    )
 
 
 if __name__ == "__main__":

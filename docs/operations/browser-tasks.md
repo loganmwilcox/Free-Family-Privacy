@@ -72,7 +72,7 @@ bash tools/agent.sh config > .private/agent-client.json && claude --strict-mcp-c
 
 ## The usual order
 
-1. **Look for my listings.** The agent searches up to 12 people-search sites for your name, city and state. Searching tells each site those details. It returns links as leads and never decides that a listing is you.
+1. **Look for my listings.** The agent searches up to 14 people-search sites for your name, city and state. Searching tells each site those details. It returns links as leads and never decides that a listing is you.
 2. **Confirm.** Open each lead, tick what the page shows and choose **This is me**. A namesake or relative fails the same matching rules as any other finding.
 3. **Send removal requests.** At first the agent waits for **Allow once** before each request.
 4. **Did the request arrive?** Check your email for a receipt or confirmation link. After two confirmed arrivals you can approve a whole list at once.
@@ -135,7 +135,9 @@ Two separate programs speak [MCP over standard input and output](https://modelco
 | `submit` | Send once. Returns `waiting_for_owner` until approved |
 | `finish` | Give the task back with a reason. It cannot say *submitted* or *verified* |
 
-**What that program connects to** is [`app/agent.py`](../../app/agent.py), inside the API container: `browser_claim`, `browser_field`, `browser_admit`, `browser_search`, `browser_candidate` and `browser_result`. Each step must carry the current grant, task, address and a proof that changes every time. One task is leased for three minutes. Limits are 120 calls a minute, 30 minutes, 16 sites and three attempts. Do not connect a model directly to this pipe. It releases values, which is why it only serves form tasks to a client that declares the `confined` capability. That declaration is a promise by the program you installed. It is not proof.
+**What that program connects to** is [`app/agent.py`](../../app/agent.py), inside the API container: `browser_claim`, `browser_field`, `browser_admit`, `browser_search`, `browser_candidate` and `browser_result`. Each step must carry the current grant, task, address and a proof that changes every time. One task is leased for three minutes. Limits are 120 calls a minute, 30 minutes, 16 sites and three attempts. Do not connect a model directly to this pipe. The launcher now provisions a fresh per-process secret on the private channel. Declaring `confined` alone gives no field tools. This assumes control of the launcher, Docker and process environment stays with the trusted operator. It does not attest the browser binary. Upgrade the launcher and API together.
+
+For the separate built-in and opaque coordination experiments, see [controlled removals](reviewed-removals.md).
 
 The one-time code is used up by the first tool call, not by listing tools, so clients that start a server twice still work. After that a resume code changes with every use and stays in a file only you can read.
 

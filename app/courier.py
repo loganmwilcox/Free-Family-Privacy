@@ -1511,6 +1511,67 @@ def summarize(profile_id: str, *, transport=deliver) -> bool:
     return True
 
 
+def poll_removals(profile_id):
+    """Independent read-only UID position for each one-use removal authorization."""
+    from app import followups
+
+    if not settings.builtin or not settings.email or settings.demo:
+        return 0
+    at = now()
+    jobs = []
+    with database.Sessions.begin() as db:
+        ops.lock_work(db)
+        for t, row in followups.rows(db, profile_id):
+            d = followups._read(t, row)
+            if d["confirmation"] != "pending" or d["deadline"] <= at or d["next_poll"] > at:
+                continue
+            try:
+                followups.require(followups._mailbox(db, t, d))
+                rule = followups._current(db, t, d, at)
+            except HTTPException:
+                continue
+            d["next_poll"] = at + POLL_EVERY
+            followups._save(db, t, row, d)
+            jobs.append((t.id, d, rule.confirmation.sender))
+    count = 0
+    for tid, d, sender in jobs:
+        found = _box(profile_id)
+        if not found or found[0].revision != d["mailbox"] or found[0].status != "ok":
+            continue
+        client = _imap(found[1])
+        try:
+            validity, cursor, batch = _collect(
+                client,
+                d["validity"],
+                d["cursor"],
+                lambda header, expected=sender: (
+                    _sender_domain(header + b"\r\n\r\n") == expected.split("@")[1]
+                    and _subject_text(header + b"\r\n\r\n")
+                    .casefold()
+                    .startswith("confirm removal ")
+                ),
+                0,
+                MAX_BODIES,
+            )
+        finally:
+            client.logout()
+        with database.Sessions.begin() as db:
+            ops.lock_work(db)
+            from app.models import BrowserFollowup, Task
+
+            t, row = db.get(Task, tid), db.get(BrowserFollowup, tid)
+            if not row or not row.active or followups._read(t, row) != d:
+                continue
+            if validity != d["validity"]:
+                followups.unlink(db, t, row, d, "mailbox_changed")
+                continue
+            d["cursor"] = cursor
+            followups._save(db, t, row, d)
+            for raw in batch:
+                count += followups.ingest(db, profile_id, d["mailbox"], raw, now())
+    return count
+
+
 def cycle(*, replenishing=False) -> int:
     with database.Sessions() as db:
         if ops.installation(db).stopped:
@@ -1530,7 +1591,7 @@ def cycle(*, replenishing=False) -> int:
             if replenishing:
                 replenish(pid)
                 summarize(pid)
-            work += send_one(pid) + poll(pid)
+            work += send_one(pid) + poll(pid) + poll_removals(pid)
             alert(pid)
         except Exception:
             # One adult's outage must not stop another's requests. No details logged.

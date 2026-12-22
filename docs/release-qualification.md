@@ -1,5 +1,10 @@
 # Family Privacy 0.5.0 release qualification
 
+This page records the previous release. The [post-0.5 development report](post-05-report.md)
+covers the new branch. Its built-in executor has no live qualification.
+The new code remains on hold for independent review. The following decision
+applies only to the prior release.
+
 **Decision: ready for owner review and a supervised trial. Not ready for unattended use on real sites.** Nothing here has contacted a real broker, mailbox, person or AI model. Merge only after the owner has reviewed it.
 
 All results use invented people, generated credentials, local mail servers and local TLS pages. See the [implementation ledger](implementation-ledger.md), [threat model](security/threat-model.md) and [change log](../CHANGELOG.md).

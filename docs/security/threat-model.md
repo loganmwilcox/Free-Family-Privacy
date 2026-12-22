@@ -190,3 +190,114 @@ before reopening the network. Recheck the live session, grant, task lease, stops
 A refusal discards the page. The search stays leased for reporting leads and cannot authorize a
 removal. A stop after dispatch cannot recall what was already sent. Upgrade the worker and API
 together. Spokeo follows the standard discovery checks. Shared routes stay out of form submission.
+
+## Post-0.5 controlled removal work (design before implementation)
+
+A distinct operator switch and a code-reviewed workflow index (empty in the release)
+gate the built-in executor. Never derive an executable rule from the catalog, a
+model, page content or an inbox. The household approval names the exact listing,
+disclosures and endpoints. Bind a separately selected removal confirmation and
+dated observations to the same adult, policy, listing, workflow and case. A short
+interactive session must not implicitly create either grant. A changed mailbox,
+restore, expired authority, pause or revocation must stop the affected work.
+
+Use a trusted dispatcher with short transactions, separate from the browser.
+Commit intent before releasing each irreversible request. Keep handles sealed,
+short lived, out of backups and out of MCP. A crash after release leaves uncertainty.
+Only a specific receipt can count as acceptance. A known provider must authenticate
+an unambiguous, single-recipient, exact-reference removal message. No generic
+link following, redirects, active content or third-party resources. Interpret only
+a bounded, reviewed form and check the actual outgoing body while offline.
+A preference in prose grants and denies nothing. Challenges require the owner.
+
+A controlled harness may replace DNS and trust for local TLS services only.
+Do not enable household execution until independent review, process isolation,
+authenticated dispatcher provisioning, network confinement and operator
+qualification are demonstrated. A healthy direct observation is listing-specific
+and never establishes verified public absence without separate fresh discovery.
+The legacy personal-agent gateway remains a separate trust boundary.
+
+### Offline planning boundary
+
+The optional standalone planner is a public, static document with no connection
+to the application. Serve it on a separate origin. Cache a closed list of public
+assets only, with no requests derived from input. Keep identity in memory. A
+clipboard copy or downloaded calendar file leaves that boundary and must be an
+explicit action. Never create an approval, mail link, or network effect from a
+draft. Untrusted catalog text must be inert. Keep generated catalogs and their
+source notices together.
+
+### One review for several sessions and private human checks
+
+The owner may approve a fixed, ordered manifest of up to 32 built-in removal
+targets after commissioning. The signed preview partitions it into sessions
+of at most 16. Bind each task to one session and keep separate attempt and
+call budgets under the sealed, session-bound parent. All children expire
+together within 30 minutes. No extension, replacement site, second pairing,
+cross-child proof or additional disclosure is authorized. Keep small plans
+and existing clients compatible. A stop on the parent covers every child.
+
+For a reviewed pre-disclosure check, an adult can open a verification-only
+page in their own browser. The ordinary browser is outside the isolated
+worker and can retain history and cookies. Never automate the verification,
+request the answer, export a cookie, accept a callback from the page or
+treat tab focus as proof. Only offer this for a separate, reviewed check
+that cannot submit the removal. Keep its opaque reference in the encrypted
+grant excluded from backup. Require a same-session owner action, a matching
+positive status from the reviewed origin and an unchanged form. Limit status
+GETs, check authority before each, serialize them with fenced leases, and
+expire without a replay after an ambiguous interruption. A status GET
+never permits a POST. Recheck scope, case, overlap, policy and stops before
+claim, field release and fresh admission. No automatic resume for generic
+challenges, an ambiguous send, changed terms, unsupported sites or expired
+authority. No live workflow is enabled by this change.
+
+### Opening an offline plan in the full app
+
+Only an owner may use the preview. Retrieve the same public projection from
+the authenticated app without sending a file, broker choice, passphrase or
+draft. Decrypt and validate in memory. Reject unknown properties, unsupported
+destinations, control characters and unexpected sizes. Resolve the exact
+product and mail route from the current checksummed catalog. Recreate the
+voluntary letter as inert text. Clear sensitive state when leaving the view.
+Only an explicit choice can open the broker record. Never transfer personal
+details to a profile, create a task or authorize a request from a plan.
+
+### Selecting built-in targets outside the legacy helper list
+
+Use the production destination resolver for larger controlled benchmarks.
+An additional product requires both a compiled, current reviewed rule and
+an exact single-product route from the checksummed guided list. Reject
+shared endpoints, sibling scope, ambiguous hosts and mismatched paths.
+No other client acquires a capability from this lookup. The same resolver
+must still agree before any continuation. The release index remains empty.
+
+### Late results and passive notices
+
+A stop or expired lease wins over a late browser response. Discard that response
+without terminating the dispatcher. A lost worker cannot retry an admitted
+confirmation. Conflicting links require owner review and cannot select a link
+on the owner's behalf. A passive automation notice does not change the scope
+of a reviewed form. Keep actual agreements, attestations and changed controls
+subject to the existing checks, including after a supervised wait.
+
+### Notices, interruptions and follow-ups that outlive an authority
+
+Judge a notice one sentence at a time. A sentence that only mentions terms, AI,
+agents or automation is inert on the form, check, receipt and listing pages. It
+never adds an approval or a manual route. Hold a sentence that accepts terms,
+attests to a fact, grants a permission, reports changed terms or passes details
+to another party. A mention in the same line cannot hide one. On a page reached
+after a side effect, never discard a sentence that could describe its result.
+
+Retry a site outage only before any value is typed, within the approved
+attempts. A worker lost before admission had its network closed. The task may
+queue again under the same grant with a fresh proof and a fresh field release.
+An admitted request never does. A supervised wait belongs to one adult. It must
+not delay another grant or an approved follow-up.
+
+A mailbox change ends only the mail authority. Separately approved listing
+checks continue. When a changed policy, rule or mailbox ends a follow-up, leave
+the adult a task. An explicit stop leaves none. Match confirmation mail
+from the moment of admission, with five minutes of clock tolerance. The exact
+reference, recipient, sender and provider verdict still bind it.

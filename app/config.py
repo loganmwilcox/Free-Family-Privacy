@@ -56,6 +56,7 @@ class Settings:
     agents: bool = flag("AGENTS")
     # An owner trial on real forms through the confined browser. No site is qualified.
     agent_forms: bool = flag("AGENT_FORMS")
+    builtin: bool = flag("BUILTIN")
     mcp: bool = flag("MCP")
     discovery: bool = flag("DISCOVERY")
     external_requests: bool = flag("EXTERNAL_REQUESTS")

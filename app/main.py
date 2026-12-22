@@ -288,6 +288,18 @@ def state(
     }
 
 
+@app.get("/api/planner")
+def planner_catalog(
+    profile_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    from app.planner import projection
+
+    identity.access(db, user, profile_id, owner_only=True)
+    return projection()
+
+
 @app.get("/api/brokers/{bid}")
 def broker(bid: str, user: User = Depends(current_user)):
     from app.workflows.assisted import describe

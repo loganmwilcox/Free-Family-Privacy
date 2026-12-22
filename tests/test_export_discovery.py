@@ -317,7 +317,7 @@ def test_matrix_distinguishes_handoff_channels_and_shared_product_scope(monkeypa
     assert {kind: len(brokers) for kind, brokers in channels.items()} == {
         "mail_route": 1110,
         "guided_route": 257,
-        "browser_research": 12,
+        "browser_research": 14,
         "manual_helper": 7,
     }
     assert "intelius" in channels["browser_research"]
@@ -325,3 +325,23 @@ def test_matrix_distinguishes_handoff_channels_and_shared_product_scope(monkeypa
     assert "radaris" not in set().union(*channels.values())
     assert "spokeo" not in channels["manual_helper"]
     assert channels["manual_helper"] <= channels["browser_research"]
+
+
+def test_backlog_includes_shared_products_and_every_guided_url(monkeypatch):
+    from app import backlog, routes
+
+    describe = assisted.describe
+    monkeypatch.setattr(assisted, "describe", lambda broker: describe(broker, date(2026, 12, 22)))
+    rows = backlog.inventory()
+    assert rows["counts"] == dict(research=14, discovery=14, helper=7, agent_form=6)
+    assert rows["guided_rows"] == 246 and rows["unique_urls"] == 179
+    assert {item["url"] for item in rows["destinations"]} == {s["url"] for s in routes.guided()}
+    products = {p["broker"]: p for r in rows["destinations"] for p in r["products"]}
+    assert len(products) == 257
+    assert all(
+        p["next_test"] and p["gap"] and not p["approved_fallback"] for p in products.values()
+    )
+    assert products["optery-21232"]["steps"] == []
+    assert products["spokeo"]["gap"] == "shared_scope"
+    assert "discovery" in products["truepeoplesearch"]["steps"]
+    assert set(rows["assisted_without_guided"]) == {"happierleads", "radaris"}

@@ -2,7 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { problem, profileBlocked, request, timestamp, title, useHousehold } from "./api";
 import { Check, Choice, Note, Panel, Pill } from "./ui";
 
-type Route = { broker_id: string; purpose: string; destination: string; scope: string[] };
+type Route = {
+  verify?: string;
+  status_url?: string;
+  status_limit?: number;
+  status_interval?: number;
+  controller?: string;
+  submit?: string;
+  sender?: string;
+  confirm?: string;
+  hours?: number;
+  checks?: number[];
+  requires_link?: boolean;
+  broker_id: string;
+  purpose: string;
+  destination: string;
+  scope: string[];
+};
 type Plan = {
   profile_id: string;
   targets: { broker_id: string; purpose: string }[];
@@ -13,7 +29,11 @@ type Plan = {
   minutes: number;
   attempts: number;
 };
-type Preview = { token: string; targets: (Route & { disclosure: Record<string, string> })[] };
+type Preview = {
+  sessions: number[];
+  token: string;
+  targets: (Route & { disclosure: Record<string, string> })[];
+};
 type Task = {
   id: string;
   broker_id: string;
@@ -24,10 +44,14 @@ type Task = {
   lease_until: number;
   attempts: number;
   limit: number;
+  fields?: string[];
+  verify?: string;
+  polls?: number;
   destination?: string;
   released?: string[];
 };
 type Session = {
+  sessions: { sites: number; claims: number; budget: number; expires: number }[];
   id: string;
   mode: string;
   method: string;
@@ -38,6 +62,16 @@ type Session = {
   expires: number;
 };
 type Status = {
+  builtin: boolean;
+  followups: {
+    task_id: string;
+    broker_id: string;
+    active: boolean;
+    confirmation: string;
+    deadline: number;
+    due: number[];
+    events: [string, number][];
+  }[];
   agents: boolean;
   forms: boolean;
   accepted: number;
@@ -47,7 +81,14 @@ type Status = {
   session?: Session;
   tasks: Task[];
 };
-type Option = { broker_id: string; purpose: string; ready: boolean; reason?: string };
+type Option = {
+  follow_link?: boolean;
+  monitor?: boolean;
+  broker_id: string;
+  purpose: string;
+  ready: boolean;
+  reason?: string;
+};
 type Claim = {
   task_id: string;
   grant_id: string;
@@ -79,6 +120,8 @@ const skills = [
 const next: Record<string, string> = {
   human_required:
     "The site wants a person, often for a CAPTCHA. Open the page and finish it yourself.",
+  check_unconfirmed:
+    "The site did not confirm this check. Nothing was sent. Review the site before starting over.",
   blocked: "The site refused the visit. Try again later or open the page yourself.",
   form_changed: "The page no longer matches our notes. Check it before sharing anything.",
   missing_information:
@@ -121,7 +164,7 @@ function Verification() {
 
 function Setup({ status, started }: { status: Status; started: (code?: string) => void }) {
   const { data, change, brokerName, busy } = useHousehold();
-  const [worker, setWorker] = useState("helper");
+  const [worker, setWorker] = useState(status.builtin ? "builtin" : "helper");
   const [hosted, setHosted] = useState(false);
   const [purpose, setPurpose] = useState("");
   const [loaded, setLoaded] = useState<{ method: string; options: Option[] }>();
@@ -129,6 +172,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
   const [review, setReview] = useState<{ plan: Plan; preview: Preview }>();
   const method = worker === "agent" ? (hosted ? "hosted" : "local") : worker;
   const agent = worker === "agent";
+  const builtin = worker === "builtin";
   const id = data.profile.id;
   const version = data.profile.policy_version;
   useEffect(() => {
@@ -155,6 +199,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
   const ready = routes.filter((o) => o.ready);
   const waiting = routes.filter((o) => !o.ready);
   const earned = data.demo || status.accepted >= status.graduate;
+  const largePlan = builtin && earned && chosen === "removal";
   const blocked = busy || profileBlocked(data);
   if (review) {
     const { plan, preview } = review;
@@ -170,6 +215,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
       );
     // One list when every site gets the same details, so the difference that matters stands out.
     const same =
+      !builtin &&
       preview.targets.length > 1 &&
       new Set(preview.targets.map((t) => JSON.stringify(Object.entries(t.disclosure).sort())))
         .size === 1;
@@ -193,7 +239,23 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
           if (result) started(result.token && plan.audience + ":" + result.token);
         }}
       >
-        <h3>Review this session</h3>
+        <h3>{preview.sessions.length > 1 ? "Review this removal plan" : "Review this session"}</h3>
+        {preview.sessions.length > 1 && (
+          <div className="inset stack">
+            <strong>One approval for {plan.targets.length} sites</strong>
+            <p>
+              The built-in browser works through these groups separately. Both expire together after
+              at most {plan.minutes} minutes. Revoking the plan stops both groups.
+            </p>
+            {preview.sessions.map((size, i) => (
+              <p key={i}>
+                Session {i + 1} · {size} sites · up to {size * plan.attempts} attempts, at most{" "}
+                {plan.attempts} per site
+              </p>
+            ))}
+            <small>If a request may have been sent, it stops for review.</small>
+          </div>
+        )}
         <p>
           {plan.audience} · {plan.minutes} minutes ·{" "}
           {plan.targets[0].purpose !== "removal"
@@ -215,13 +277,53 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             </ul>
           </div>
         ) : (
-          preview.targets.map((t) => (
+          preview.targets.map((t, i) => (
             <div className="inset" key={t.broker_id}>
+              {preview.sessions.length > 1 && (
+                <small>
+                  Session {i < preview.sessions[0] ? 1 : 2} · Site {i + 1} of{" "}
+                  {preview.targets.length}
+                </small>
+              )}
               <strong>
                 {t.scope.map(brokerName).join(", ")} · {labels[t.purpose]}
               </strong>
               <p className="browser-url">{t.destination}</p>
               {disclosure(t.disclosure)}
+              {t.submit && (
+                <>
+                  <p className="browser-url">
+                    Controller {t.controller} · POST {t.submit}
+                  </p>
+                  {t.verify && (
+                    <p className="browser-url">
+                      If needed, you’ll complete a private check at {t.verify}. Once opened, the
+                      worker can read its status at {t.status_url} up to {t.status_limit} times,
+                      {t.status_interval} seconds apart. The site receives its check reference. A
+                      matching success lets the browser resume automatically while this plan is
+                      active.
+                    </p>
+                  )}
+                  {t.confirm ? (
+                    <p className="browser-url">
+                      Use one removal link from {t.sender} at {t.confirm} within {t.hours} hours of
+                      submission. Read only matching mail in the connected inbox.
+                    </p>
+                  ) : (
+                    t.requires_link && <p>You’ll need to confirm by email.</p>
+                  )}
+                  {!!t.checks?.length && (
+                    <p>
+                      Revisit this listing on days {t.checks.join(", ")} after submission. Checks
+                      never send another request.
+                    </p>
+                  )}
+                  <p>
+                    Approved follow-ups can run after this session ends. You can stop them here. A
+                    challenge requires your help.
+                  </p>
+                </>
+              )}
             </div>
           ))
         )}
@@ -243,7 +345,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
         </Check>
         <div className="buttons">
           <button className="primary" disabled={blocked}>
-            Start session
+            {preview.sessions.length > 1 ? "Start removal plan" : "Start session"}
           </button>
           <button type="button" onClick={() => setReview(undefined)}>
             Change choices
@@ -254,7 +356,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
   }
   return (
     <details className="operations">
-      <summary>Set up browser tasks</summary>
+      <summary>{status.builtin ? "Handle my removals" : "Set up browser tasks"}</summary>
       <form
         className="stack"
         onSubmit={async (e) => {
@@ -265,16 +367,28 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             method,
             mode: review ? "review" : String(f.get("mode") || "supervised"),
             profile_id: id,
-            audience: agent ? String(f.get("audience")) : "personal-browser",
-            targets: f
-              .getAll("site")
-              .map((broker_id) => ({ broker_id: String(broker_id), purpose: chosen })),
+            audience: agent
+              ? String(f.get("audience"))
+              : builtin
+                ? "built-in-worker"
+                : "personal-browser",
+            targets: f.getAll("site").map((broker_id) => ({
+              broker_id: String(broker_id),
+              purpose: chosen,
+              ...(builtin
+                ? {
+                    follow_link: f.has("link-" + broker_id),
+                    monitor: f.has("monitor-" + broker_id),
+                  }
+                : {}),
+            })),
             capabilities: skills,
             minutes: Number(f.get("minutes")),
             attempts: 2,
           };
-          if (!plan.targets.length || plan.targets.length > 16) {
-            setIssue("Choose between one and 16 sites.");
+          const limit = largePlan && plan.mode === "bounded" ? 32 : 16;
+          if (!plan.targets.length || plan.targets.length > limit) {
+            setIssue(`Choose between one and ${limit} sites.`);
             return;
           }
           setIssue("");
@@ -285,6 +399,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
         <label>
           Who does the work
           <Choice value={worker} onChange={(e) => setWorker(e.target.value)}>
+            {status.builtin && <option value="builtin">Built-in browser · no AI needed</option>}
             <option value="helper">Me, with an optional form helper</option>
             {status.agents && <option value="agent">My AI agent, in a private browser</option>}
             {status.agents && <option value="handoff">Copy instructions for an assistant</option>}
@@ -335,11 +450,15 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             </Choice>
           </label>
         )}
-        {agent && chosen === "removal" && (
+        {(agent || builtin) && chosen === "removal" && (
           <>
             <label>
               Approval
-              <Choice name="mode" key={String(earned)} defaultValue="supervised">
+              <Choice
+                name="mode"
+                key={String(earned) + method}
+                defaultValue={builtin && earned ? "bounded" : "supervised"}
+              >
                 <option value="supervised">Ask me before each request</option>
                 <option value="bounded" disabled={!earned}>
                   Send the whole reviewed list
@@ -348,26 +467,54 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             </label>
             {!earned && (
               <p className="muted">
-                You can approve a whole list once you confirm that {status.graduate} agent requests
-                arrived. So far: {status.accepted}.
+                You can approve a whole list once you confirm that {status.graduate} browser
+                requests arrived. So far: {status.accepted}.
               </p>
             )}
           </>
         )}
-        <fieldset key={method + chosen + ready.length} className="browser-sites">
+        <fieldset
+          key={method + chosen + ready.length + String(largePlan)}
+          className="browser-sites"
+        >
           <legend>Ready now</legend>
+          {largePlan && ready.length > 16 && (
+            <p>
+              Review up to 32 sites at once with whole-list approval. Individual review is limited
+              to 16 sites.
+            </p>
+          )}
           {ready.map((r, i) => (
             <Check
               name="site"
               key={r.broker_id}
               value={r.broker_id}
-              defaultChecked={chosen !== "research" && i < 16}
+              defaultChecked={chosen !== "research" && i < (largePlan ? 32 : 16)}
             >
               {brokerName(r.broker_id)}
             </Check>
           ))}
           {options && !ready.length && <p>Nothing is ready for this yet.</p>}
         </fieldset>
+        {builtin && ready.some((r) => r.follow_link || r.monitor) && (
+          <fieldset key={method}>
+            <legend>Optional follow-ups for selected sites</legend>
+            {ready.map((r) => (
+              <div key={r.broker_id}>
+                {r.follow_link && (
+                  <Check name={"link-" + r.broker_id}>
+                    Confirm one removal link from {brokerName(r.broker_id)}
+                  </Check>
+                )}
+                {r.monitor && (
+                  <Check name={"monitor-" + r.broker_id}>
+                    Check my listing later on {brokerName(r.broker_id)}
+                  </Check>
+                )}
+              </div>
+            ))}
+          </fieldset>
+        )}
         {!!waiting.length && (
           <details className="operations" open={!ready.length || undefined}>
             <summary>{waiting.length} not ready</summary>
@@ -529,6 +676,7 @@ export function BrowserTasks() {
   const [error, setError] = useState("");
   const [token, setToken] = useState("");
   const [claim, setClaim] = useState<Claim>();
+  const [checkError, setCheckError] = useState("");
   const counter = useRef(0);
   const load = useCallback(async () => {
     const current = ++counter.current;
@@ -585,12 +733,63 @@ export function BrowserTasks() {
       </button>
     );
   }
+  async function openCheck(t: Task) {
+    if (!t.verify || !session?.current || t.grant_id !== session.id) return;
+    setCheckError("");
+    const popup = window.open("about:blank", "_blank");
+    if (!popup) {
+      setCheckError("Allow a new tab for this check, then try again.");
+      return;
+    }
+    popup.opener = null;
+    const reply = await change<{ url: string }>(
+      "browser/decision",
+      {
+        ...subject,
+        task_id: t.id,
+        decision: "open_check",
+      },
+      { refresh: false },
+    );
+    const prefix = t.verify + "/";
+    if (
+      reply?.url.startsWith(prefix) &&
+      /^https:\/\//.test(prefix) &&
+      /^[A-Za-z0-9_-]{16,64}$/.test(reply.url.slice(prefix.length)) &&
+      !popup.closed
+    ) {
+      popup.location.replace(reply.url);
+    } else {
+      popup.close();
+      setCheckError("The private check could not open. Check your plan before continuing.");
+    }
+    void load();
+  }
+  const native = session?.method === "builtin";
   const manual = session && ["helper", "handoff"].includes(session.method);
   const queued = status.tasks.some((t) => t.state === "queued" && t.grant_id === session?.id);
   const active = status.tasks.some(
-    (t) => ["leased", "admitted", "waiting"].includes(t.state) && t.grant_id === session?.id,
+    (t) =>
+      ["leased", "admitted", "waiting", "handoff", "checking", "observing"].includes(t.state) &&
+      t.grant_id === session?.id,
   );
-  const working = session && (queued || active);
+  const working = session?.current && (queued || active);
+  const needs = (t: Task) => ["handoff", "waiting", "attention", "uncertain"].includes(t.state);
+  const attention = status.tasks.filter(needs);
+  const remaining = status.tasks.filter((t) => !needs(t));
+  const arrivals = status.unchecked.map((t) => (
+    <div key={t.id} className="inset stack">
+      <strong>{brokerName(t.broker_id)} · Did the request arrive?</strong>
+      <p>
+        The browser reported a request on {timestamp(t.at)}. Check your email for a confirmation
+        link or receipt, or look on the site.
+      </p>
+      <div className="buttons">
+        {decision(t, "arrived", "Yes, it arrived")}
+        {decision(t, "not_received", "No, nothing came")}
+      </div>
+    </div>
+  ));
   return (
     <Panel
       title="Browser tasks"
@@ -605,13 +804,20 @@ export function BrowserTasks() {
           <>
             <p>
               {session.audience} · {title(session.mode)} · {session.claims} claimed ·{" "}
-              {!manual &&
+              {!native &&
+                !manual &&
                 session.current &&
                 (session.paired ? "Paired · " : "Waiting for client · ")}
               {session.current
                 ? "Expires " + timestamp(session.expires)
                 : "Expired or unavailable in this window"}
             </p>
+            {session.sessions.map((group, i) => (
+              <small key={i}>
+                Session {i + 1} · {group.sites} sites · {group.claims} of {group.budget} attempts
+                used
+              </small>
+            ))}
             {token && session.current && (
               <div className="inset stack">
                 <strong>Connect your agent</strong>
@@ -627,13 +833,13 @@ export function BrowserTasks() {
                 <button onClick={() => setToken("")}>Hide code</button>
               </div>
             )}
-            {!manual && session.current && session.paired && (
+            {!native && !manual && session.current && session.paired && (
               <p>
                 If the agent restarts, it picks up again by itself until the session ends. Keep this
                 window signed in.
               </p>
             )}
-            {session.current && !manual && (queued || active) && (
+            {session.current && !native && !manual && (queued || active) && (
               <details className="operations">
                 <summary>Replace a lost connection</summary>
                 <form
@@ -699,44 +905,48 @@ export function BrowserTasks() {
                 }
               }}
             >
-              Revoke session
+              {status.followups.some((row) => row.active)
+                ? "Revoke session and all follow-ups"
+                : "Revoke session"}
             </button>
           </>
         )}
-        {!working && (
-          <>
-            <p>
-              Work through site forms yourself, or let your own AI agent do the repetitive part. You
-              approve every site and detail first.
-            </p>
-            <Setup
-              status={status}
-              started={(value) => {
-                setToken(value || "");
-                void load();
-              }}
-            />
-          </>
-        )}
-        {status.unchecked.map((t) => (
-          <div key={t.id} className="inset stack">
-            <strong>{brokerName(t.broker_id)} · Did the request arrive?</strong>
-            <p>
-              Your agent reported a request on {timestamp(t.at)}. Check your email for a
-              confirmation link or receipt, or look on the site.
-            </p>
-            <div className="buttons">
-              {decision(t, "arrived", "Yes, it arrived")}
-              {decision(t, "not_received", "No, nothing came")}
-            </div>
-          </div>
-        ))}
-        {status.tasks.map((t) => (
+        {checkError && <p role="alert">{checkError}</p>}
+        {!!attention.length && <h3>Needs you · {attention.length}</h3>}
+        {[...attention, ...remaining].map((t) => (
           <div key={t.id} className="inset stack">
             <strong>
               {brokerName(t.broker_id)} · {labels[t.purpose]}
             </strong>
-            <span>{title(t.result || t.state)}</span>
+            <span>
+              {["checking", "observing"].includes(t.state)
+                ? "Waiting for verification"
+                : title(t.result || t.state)}
+            </span>
+            {t.state === "handoff" && (
+              <>
+                <p>
+                  Complete only the human check. The site opens in your browser and can use its own
+                  cookies and history. Never submit the removal there.
+                </p>
+                <p className="browser-url">{t.verify}</p>
+                <p>
+                  On success, the worker will recheck the form and send only the approved{" "}
+                  {t.fields?.map(title).join(", ")}. No restart is needed.
+                </p>
+                {session?.current && t.grant_id === session.id && (
+                  <button className="primary" disabled={blocked} onClick={() => void openCheck(t)}>
+                    Open private check
+                  </button>
+                )}
+              </>
+            )}
+            {["checking", "observing"].includes(t.state) && (
+              <p role="status">
+                Finish the check in the other tab. The worker will continue automatically if the
+                site confirms it before expiry. Status checks started · {t.polls}
+              </p>
+            )}
             {t.state === "uncertain" && (
               <Note warning>
                 Check provider history before another attempt. Automatic retry is blocked.
@@ -770,7 +980,11 @@ export function BrowserTasks() {
                 session?.current &&
                 t.attempts < t.limit &&
                 t.grant_id === session.id &&
-                decision(t, "resume", "Let the agent try again")}
+                decision(
+                  t,
+                  "resume",
+                  native ? "Resume after the check" : "Let the agent try again",
+                )}
               {(t.state === "uncertain" || (t.state === "attention" && !data.demo)) &&
                 t.purpose === "removal" &&
                 decision(
@@ -784,6 +998,75 @@ export function BrowserTasks() {
             </div>
           </div>
         ))}
+        {!working && (
+          <>
+            <p>
+              {status.builtin
+                ? "Choose the built-in browser, an agent or manual steps. Review every destination and detail first."
+                : "Work through site forms yourself, or let your own AI agent do the repetitive part. You approve every site and detail first."}
+            </p>
+            <Setup
+              status={status}
+              started={(value) => {
+                setToken(value || "");
+                void load();
+              }}
+            />
+          </>
+        )}
+        {status.followups.map((row) => (
+          <div key={row.task_id} className="inset stack">
+            <strong>{brokerName(row.broker_id)} · Removal history</strong>
+            <ol>
+              {row.events.map(([event, at], index) => (
+                <li key={index}>
+                  {timestamp(at)} ·{" "}
+                  {event === "absent_once"
+                    ? "Checked absent once"
+                    : event === "sustained_absence"
+                      ? "Checked absent on separate dates"
+                      : title(event)}
+                </li>
+              ))}
+            </ol>
+            <p>
+              Email confirmation · {title(row.confirmation)}
+              {row.deadline > 0 &&
+                ["pending", "ready"].includes(row.confirmation) &&
+                " · due " + timestamp(row.deadline)}
+            </p>
+            {!!row.due.length && <p>Next listing check {timestamp(row.due[0])}</p>}
+            <small>
+              Checks cover this exact listing only. A receipt or a confirmation cannot prove
+              deletion.
+            </small>
+            {row.active && (
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  if (
+                    await change("browser/decision", {
+                      ...subject,
+                      task_id: row.task_id,
+                      decision: "stop_followup",
+                    })
+                  )
+                    void load();
+                }}
+              >
+                Stop follow-ups for this listing
+              </button>
+            )}
+          </div>
+        ))}
+        {native && status.accepted >= status.graduate && arrivals.length > 0 ? (
+          <details className="operations">
+            <summary>Optional arrival reports ({arrivals.length})</summary>
+            {arrivals}
+          </details>
+        ) : (
+          arrivals
+        )}
       </div>
     </Panel>
   );

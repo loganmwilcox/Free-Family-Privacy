@@ -22,7 +22,7 @@ python3.12 -m venv .venv
 .venv/bin/python -m app.registry
 ```
 
-`tests/test_isolation.py` tries every API route as another adult. Add each new route there or the suite fails. CI also runs a clean Compose install, an in-place upgrade from 0.4.0 with synthetic data, the browser journeys on the upgraded installation, worker recovery, and restores of the old archive with both versions.
+`tests/test_isolation.py` tries every API route as another adult. Add each new route there or the suite fails. CI also runs a clean Compose install, an in-place upgrade from merged 0.5.0 with synthetic data, the browser journeys on the upgraded installation, worker recovery, and restores of the old archive with both versions.
 
 An alternative tested installer is `uv venv --python 3.12` followed by `uv pip sync --require-hashes requirements-dev.txt`. The two requirements locks include all transitive versions for the supported environment. Review regenerated locks, upstream notices and image digests before accepting upgrades.
 
@@ -132,3 +132,33 @@ git status --short
 ```
 
 The Python advisory command reads the fully resolved lock. The static scan selects high-severity findings. Neither evaluates OS packages, application logic, upstream service behavior or browser accessibility for every user. Record failures and warnings with exact dependency versions and synthetic reproduction steps.
+
+## Post-0.5 additions
+
+Run the full suite on a stable working tree. Use a separate checkout of
+`0199f59fe2565bff04eed3962a37e7cb886b726e` for the previous release.
+After the frontend build also run the following local checks.
+
+```sh
+.venv/bin/python -m pytest -q -s tests/test_reviewed.py tests/test_reviewed_recovery.py
+.venv/bin/python web/tests/planner.py
+.venv/bin/python -m tools.build_planner
+.venv/bin/python -m app.registry --backlog
+```
+
+For the PostgreSQL upgrade use a clean synthetic database and independent
+temporary keys. Run `alembic upgrade head`, `python -m app.cli commission`
+and `python -m app.cli backup OLD.fpb` on the prior checkout. Stop old
+processes. Run the first two commands and `alembic check` on the new checkout
+and compare counts. In two additional empty databases migrate to each
+checkout's head and run `python -m app.cli restore OLD.fpb` using that version
+and the original temporary keys. Confirm stopped state in each. Use only a
+disposable copy to test `alembic downgrade f502e6a12bd3`.
+
+For one-approval coverage build the web client first and run the focused
+regression below. The mobile test requires the pinned axe package and uses
+an intercepted local test tab. Keep the browser test switch isolated.
+
+```sh
+.venv/bin/pytest -q -s tests/test_reviewed.py -k 'twenty or manifest or mobile or check or parent'
+```

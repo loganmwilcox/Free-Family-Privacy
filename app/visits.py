@@ -145,7 +145,7 @@ def approve(db, p, rule, details, *, mode="qualification", days=1, interval=90, 
         attention(db, row, read(row))
     row.state = "armed" if mode == "qualification" else "queued"
     row.until = now()
-    row.transient = None
+    row.transient = row.storage = None
     save(
         row,
         dict(
@@ -188,8 +188,11 @@ def claim(db, key):
         captcha="none",
         tries=0,
     )
+    storage = None
+    if row.storage and d.pop("storage_id", None) == d["id"]:
+        storage = unseal(row.storage, row.context + ":storage:" + d["id"])
+    row.storage = None
     save(row, d)
-    storage = unseal(row.storage, row.context + ":storage") if row.storage else None
     return d["proof"], dict(
         program=rule.model_dump(mode="json"), storage=storage, watch=d["mode"] == "qualification"
     )
@@ -243,9 +246,11 @@ def finish(db, row, d, rule, msg):
         outcome = "uncertain"
     elif outcome == "absent":
         require(rule.absent)
-    if msg.get("storage"):
+    row.storage = None
+    if outcome == "verification_email" and msg.get("storage"):
         require(len(json.dumps(msg["storage"])) <= 524288)
-        row.storage = seal(msg["storage"], row.context + ":storage")
+        d["storage_id"] = d["id"]
+        row.storage = seal(msg["storage"], row.context + ":storage:" + d["id"])
     row.state = outcome
     row.until = now()
     if outcome in ("failed", "blocked", "changed", "interrupted"):
@@ -331,12 +336,16 @@ def handle(db, key, proof, msg):
 
 def recover(db):
     ops.lock_work(db)
+    for row in db.scalars(select(WebVisit).where(WebVisit.storage.is_not(None))):
+        d = read(row)
+        if d["revoked"] or d["expires"] <= now() or d.get("storage_id") != d["id"]:
+            row.storage = None
     for row in db.scalars(
         select(WebVisit).where(WebVisit.state.in_(BUSY), WebVisit.until <= now())
     ):
         d = read(row)
         row.state = "uncertain" if d["sent"] else "interrupted"
-        row.transient = None
+        row.transient = row.storage = None
         attention(db, row, d, "web_uncertain" if d["sent"] else "web_review")
         save(row, d)
 

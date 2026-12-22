@@ -1,6 +1,6 @@
 # Free Family Privacy development report
 
-22 December 2026 · Branch `post-05-removal-loop` · **Integration-tested, pending external qualification**
+22 December 2026 · Branch `codex/reviewed-removal-plans` · **Integration-tested, pending external qualification**
 
 The app can take an approved listing through a script-free browser form, a
 correlated email link and dated observations on controlled services. All
@@ -48,16 +48,40 @@ confirmation. Each selected listing stays in the denominator.
 | Uncertain deliveries / duplicate POSTs / email fallbacks | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 | Listings with two separated direct absences / later returns | 2 / 2 monitored, both returned | Not exercised | Not exercised |
 
-**The 85% figure requires two approvals.** The first list covered 16 and
-the second four. Thirteen of the original 20 finished unassisted under the
-first grant alone. One lease was abandoned before disclosure, reclaimed after
-expiry and its stale proof refused. A later session handled the delayed link.
-After the initial approval the harness models three owner decisions, or 1.5
-per ten selections. These are one cancellation, one resume and approval of the
-second list. The challenge was cleared outside the fixture. Counting that
-as one additional intervention gives two per ten. Individual gestures,
-challenge duration and median active owner time are unknown. No one-approval
-claim follows from this run.
+### One approval across two sessions
+
+The original 20-target test required two approvals and an explicit resume.
+The updated test signs the complete ordered list once. Sessions cover 16
+and four sites, with 32 and eight attempt slots respectively in this run.
+The same approval, original deadline, revocation and profile apply throughout.
+
+| Controlled scenario | Accepted / selected | Completed without help | Assisted | Later owner actions in the app |
+| --- | ---: | ---: | ---: | --- |
+| Clear forms | 20/20 | 20/20 | 0 | None |
+| 390 px mobile review with private check | 20/20 | 19/20 | 1 | Open the check |
+| Interrupted worker, challenge, cancellation and mail conflict | 18/20 | 17/20 | 1 | Cancel one target and open the check |
+
+Each run completed its one required delayed confirmation, with zero duplicate
+POSTs, uncertain deliveries or email fallbacks. There were no unresolved human
+checks. In the interruption test an abandoned pre-disclosure claim was recovered
+only after expiry and its stale proof failed. The held and cancelled targets
+remained in the denominator. No observations were scheduled to run during
+these short benchmarks.
+
+The mobile run used one password and authenticator review, two private worker
+processes, a user-opened test tab and a simulated successful check at the
+controlled site. After closing the dashboard, the worker matched the result,
+reopened the exact form and obtained fresh admission. No browser answered
+a challenge. The interrupted run also exercised a pending status before
+success. The tests cover mismatched references, form drift, stale proofs,
+expiry, revoked consent, broker pause, a redirect, exhausted polling, workflow
+change and global stop between offline fill and admission.
+
+Post-approval app interventions per ten selections were 0, 0.5 and 1.
+Counting the simulated private verification as one further intervention gives
+0, 1 and 1.5. Actual challenge gestures, duration and median active owner time
+remain unmeasured. A generic challenge without a separate reviewed verification
+and status contract still needs explicit reconciliation.
 
 The MCP client could only advance the queue and see status. A field request
 and a caller-supplied URL failed. Responses excluded the identity canaries,
@@ -113,6 +137,8 @@ are not an estimate of human effort.
 
 ## Tests and reproduction
 
+### First pass regression evidence
+
 Use the pinned dependencies, separate database and synthetic keys in
 [validation](testing/validation.md). For a checkout restricted by `umask 077`,
 the Docker users needed read or execute access to the public files
@@ -133,7 +159,7 @@ the documented CA secret. Keep private files restricted.
 | Offline planner | Loopback load, offline reopen, stale warning, cache inspection, keyboard, mobile and desktop axe, clipboard, generic calendar and encrypted round trip passed. Managed Chromium blocked direct file navigation. One file-mode check skipped |
 | Action Center | Review at 390 px passed automated axe checks. No manual screen reader assessment |
 
-The final collection has 722 cases. The full run and the two focused reruns
+The first pass collected 722 cases. The full run and the two focused reruns
 cover those cases with overlap. The 23 new tests came after the full run.
 The Docker demo used an intermediate build. After the final application
 changes the image was rebuilt and the isolated two-account test passed
@@ -205,9 +231,9 @@ unknown.
    claims confinement. A trusted launcher and host remain assumptions. Package
    and isolate the new worker, then repeat the entire journey in that image.
    The built-in path needs separately reviewed, revision-specific rules.
-2. Add parent approval across worker sessions, automatic handoff resumption,
-   a consolidated exception inbox and an explicitly equivalent, authorized
-   fallback before dispatch. Preserve the hold after ambiguous delivery.
+2. Extend parent approvals to mixed operations and other execution modes.
+   Add more reviewed handoff contracts, a cross-channel exception inbox and
+   explicitly equivalent, authorized fallback before dispatch. Preserve the hold after ambiguous delivery.
    Interactive challenge resolution, hosted MCP and real models remain untested.
 3. Expand per-listing and controller scope, multi-step forms, independent fresh
    discovery, correlated rechecks and labeled matching corpora. Extend stop,
@@ -233,15 +259,19 @@ Branch point and verified main ancestor
 
 | Local commit | Change |
 | --- | --- |
-| `e7baa8f` | Record browser and continuation boundaries before implementation |
-| `d702473` | Reviewed forms, dispatcher, courier integration, UI, migration and MCP |
-| `9b89161` | Guided inventory and offline weekly workflow |
-| `74b5811` | Document planner boundaries |
-| `0363fcc` | Standalone planner, builder, browser tests and CI |
-| `d71add0` | Observation labels, notice changes and post-handoff stop tests |
-| `b18dcc1` | Operating, recovery, installation and privacy guides |
+| `5367707` | Record browser and continuation boundaries before implementation |
+| `5dd0833` | Reviewed forms, dispatcher, courier integration, UI, migration and MCP |
+| `f7fc786` | Guided inventory and offline weekly workflow |
+| `858c87f` | Document planner boundaries |
+| `90268da` | Standalone planner, builder, browser tests and CI |
+| `828234d` | Observation labels, notice changes and post-handoff stop tests |
+| `fadf09c` | Operating, recovery, installation and privacy guides |
+| `ec6d480` | First pass development report |
+| `e2e6ff0` | Record child session and human check boundaries |
+| `62e4e9a` | Signed parent manifests and separate session budgets |
+| `8593fe1` | Reviewed human checks, automatic resumption and mobile workflow |
 
-The final documentation commit contains this report. Run
+Run
 `git log --oneline 0199f59f..HEAD` for the exact tip and
 `git diff --stat 0199f59f HEAD` for the file summary.
 

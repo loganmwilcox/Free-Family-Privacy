@@ -16,6 +16,8 @@ What works today, how it was shown, and what is missing. The 0.5.0 baseline is p
 | Capability | Evidence | Limit |
 | --- | --- | --- |
 | Built-in submission, controlled email confirmation and direct rechecks | Local Chromium, TLS IMAP, sealed intents, delayed mail, two worker sessions | Disabled, empty reviewed index, no external qualification |
+| One approval across two built-in sessions | Local 20-target runs, 390 px approval and owner handoff | One adult and operation, 32 sites total, 30 minutes, no live workflows |
+| Automatic continuation after private human check | Exact response and form reference, expiry and stop tests | Only reviewed verification-only pages with a status endpoint, no generic CAPTCHA handling |
 | Status-only MCP action | Private child process in a synthetic integration test | No hosted transport or real model |
 | Guided coverage and audit | 179 unique URLs, 257 product rows, 14 research and search routes | Offline inventory only |
 | Standalone planner | Mobile, offline cache, encrypted draft round trip and generic calendar | No transfer to full app or identity persistence by default |

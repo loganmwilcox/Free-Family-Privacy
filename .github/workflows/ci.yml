@@ -99,8 +99,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # Synthetic household only. The released 0.4.0 commit.
-      PREVIOUS: df3240b3be3ef529ba3a703d8676b56a5dfdc33c
+      # Synthetic household only. The merged 0.5.0 commit.
+      PREVIOUS: 0199f59fe2565bff04eed3962a37e7cb886b726e
       COMPOSE_FILE: compose.yaml:compose.demo.yaml
       COMPOSE_PROJECT_NAME: fp-test-upgrade
       FP_DEMO_TAG: new

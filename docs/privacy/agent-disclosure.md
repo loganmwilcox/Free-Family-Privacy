@@ -45,3 +45,15 @@ The app seals the listing, receipt, workflow, timestamps and observations for
 the adult. Encrypted backups exclude usable link handles. A restored copy
 cannot continue a follow-up. The [offline planner](../operations/planner.md)
 keeps inputs in memory and offers explicit clipboard and file exports.
+
+One built-in approval can cover up to 32 selected removals split into two
+sessions of at most 16. Both end by the deadline shown on the plan. Under
+**Needs you**, a private human check opens the reviewed verification address
+in your own browser. The site can see the check reference, IP address and
+its own cookies. Your browser may save the visit. Your answer stays with
+that site. The worker sends the same reference on up to six read-only
+status checks, 30 seconds apart, after you open the check. Only matching
+success and a fresh review of the approved form allow resumption. The app
+keeps the reference in the encrypted session, excluded from backups,
+general task summaries and agent responses. No real broker has been
+qualified for this flow.

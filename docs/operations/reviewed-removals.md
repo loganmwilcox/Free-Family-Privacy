@@ -29,13 +29,24 @@ empty. Setting `FP_BUILTIN=true` alone does not expose a runnable site.
 2. Review controller, destinations, listing, fields, confirmation sender and
    schedule. Use password and fresh authenticator code. Until two arrivals are
    acknowledged, allow each offline filled form separately. After commissioning
-   the default is bounded. Each approval covers at most 16 sites and 30 minutes.
+   select whole-list approval for up to 32 built-in removals. Review the
+   session sizes, attempts and every target. Choose **Start removal plan** once
+   for a list above 16 sites. Two worker sessions share the original deadline
+   of at most 30 minutes. Each session has its own budget of at most 16 sites
+   and three attempts per site. Keep the approving account signed in. A plan
+   cannot add a site or extend its deadline. Stop both groups with **Revoke
+   session** or cancel any single unsent task.
 3. Chromium opens a fresh script-free context, closes the gate, binds the
    reviewed controls and waits for admission. A current challenge leaves a task
-   and the other requests proceed. If the check is resolved outside the app,
-   signal resume only if nothing was submitted. The browser reopens and checks
-   the form. It does not transport a CAPTCHA cookie. If the owner already sent
-   the form, record that instead.
+   under **Needs you** and the other requests proceed. If offered, choose
+   **Open private check**. It opens a verification-only page in your browser.
+   Complete the check there. Never send the form in that tab. The worker
+   checks the reviewed status address at most six times, 30 seconds apart.
+   A matching success and an unchanged, matching form resume work automatically
+   within the plan. No one needs to press Resume. The app never handles
+   an answer or copies a cookie. An unsupported check needs manual review.
+   In that case signal resume only if nothing was submitted. If the owner
+   already sent the form, record that instead.
 4. The courier reads matching messages in the connected inbox. The approved
    continuation can outlive the session. An exact sender, receiving provider
    verdict, recipient, reference and time window must match. Only one plain-text

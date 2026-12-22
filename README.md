@@ -38,7 +38,9 @@ You choose who gets which details. The app runs on a computer in your home and b
 Try the [offline planner](docs/operations/planner.md) to draft one voluntary
 request and save an encrypted local plan. It sends nothing. The new
 [built-in browser and follow-up loop](docs/operations/reviewed-removals.md)
-ran on controlled services with invented data. There are **zero qualified live
+ran on controlled services with invented data. One approval covered 20
+listings in two worker sessions. A matching private verification result
+resumed the interrupted form automatically. There are **zero qualified live
 routes** for that worker. It is disabled by default. See the
 [development report](docs/post-05-report.md) before considering a trial.
 

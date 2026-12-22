@@ -333,7 +333,7 @@ def test_backlog_includes_shared_products_and_every_guided_url(monkeypatch):
     describe = assisted.describe
     monkeypatch.setattr(assisted, "describe", lambda broker: describe(broker, date(2026, 12, 22)))
     rows = backlog.inventory()
-    assert rows["counts"] == dict(research=14, discovery=14, helper=7, agent_form=6)
+    assert rows["counts"] == dict(research=14, discovery=14, helper=7, agent_form=7)
     assert rows["guided_rows"] == 246 and rows["unique_urls"] == 179
     assert {item["url"] for item in rows["destinations"]} == {s["url"] for s in routes.guided()}
     products = {p["broker"]: p for r in rows["destinations"] for p in r["products"]}

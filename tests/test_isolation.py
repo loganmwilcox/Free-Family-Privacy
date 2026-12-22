@@ -30,6 +30,16 @@ BROWSER_PLAN = {
     "targets": [{"broker_id": "spokeo", "purpose": "research"}],
 }
 ROUTES = {
+    "GET /api/visits": {},
+    "POST /api/visits/approve": {
+        "site": "intelius",
+        "verification": {"password": "fake"},
+        "digest": "bad",
+        "details": {},
+        "agree": True,
+    },
+    "POST /api/visits/input": {"site": "intelius", "attempt": "x"},
+    "POST /api/visits/stop": {"site": "intelius"},
     "POST /api/autopilot/setup": {"action": "finish"},
     "GET /api/dependents": {},
     "POST /api/dependents": {

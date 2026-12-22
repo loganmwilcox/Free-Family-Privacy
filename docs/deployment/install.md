@@ -71,7 +71,7 @@ services:
     volumes: ["./.private/catalog.csv:/run/catalog/inventory.csv:ro"]
 ```
 
-Load it explicitly using `docker compose -f compose.yaml -f .private/catalog.override.yaml up --no-build -d --wait`. Restart after file replacement. Never point this global overlay at a personal report. Use [profile-scoped migration](../migration/optery.md) instead.
+Load it explicitly using `docker compose -f compose.yaml -f .private/catalog.override.yaml up --no-build -d --wait`. Restart after file replacement. Never point this global overlay at a personal report. Use [profile-scoped migration](../migration/importing.md) instead.
 
 ## Settings
 

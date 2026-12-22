@@ -12,8 +12,6 @@ main() {
   echo "Backing up"
   ./tools/backup.sh
   git pull --ff-only
-  # Nothing may write or send while the database changes shape.
-  docker compose --profile autopilot stop courier worker api
   if ! ./setup.sh; then
     cat >&2 <<'EOF'
 

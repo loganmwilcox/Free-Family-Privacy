@@ -1,6 +1,6 @@
 # Local report migration
 
-The importer accepts explicitly mapped tables. An authenticated customer export was unavailable during development. No proprietary schema, field meaning, file authenticity or vendor verification quality has been established. A migration requires no Optery connection. Historical claims never create cases, prove identity, authorize disclosures, change the broker directory or establish household verification.
+The importer accepts explicitly mapped tables. An authenticated customer export was unavailable during development. No proprietary schema, field meaning, file authenticity or vendor verification quality has been established. Importing needs no connection to the service that wrote the report. Historical claims never create cases, prove identity, authorize disclosures, change the broker directory or establish household verification.
 
 ## Prepare one adult's report
 
@@ -9,7 +9,7 @@ The importer accepts explicitly mapped tables. An authenticated customer export 
 3. Use UTF-8 comma-separated CSV, tab-separated data or a JSON array of flat objects. A JSON object with exactly one array is also accepted. JSON cells can be strings, integers, booleans or null. Normalize dates to YYYY-MM-DD and distinguish different events with separate rows. Profile links must be HTTPS without credentials, ports, query strings or fragments. Omit tokenized or questionable URLs. The application never visits them.
 4. Sign in as the subject. Authorize the profile, resume processing, then open **Reports → Report imports** or **Settings → Report imports**. Choose **Import report**, confirm the named adult and inspect sample rows. Guessed column mappings are suggestions based on generic labels. Only broker name is required. Map each column once. Skip any value you do not understand.
 5. Select **Preview reconciliation**. Review recognized, unmatched and duplicate row counts and the first ten distinct records. Check all rows offline before committing. Changed mappings, catalog matches or duplicate results require a new preview. A failed preview commits nothing. To discard an abandoned staging session, use **Rollback** in history.
-6. Select **Import report** and review **Optery comparison**. Open individual claims to see supplied values and any sanitized screenshot. Audit ambiguous names and domains offline, then roll back the affected batch and reimport a corrected copy. A profile owner can roll back even while processing is paused. Local findings are unaffected.
+6. Select **Import report** and review **Report comparison**. Open individual claims to see supplied values and any sanitized screenshot. Audit ambiguous names and domains offline, then roll back the affected batch and reimport a corrected copy. A profile owner can roll back even while processing is paused. Local findings are unaffected.
 
 A synthetic example exercises the demonstration directory. These are generic column names chosen for this example.
 

@@ -17,7 +17,9 @@ Filing shows who published the contact. It does not show that the mailbox works 
 
 ## Catalog
 
-Family Privacy includes **648 reconstructed standard candidates** and **303 custom-removal candidates** from the baseline. Another 1,189 current leads and one historical-only lead widen the research queue. Version 0.2.0 added 19 registered brokers that neither directory lists. A separate public policy entry adds Happierleads. These 2,161 records are neither a count of independent controllers nor a measurement of removal success.
+The catalog has **2,161 entries**: 951 from the Optery directory and its reconciliation, 1,190 found only through Delistd or an older directory snapshot, 19 registered brokers that neither directory lists, and Happierleads from its own public policy. They use 1,961 distinct domains. An entry is a lead. It is not a separate company and says nothing about removal success.
+
+Each mail contact gets one letter. A few company groups, such as Experian and TransUnion, filed several registrations with different mailboxes. They can receive more than one.
 
 ## Use the registry
 
@@ -91,4 +93,4 @@ To install the reviewed file, set `FP_CATALOG_FILE` to its path **inside each ru
 
 Check every brand independently. Use two separate occasions for strong absence, covering both known listings and a fresh permitted search. Keep the last valid sighting when permissions, session, form, pagination, parsing or connectivity fail. A CAPTCHA, paywall, access denial or 200 response containing an error is inconclusive. Reappearance at a new address requires renewed identity and authorization checks. Only the controlled demonstration exercises automatic paired verification in this version. The phase-one UI does not independently validate any of these real surfaces.
 
-See the [source assessment](../research/broker-source-assessment.md) for discrepancies, official registry links and the current evidence gaps.
+See the [catalog notes](../../app/catalog/README.md) for sources, official registries and known discrepancies.

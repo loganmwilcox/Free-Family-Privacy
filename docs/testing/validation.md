@@ -19,6 +19,8 @@ python3.12 -m venv .venv
 .venv/bin/python -m app.registry
 ```
 
+`tests/test_isolation.py` tries every API route as another adult. Add each new route there or the suite fails. CI also runs a clean Compose install, an in-place upgrade from 0.3.0 with synthetic data, the browser journeys on the upgraded installation, worker recovery, and restores of the old archive with both versions.
+
 An alternative tested installer is `uv venv --python 3.12` followed by `uv pip sync --require-hashes requirements-dev.txt`. The two requirements locks include all transitive versions for the supported environment. Review regenerated locks, upstream notices and image digests before accepting upgrades.
 
 The Python tests include SQLite migrations, replay and rollback, API authorization and transaction failures, consent and account isolation, matching, multiple listings, consent changes, reappearance, controller-level deduplication, mail and AI failures, scheduler recovery, encrypted backup, document handling and an intercepted browser fixture. The browser fixture forbids real navigation, scripts and service workers. The separate enrollment test starts ephemeral local HTTPS in household mode with generated credentials. It checks the MFA barrier, protected cookies, fresh TOTP, minimized state, explicit vault reads and leaving the vault.
@@ -31,7 +33,7 @@ Use a new checkout with a new demo key directory and **new** `fp-test-*` project
 umask 077
 export COMPOSE_FILE=compose.yaml:compose.demo.yaml
 export COMPOSE_PROJECT_NAME=fp-test-$(date -u +%Y%m%d%H%M%S)
-export FP_PORT=3102 FP_TAG=phase1-check FP_DEMO_TAG=phase1-check
+export FP_PORT=3102 FP_TAG=check FP_DEMO_TAG=check
 export FP_UID="$(id -u)" FP_GID="$(id -g)"
 python3 -m app.bootstrap --directory .private/demo
 mkdir -p backups/demo .private/captures

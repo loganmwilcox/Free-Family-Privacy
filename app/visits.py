@@ -20,7 +20,18 @@ from app.workflows.web import PROGRAMS, Recipe, allowed
 
 router = APIRouter(prefix="/api/visits")
 BUSY = ("running", "waiting", "admitted")
-HOLD = (*BUSY, "uncertain", "submitted", "verification_email", "pending_mail", "confirming")
+HOLD = (
+    *BUSY,
+    "queued",
+    "mail_review",
+    "confirmed",
+    "still_listed",
+    "uncertain",
+    "submitted",
+    "verification_email",
+    "pending_mail",
+    "confirming",
+)
 SIGNALS = {
     "failed",
     "changed",
@@ -29,6 +40,7 @@ SIGNALS = {
     "submitted",
     "verification_email",
     "interrupted",
+    "still_listed",
 }
 LEASE = 120
 
@@ -57,7 +69,7 @@ def report(row, d):
         site=row.site,
         digest=d["digest"],
         mode=d["mode"],
-        step=d["step"] + 1,
+        step=d.get("removal_step", d["step"] + 1),
         signal=row.state,
         captcha=d["captcha"],
     )
@@ -86,7 +98,9 @@ def attention(db, row, d, reason=None):
 
 def halt(db, row, reason="stopped"):
     d = read(row)
-    row.state = "uncertain" if d["sent"] or row.state == "uncertain" else reason
+    row.state = (
+        "uncertain" if (d["sent"] and row.state in BUSY) or row.state == "uncertain" else reason
+    )
     d["revoked"] = True
     row.transient = row.storage = None
     attention(db, row, d, "web_uncertain" if row.state == "uncertain" else None)
@@ -125,6 +139,13 @@ def check(db, row, d):
     require(rule and rule.digest == d["digest"] and not d["revoked"] and d["expires"] > now())
     p = db.get(identity.Profile, row.profile_id)
     require(p and p.owner_id == d["owner"] and scope(db, p, rule) == d["values"])
+    if d["mode"] == "standing":
+        require(rule.qualified())
+    if d.get("phase") == "confirm":
+        from app.visit_mail import binding
+
+        require(rule.confirmation and now() < d["deadline"])
+        require(binding(db, row.profile_id, d["values"])["revision"] == d["box"]["revision"])
     return rule
 
 
@@ -143,6 +164,12 @@ def approve(db, p, rule, details, *, mode="qualification", days=1, interval=90, 
         db.add(row)
     else:
         attention(db, row, read(row))
+    box = None
+    if rule.confirmation:
+        from app.visit_mail import binding
+
+        box = binding(db, p.id, details)
+    old = read(row) if row.encrypted else {}
     row.state = "armed" if mode == "qualification" else "queued"
     row.until = now()
     row.transient = None
@@ -161,7 +188,10 @@ def approve(db, p, rule, details, *, mode="qualification", days=1, interval=90, 
             sent=False,
             model=model,
             captcha="none",
-            failures=0,
+            failures=old.get("failures", 0) if old.get("digest") == rule.digest else 0,
+            box=box,
+            phase="remove",
+            clear=False,
         ),
     )
     db.flush()
@@ -177,21 +207,32 @@ def claim(db, key):
     d = read(row)
     rule = check(db, row, d)
     available(db, row)
+    if d["phase"] == "confirm":
+        link = transient(row).get("link")
+        c = rule.confirmation
+        require(link and c.accepts(link))
+        rule = rule.model_copy(
+            update=dict(start=link, steps=c.steps(), success=c.success, absent="", terms="")
+        )
+        row.transient = None
     row.state = "running"
     row.until = now() + LEASE
     d.update(
         proof=secrets.token_hex(24),
         step=-1,
-        sent=False,
+        sent=d["phase"] == "confirm",
         visits=0,
         written=[],
-        captcha="none",
+        captcha=d["captcha"] if d["phase"] == "confirm" else "none",
         tries=0,
     )
     save(row, d)
     storage = unseal(row.storage, row.context + ":storage") if row.storage else None
     return d["proof"], dict(
-        program=rule.model_dump(mode="json"), storage=storage, watch=d["mode"] == "qualification"
+        program=rule.model_dump(mode="json"),
+        storage=storage,
+        watch=d["mode"] == "qualification",
+        observe=d["phase"] == "recheck" and not d["clear"],
     )
 
 
@@ -204,6 +245,12 @@ def current(db, key, proof):
     rule = check(db, row, d)
     available(db, row)
     row.until = now() + LEASE
+    if d["phase"] == "confirm":
+        rule = rule.model_copy(
+            update=dict(
+                steps=rule.confirmation.steps(), success=rule.confirmation.success, absent=""
+            )
+        )
     return row, d, rule
 
 
@@ -229,6 +276,31 @@ def resource(rule: Recipe, d, request):
         require(not request["body"])
 
 
+def email_fallback(db, row, d):
+    from app import autopilot
+
+    if d["mode"] != "standing" or d["sent"] or d["phase"] != "remove":
+        return False
+    p = db.get(identity.Profile, row.profile_id)
+    try:
+        plan, _, _ = autopilot.standing(db, p)
+    except HTTPException:
+        return False
+    web = plan.get("web", {}).get(row.site, {})
+    fallback = web.get("fallback")
+    if not fallback or web["digest"] != d["digest"] or web["details"] != d["values"]:
+        return False
+    plan.setdefault("fallback_active", []).append(row.site)
+    route = autopilot.allowed_routes(plan).get(fallback["id"])
+    if not route or autopilot.paused(db, route):
+        return False
+    db.get(autopilot.Grant, p.id).encrypted = seal(plan, f"grant:{p.id}")
+    row.state = "email_fallback"
+    db.flush()
+    autopilot.enqueue(db, p, plan, now())
+    return True
+
+
 def finish(db, row, d, rule, msg):
     outcome = msg["signal"]
     require(outcome in SIGNALS)
@@ -246,8 +318,20 @@ def finish(db, row, d, rule, msg):
     if msg.get("storage"):
         require(len(json.dumps(msg["storage"])) <= 524288)
         row.storage = seal(msg["storage"], row.context + ":storage")
-    row.state = outcome
     row.until = now()
+    if outcome == "submitted" and d["phase"] == "confirm":
+        outcome = "confirmed"
+    elif outcome == "submitted" and rule.confirmation:
+        outcome = "pending_mail"
+        d["removal_step"] = d["step"] + 1
+        d["deadline"] = d["admitted"] + rule.confirmation.hours * 3600
+    if outcome in ("submitted", "confirmed", "absent", "still_listed"):
+        d["clear"] = outcome == "absent"
+        d["failures"] = 0
+        row.until = now() + d["interval"] * ops.DAY
+    row.state = outcome
+    if outcome == "blocked" and email_fallback(db, row, d):
+        outcome = "email_fallback"
     if outcome in ("failed", "blocked", "changed", "interrupted"):
         d["failures"] += 1
         if d["failures"] >= 3:
@@ -261,6 +345,10 @@ def finish(db, row, d, rule, msg):
             "verification_email": "confirm",
             "uncertain": "web_uncertain",
             "submitted": None,
+            "email_fallback": None,
+            "confirmed": None,
+            "pending_mail": None,
+            "still_listed": None,
             "absent": None,
         }.get(outcome, "web_review"),
     )
@@ -279,7 +367,13 @@ def handle(db, key, proof, msg):
             require(allowed(msg["url"], [step.host]))
         d["step"] = i
         if step.submit:
-            require(not d["sent"])
+            require(not d["sent"] and (d["phase"] != "recheck" or d["clear"]))
+            if rule.confirmation:
+                from app.visit_mail import binding
+
+                box = binding(db, row.profile_id, d["values"])
+                require(box["revision"] == d["box"]["revision"])
+                d["box"] = box
             row.state = "admitted"
             d.update(sent=True, admitted=now())
             audit(db, d["owner"], row.profile_id, "web.intent", row.site)
@@ -332,10 +426,55 @@ def handle(db, key, proof, msg):
 def recover(db):
     ops.lock_work(db)
     for row in db.scalars(
+        select(WebVisit).where(
+            WebVisit.state.in_(
+                (
+                    "submitted",
+                    "confirmed",
+                    "absent",
+                    "still_listed",
+                    "pending_mail",
+                    "blocked",
+                    "interrupted",
+                )
+            ),
+            WebVisit.until <= now(),
+        )
+    ):
+        d = read(row)
+        if row.state == "pending_mail":
+            if now() >= d["deadline"]:
+                from app.visit_mail import review
+
+                review(db, row, d, [])
+            continue
+        if d["mode"] != "standing" or d["revoked"]:
+            continue
+        try:
+            rule = check(db, row, d)
+        except HTTPException:
+            halt(db, row, "changed")
+            continue
+        if not rule.absent or not any(s.action == "select_record" for s in rule.steps):
+            continue
+        if row.state in ("blocked", "interrupted"):
+            if d["failures"] >= 3:
+                row.state = "broken"
+                continue
+            if row.until + ops.DAY > now():
+                continue
+        else:
+            d["phase"] = "recheck"
+        row.state = "queued"
+        d["id"] = uid()
+        save(row, d)
+    for row in db.scalars(
         select(WebVisit).where(WebVisit.state.in_(BUSY), WebVisit.until <= now())
     ):
         d = read(row)
         row.state = "uncertain" if d["sent"] else "interrupted"
+        d["failures"] += 1
+        row.until = now()
         row.transient = None
         attention(db, row, d, "web_uncertain" if d["sent"] else "web_review")
         save(row, d)
@@ -351,6 +490,8 @@ class Approval(Choice):
     digest: str
     details: dict[str, str] = Field(max_length=12, repr=False)
     agree: Literal[True]
+    standing: bool = False
+    interval: int = Field(default=90, ge=7, le=365)
     model: str | None = Field(default=None, max_length=36)
 
 
@@ -385,6 +526,7 @@ def status(
         result.append(
             dict(
                 site=rule.site,
+                start=rule.start,
                 hosts=rule.hosts,
                 terms=rule.terms,
                 goal=rule.goal,
@@ -396,6 +538,11 @@ def status(
                 needed=rule.fields,
                 details=details,
                 state=row.state if row else "idle",
+                mode=d.get("mode"),
+                expires=d.get("expires"),
+                due=row.until if row else None,
+                links=transient(row).get("links", []) if row and row.state == "mail_review" else [],
+                confirmation=rule.confirmation.model_dump() if rule.confirmation else None,
                 step=d.get("step", -1) + 1,
                 attempt=d.get("id"),
                 screen={k: screen[k] for k in ("image", "reason", "choices") if k in screen},
@@ -417,7 +564,18 @@ def authorize(
     if body.model:
         model = db.get(ai.AIConfig, p.id)
         require(model and model.enabled and model.revision == body.model)
-    return {"state": approve(db, p, rule, body.details, model=body.model).state}
+    return {
+        "state": approve(
+            db,
+            p,
+            rule,
+            body.details,
+            model=body.model,
+            mode="standing" if body.standing else "qualification",
+            days=365 if body.standing else 1,
+            interval=body.interval,
+        ).state
+    }
 
 
 @router.post("/input")

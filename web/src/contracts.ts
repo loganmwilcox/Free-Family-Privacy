@@ -351,6 +351,7 @@ export type AutopilotPlan = {
   warmup?: boolean;
 };
 export type AutopilotState = AutopilotSummary & {
+  web_sites?: string[];
   draft: AutopilotPlan | null;
   pilot_contacts: { id: string; names: string[]; mailbox: string }[];
   has_identifiers: boolean;

@@ -1591,7 +1591,9 @@ def cycle(*, replenishing=False) -> int:
             if replenishing:
                 replenish(pid)
                 summarize(pid)
-            work += send_one(pid) + poll(pid) + poll_removals(pid)
+            from app import visit_mail
+
+            work += send_one(pid) + poll(pid) + poll_removals(pid) + visit_mail.poll(pid)
             alert(pid)
         except Exception:
             # One adult's outage must not stop another's requests. No details logged.

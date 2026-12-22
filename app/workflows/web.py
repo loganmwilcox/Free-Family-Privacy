@@ -61,6 +61,44 @@ class Step(Fixed):
     frame: Host | None = None
 
 
+class Confirmation(Fixed):
+    sender: Host
+    subject: str = Field(min_length=4, max_length=150)
+    host: Host
+    prefix: str = Field(pattern=r"^/[a-zA-Z0-9_./-]+(?:\?[a-zA-Z0-9_-]+=)?$")
+    hours: int = Field(ge=1, le=72)
+    button: Selector | None = None
+    label: str = ""
+    post: str = ""
+    success: str = Field(min_length=5, max_length=250)
+
+    def accepts(self, url):
+        return allowed(url, [self.host]) and bool(
+            re.fullmatch(
+                re.escape("https://" + self.host + self.prefix) + r"[a-zA-Z0-9_-]{16,512}", url
+            )
+        )
+
+    def steps(self):
+        return (
+            Step(action="goto", host=self.host),
+            *(
+                [
+                    Step(
+                        action="click",
+                        host=self.host,
+                        selector=self.button,
+                        text=self.label,
+                        post=self.post,
+                    )
+                ]
+                if self.button
+                else []
+            ),
+            Step(action="expect", host=self.host),
+        )
+
+
 class Recipe(Fixed):
     version: Literal[2]
     revision: int = Field(ge=1)
@@ -72,6 +110,7 @@ class Recipe(Fixed):
     success: str = Field(min_length=5, max_length=250)
     failure: tuple[str, ...] = Field(min_length=1)
     absent: str = ""
+    confirmation: Confirmation | None = None
     goal: Literal["verification_email", "removal"]
 
     @model_validator(mode="after")
@@ -82,6 +121,14 @@ class Recipe(Fixed):
             raise ValueError("One final send and explicit outcome required")
         if self.success in self.failure or self.success == self.absent or not all(self.failure):
             raise ValueError("Ambiguous receipt")
+        c = self.confirmation
+        if c and (
+            c.host not in self.hosts
+            or "email" not in self.fields
+            or (c.post and not allowed(c.post, self.hosts))
+            or (c.button and not c.label)
+        ):
+            raise ValueError("Invalid confirmation scope")
         for s in self.steps:
             if s.host not in self.hosts or (s.frame and s.frame not in self.hosts):
                 raise ValueError("Unknown host")
@@ -120,7 +167,7 @@ class Recipe(Fixed):
             report.get("digest") == self.digest
             and report.get("site") == self.site
             and report.get("step") == len(self.steps)
-            and report.get("signal") == "submitted"
+            and report.get("signal") == ("confirmed" if self.confirmation else "submitted")
             and report.get("mode") == "qualification"
         )
 

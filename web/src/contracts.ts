@@ -53,6 +53,18 @@ export type Broker = {
   guided: boolean;
 };
 export type BrokerDetail = Broker & {
+  adapter?: {
+    stale?: boolean;
+    method: string;
+    fields: string[];
+    checkpoint: string;
+    controller?: string;
+    eligibility: string;
+    health: string;
+    verification: string;
+    reviewed_on: string;
+    external_attempts: number;
+  } | null;
   conflicts?: string[];
   registry_filings?: number[];
   cofiled_hosts?: string[];
@@ -84,6 +96,11 @@ export type Case = {
   due_at: number | null;
   limitation: string | null;
   last_valid_at?: number | null;
+  monitor?: string;
+  assessment?: { outcome: string; confidence: string; at: number; method: string };
+  owner_absent?: boolean;
+  checks?: { first?: number; second?: number; fresh?: boolean; checked?: string[] };
+  captures?: Record<string, number>;
   visibility?: {
     surface: string;
     result: string;
@@ -187,6 +204,7 @@ export type Rights = {
   disclaimer: string;
 };
 export type Snapshot = {
+  days?: number;
   at: number;
   active: number;
   verified: number;
@@ -221,9 +239,11 @@ export type AutopilotSummary = {
     undelivered: number;
     skipped: number;
     sent_ever: number;
+    review: number;
   };
   guided_done: number;
   guided_total: number;
+  held_routes: number;
 };
 export type Outreach = {
   id: string;
@@ -234,6 +254,7 @@ export type Outreach = {
   cycle: number;
   sent_at: number | null;
   reminded_at: number | null;
+  can_escalate: boolean;
   reply: {
     from: string;
     category: string;
@@ -299,12 +320,13 @@ export type AIState = {
 };
 export type NotificationState = {
   enabled: boolean;
-  provider: "ntfy" | "pushover" | "discord" | "slack" | "webhook";
+  provider: "email" | "ntfy" | "pushover" | "discord" | "slack" | "webhook";
   status: "idle" | "pending" | "ok" | "failed";
   error: string | null;
   on_attention: boolean;
   on_error: boolean;
   topic: string;
+  email_id: string;
   has_secret: boolean;
 };
 export type AutopilotPlan = {
@@ -335,6 +357,9 @@ export type AutopilotState = AutopilotSummary & {
   california: boolean;
 };
 export type State = {
+  assistant_available: boolean;
+  household: { id: string; active: number; verified: number; reappeared: number }[];
+  jurisdictions: Jurisdiction[];
   autopilot: AutopilotSummary | null;
   user: User;
   demo: boolean;
@@ -352,7 +377,14 @@ export type State = {
     created_at: number;
     updated_at: number;
     due_at: number | null;
-    history: { at: number; status: string }[];
+    research?: {
+      controller: string;
+      policy: string;
+      channel: string;
+      jurisdiction: string;
+      eligible: boolean;
+    };
+    history: { at: number; status: string; surface?: string; outcome?: string }[];
   }[];
   cases: Case[];
   tasks: Task[];

@@ -53,6 +53,7 @@ class Settings:
     database_url: str = field(default_factory=db_url, repr=False)
     catalog_file: str = os.getenv("FP_CATALOG_FILE", ".private/catalog.csv")
     key: bytes = field(default=b"", repr=False)
+    mcp: bool = flag("MCP")
     discovery: bool = flag("DISCOVERY")
     external_requests: bool = flag("EXTERNAL_REQUESTS")
     confirmations: bool = flag("CONFIRMATIONS")

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Lock, OctagonPause, ShieldCheck } from "lucide-react";
 import { quantity, title, useHousehold } from "./api";
+import { Assistant } from "./Assistant";
 import { Preferences } from "./Family";
 import { QrCode, setupLink } from "./QrCode";
 import { Imports } from "./Migration";
@@ -205,6 +206,7 @@ export function Settings() {
           ])}
         />
       </Panel>
+      <Assistant />
       <Panel title="Mailboxes and backups">
         <p>
           Connect your own mailbox in Autopilot. You can also review a saved .eml file from a case

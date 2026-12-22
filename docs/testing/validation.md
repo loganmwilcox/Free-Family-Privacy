@@ -19,6 +19,8 @@ python3.12 -m venv .venv
 .venv/bin/python -m app.registry
 ```
 
+`tests/test_isolation.py` tries every API route as another adult. Add each new route there or the suite fails. CI also runs a clean Compose install, an in-place upgrade from 0.3.0 with synthetic data, the browser journeys on the upgraded installation, worker recovery, and restores of the old archive with both versions.
+
 An alternative tested installer is `uv venv --python 3.12` followed by `uv pip sync --require-hashes requirements-dev.txt`. The two requirements locks include all transitive versions for the supported environment. Review regenerated locks, upstream notices and image digests before accepting upgrades.
 
 The Python tests include SQLite migrations, replay and rollback, API authorization and transaction failures, consent and account isolation, matching, multiple listings, consent changes, reappearance, controller-level deduplication, mail and AI failures, scheduler recovery, encrypted backup, document handling and an intercepted browser fixture. The browser fixture forbids real navigation, scripts and service workers. The separate enrollment test starts ephemeral local HTTPS in household mode with generated credentials. It checks the MFA barrier, protected cookies, fresh TOTP, minimized state, explicit vault reads and leaving the vault.
@@ -31,7 +33,7 @@ Use a new checkout with a new demo key directory and **new** `fp-test-*` project
 umask 077
 export COMPOSE_FILE=compose.yaml:compose.demo.yaml
 export COMPOSE_PROJECT_NAME=fp-test-$(date -u +%Y%m%d%H%M%S)
-export FP_PORT=3102 FP_TAG=phase1-check FP_DEMO_TAG=phase1-check
+export FP_PORT=3102 FP_TAG=check FP_DEMO_TAG=check
 export FP_UID="$(id -u)" FP_GID="$(id -g)"
 python3 -m app.bootstrap --directory .private/demo
 mkdir -p backups/demo .private/captures
@@ -85,6 +87,19 @@ trap 'kill "$worker" 2>/dev/null || true' EXIT
 ```
 
 Run `npm run watch` in `web` for incremental front-end work. Refresh the loopback application after a build. Exit the development shell to terminate the worker. Never use this shared HTTP configuration for real information.
+
+## Household operations checks
+
+On the isolated demonstration installation, run the following after the existing browser flows. This modifies synthetic data and blocks off-origin browser requests.
+
+```sh
+.venv/bin/python web/tests/privacy_operations.py http://127.0.0.1:3100
+.venv/bin/python -m pytest -q tests/test_discovery.py tests/test_privacy_operations.py tests/test_autopilot.py tests/test_backup.py tests/test_scheduler.py
+```
+
+The browser check covers keyboard controls, restricted results, schedule changes, screenshot storage and deletion, four engine guides, index checks, quarterly PDF download and five additional axe views. The existing household stack drill now temporarily enables MCP for isolated accounts, waits for a fresh code, calls the stdio server, revokes access and checks owner-only reports through HTTPS. It expects the prebuilt image, cached database and gateway images, and a local Docker context. Keep real email and other provider settings disabled.
+
+For upgrade tests, start the prior release on an isolated PostgreSQL volume with synthetic input, save a logical archive, stop the old workers, then run the new migration and commission service. Verify `alembic check`, current revision, profile stops, evidence expiry, pending deadlines and a healthy worker. Rehearse a separate clean restore with the same private test keys. Use the [owner acceptance procedure](../operations/privacy-operations.md#separate-owner-acceptance) for anything beyond fixture qualification.
 
 ## Security review
 

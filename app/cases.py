@@ -48,8 +48,16 @@ def record(db: Session, profile: Profile, broker_id: str, observation: dict, at:
     _authorized(profile, broker_id)
     if broker_id in SITES:
         raise HTTPException(422, "Use the simulated directory for this fixture")
+    from app.identity import discovery_fields
+
     return manual.log_observation(
-        db, profile.id, operations.broker(broker_id), identifiers(profile), observation, at
+        db,
+        profile.id,
+        operations.broker(broker_id),
+        discovery_fields(profile),
+        observation,
+        at,
+        profile.policy_version,
     ).case
 
 
@@ -243,11 +251,15 @@ def _actions(file: File, group: dict[str, File], preview: dict | None) -> list[s
             actions.append("verify")
         if c.progress == "completed" and c.verification == "verified":
             actions.append("relist")
-    elif c.exposure == "confirmed":
+    elif c.exposure in {"confirmed", "reappeared"}:
         if c.progress == "manual":
+            actions.extend(["marked_submitted", "marked_drafted"])
+        if c.progress == "drafted":
             actions.append("marked_submitted")
         if c.progress == "submitted":
-            actions.append("marked_confirmed")
+            actions.extend(["marked_confirmed", "marked_no_record"])
+            if c.response == "none":
+                actions.append("marked_acknowledged")
     if any(other.data.get("approval") or other.data.get("recurring") for other in group.values()):
         actions.append("revoke")
     if c.exposure in {"possible", *removal.EXPOSED} and c.progress not in {
@@ -278,7 +290,13 @@ def _feedback(db, file, group, action, at):
                 other.save(db, "authorization_revoked", at)
     if action == "revoke":
         return
+    if action in {"dispute", "report", "dismiss"}:
+        d.pop("checks", None)
+        d.pop("assessment", None)
+        d.pop("cleared", None)
     if action == "dispute":
+        d.pop("observed_urls", None)
+        d.pop("observed_fields", None)
         c.exposure, c.progress = "disputed", "dismissed"
         c.verification = "limited"
         d.update(
@@ -289,13 +307,26 @@ def _feedback(db, file, group, action, at):
         d.update(limitation="Possible missed listing. Check identifiers before taking action.")
     elif action == "dismiss":
         c.progress = "dismissed"
+    elif action == "marked_drafted":
+        c.progress = "drafted"
+    elif action == "marked_acknowledged":
+        c.response = "delivery_acknowledged"
+    elif action == "marked_no_record":
+        c.progress, c.response = "completed", "no_record_claimed"
+        d.update(
+            due_at=None,
+            claimed=at,
+            limitation="Broker reports no record. Public visibility remains unverified.",
+        )
     elif action == "marked_submitted":
         c.progress = "submitted"
+        c.response = "none"
         d.update(due_at=at + 30 * 86400)
     elif action == "marked_confirmed":
         c.progress, c.response = "completed", "suppression_confirmed"
         d.update(
             due_at=None,
+            claimed=at,
             limitation="Owner reported broker confirmation. Public absence is unverified.",
         )
     file.save(db, action, at, method="manual")
@@ -349,6 +380,12 @@ def case_states(db: Session, profile: Profile, redacted: bool = False) -> list[d
             select(Case).filter_by(profile_id=profile.id).order_by(Case.updated_at.desc(), Case.id)
         )
     }
+    from app.models import Capture
+
+    captures = {}
+    if not redacted:
+        for image in db.scalars(select(Capture).join(Case).where(Case.profile_id == profile.id)):
+            captures.setdefault(image.case_id, {})[image.phase] = image.at
     history = histories(db, profile.id, redacted)
     states = []
     for key, file in files.items():
@@ -397,6 +434,19 @@ def case_states(db: Session, profile: Profile, redacted: bool = False) -> list[d
                     and d.get("policy") == profile.policy_version
                 ),
                 "source": d.get("source"),
+                # Two owner rounds found nothing. Still a report, never verification.
+                "owner_absent": "cleared" in d,
+                "monitor": None if redacted else d.get("monitor", "default"),
+                "assessment": None if redacted else d.get("assessment"),
+                "checks": {}
+                if redacted
+                or d.get("checks", {}).get("scope", {}).get("policy") != profile.policy_version
+                else {
+                    k: v
+                    for k, v in d.get("checks", {}).items()
+                    if k in ("first", "second", "fresh", "checked")
+                },
+                "captures": captures.get(c.id, {}),
                 "visibility": [] if redacted else visibility.summary(file),
             }
         )
@@ -411,9 +461,32 @@ def purge(db: Session, profile: Profile, cutoff: int):
         previous = file.data.get("visibility", {})
         remaining = {k: v for k, v in previous.items() if v["at"] >= cutoff}
         if file.data.get("last_valid_at", c.updated_at) >= cutoff:
-            if previous != remaining:
+            data = file.data
+            changed = False
+            dates = data.get("observed_urls", {})
+            current = {url: at for url, at in dates.items() if at >= cutoff}
+            if current != dates:
+                changed = True
+                data["observed_urls"] = current
+                data["urls"] = sorted(current)
+                data.pop("checks", None)
+            for url, stamps in list(data.get("observed_fields", {}).items()):
+                kept = {ref: at for ref, at in stamps.items() if at >= cutoff}
+                if stamps != kept or (url and url not in data["urls"]):
+                    changed = True
+                    if kept and (not url or url in data["urls"]):
+                        data["observed_fields"][url] = kept
+                    else:
+                        del data["observed_fields"][url]
+            if data.get("checks", {}).get("started", cutoff) < cutoff:
+                data.pop("checks")
+                changed = True
+            if data.get("assessment", {}).get("at", cutoff) < cutoff:
+                data.pop("assessment")
+                changed = True
+            if previous != remaining or changed:
                 file.data["visibility"] = remaining
-                file.save(db, "visibility_expired", now())
+                file.save(db, "evidence_pruned" if changed else "visibility_expired", now())
             continue
         # Keep the opaque receipt ledger for idempotency, discard stale material.
         # Retention must not opt a disputed listing back into monitoring.
@@ -422,9 +495,14 @@ def purge(db: Session, profile: Profile, cutoff: int):
         c.exposure = "disputed" if c.exposure == "disputed" else "unknown"
         c.verification = "limited"
         c.response = "none"
+        # A bare date recognizes a later return without keeping any listing detail.
+        kept = {k: file.data[k] for k in ("cleared",) if k in file.data}
         file.data = {
+            **kept,
             "urls": [],
+            "individual_references": True,
             "source": file.data.get("source"),
+            "monitor": file.data.get("monitor", "default"),
             "visibility": remaining,
             "limitation": "Evidence expired. Recheck before acting.",
         }

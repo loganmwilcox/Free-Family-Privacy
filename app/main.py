@@ -1,5 +1,6 @@
 """Same-origin application server. It has no internet route. The courier delivers mail."""
 
+import base64
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,7 +18,22 @@ from sqlalchemy.orm.exc import StaleDataError
 from starlette.formparsers import MultiPartParser
 from starlette.staticfiles import StaticFiles
 
-from app import ai, auth, autopilot, identity, mail, migration, notify, rights, scheduler, targets
+from app import (
+    ai,
+    assistant,
+    auth,
+    autopilot,
+    discovery,
+    identity,
+    jurisdictions,
+    mail,
+    migration,
+    notify,
+    reporting,
+    rights,
+    scheduler,
+    targets,
+)
 from app import db as database
 from app import operations as ops
 from app.auth import User, current_user
@@ -40,7 +56,7 @@ async def lifecycle(_):
 
 app = FastAPI(
     title="Family Privacy",
-    version="0.3.0",
+    version="0.4.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -134,7 +150,18 @@ async def conflict(_, exc):
     return error(409, "State changed. Refresh before retrying.")
 
 
-for module in (ai, auth, autopilot, identity, notify, rights, migration, targets):
+for module in (
+    ai,
+    assistant,
+    auth,
+    autopilot,
+    discovery,
+    identity,
+    notify,
+    rights,
+    migration,
+    targets,
+):
     app.include_router(module.router)
 
 
@@ -163,6 +190,39 @@ def demo(request: Request, response: Response, db: Session = Depends(get_db, sco
     return auth.demo_login(request, response, db, user)
 
 
+def case_counts(db, user, profiles):
+    # Delegations allow case counts only. Never combine targets, mail, tasks or reports.
+    household = []
+    if len(profiles) > 1:
+        from app.workflows.store import Case, File, dimensions
+
+        for item in profiles:
+            visible = identity.access(db, user, item["id"])
+            stats = ops.metrics(
+                [
+                    dimensions(File.load(c).case)
+                    for c in db.scalars(select(Case).filter_by(profile_id=visible.id))
+                ]
+            )
+            household.append(
+                {
+                    "id": visible.id,
+                    "active": stats["active"],
+                    "verified": stats["verified"],
+                    "reappeared": stats["reappeared"],
+                }
+            )
+    return household
+
+
+@app.get("/api/household")
+def household_summary(
+    user: User = Depends(current_user), db: Session = Depends(get_db, scope="function")
+):
+    profiles = identity.visible_profiles(db, user)
+    return {"profiles": profiles, "household": case_counts(db, user, profiles)}
+
+
 @app.get("/api/state")
 def state(
     request: Request,
@@ -179,6 +239,7 @@ def state(
     owner = profile.owner_id == user.id
     system = ops.installation(db)
     rows = cases.case_states(db, profile, redacted=not owner)
+    household = case_counts(db, user, profiles) if owner else []
     summary = identity.profile_state(db, user, profile)
     summary["vault_loaded"] = owner and (vault or settings.demo)
     if not summary["vault_loaded"]:
@@ -197,11 +258,13 @@ def state(
         "user": auth.session_state(request, user),
         "demo": settings.demo,
         "profiles": profiles,
+        "household": household,
         "profile": summary,
         "cases": rows,
         "brokers": ops.inventory()[1],
         "activity": activity,
         "overview": {"history": ops.trend(rows), **ops.metrics(rows)},
+        "jurisdictions": jurisdictions.catalog() if owner else [],
         "targets": targets.target_state(db, profile) if owner else [],
         "imports": migration.import_state(db, profile, rows) if owner else {},
         "rights": rights.rights_state(db, profile) if owner else {},
@@ -213,6 +276,7 @@ def state(
         "stopped": system.stopped,
         "paused_brokers": json.loads(system.paused),
         "controls": settings.controls,
+        "assistant_available": owner and settings.mcp and not settings.demo,
         "worker": {
             "last_seen": system.last_seen,
             "healthy": bool(system.last_seen and now() - system.last_seen < 120),
@@ -222,7 +286,10 @@ def state(
 
 @app.get("/api/brokers/{bid}")
 def broker(bid: str, user: User = Depends(current_user)):
-    return ops.broker(bid)
+    from app.workflows.assisted import describe
+
+    row = ops.broker(bid)
+    return {**row, "adapter": describe(row)}
 
 
 class Strict(BaseModel):
@@ -406,15 +473,33 @@ def complete(
     return {"ok": True}
 
 
+class Period(Subject):
+    days: Literal[30, 90] = 30
+
+
+@app.post("/api/report/summary")
+def report_summary(
+    body: Period,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    from app.cases import case_states
+
+    profile = owner(db, user, body)
+    counts = reporting.summary(db, profile, case_states(db, profile, redacted=True), body.days)
+    audit(db, user.id, profile.id, "report.prepared")
+    return {"summary": counts, "pdf": base64.b64encode(reporting.pdf(counts)).decode("ascii")}
+
+
 @app.post("/api/report")
 def report(
-    body: Subject,
+    body: Period,
     user: User = Depends(current_user),
     db: Session = Depends(get_db, scope="function"),
 ):
     profile = owner(db, user, body)
     audit(db, user.id, profile.id, "report.created")
-    return ops.report(db, profile)
+    return ops.report(db, profile, body.days)
 
 
 @app.post("/api/mail/preview")

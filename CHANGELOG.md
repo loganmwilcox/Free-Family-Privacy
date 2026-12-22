@@ -1,5 +1,43 @@
 # Change log
 
+## 0.4.0 · 2026-12-22 · Household privacy operations and review fixes
+
+### Added
+
+* **Discovery and rechecks.** Private search checklists, two-round checks, listing history, return alerts and redacted screenshots. The adult does the searching.
+* **Search engines and custom websites.** Separate cases for the source page and each search index, with drafts, deadlines and appeals.
+* **Reports** for 30 or 90 days as PDF or JSON, with counts only.
+* **Local assistant connection.** Eight read-only tools over MCP. Off by default, with no way to approve or send.
+* Reviewed instructions for 20 sites, marked once they are six months old.
+* **Alerts to your everyday email.** A count of replies that need you, sent through the connected mailbox to an address you already saved.
+* **[Browser helper](extension/README.md).** An optional extension that fills web-form opt-outs with details you choose. You solve any challenge and submit.
+* **Not settled.** Reopen a request when a reply was sorted wrongly.
+* Indiana, Kentucky and Rhode Island. The list now has the 20 states that 0.3.0 announced. It had 17.
+
+### Fixed
+
+* **Returning listings.** A listing that came back after two clean checks was shown as an ordinary sighting. It is now reported as a return, however long it took.
+* **Broker says done, listing still there.** The case opens again after seven days.
+* **Relatives.** A listing with a birth year your details cannot check is confirmed only by an email match.
+* **"Maybe sent".** Mail refused before any content was sent is no longer held for you to check.
+* **Backups** from earlier versions can be restored again.
+* **Updates** stop the services that write or send before changing the database.
+* **Redaction before cloud AI.** A saved middle name, a short surname, a reformatted address, a birth date or a link could reach the provider. Redaction is now broader and described as best effort.
+* **AI only sees matched replies.** It used to see mail that matched no request. It can no longer supply links or mark a question or refusal as settled. Any fault falls back to local rules.
+* **AI providers.** Retired models and settings that current models reject are gone. Type any model name. The default Ollama address now works from the container.
+* **Matching without a reference** trusted a forgeable sender. It now needs a DMARC or DKIM pass recorded by your mail provider.
+* **Spam** was read again every 15 minutes, which repeated its effects. Each message is read once and matched by reference only.
+* **Links and deadlines.** Links appear only for the broker's own site or a known privacy portal, with the host shown. "We will respond within 45 days" is no longer shown as your deadline.
+* **Alerts** lost during an outage or quiet period are sent later. A mailbox that stops working while reading now alerts you too.
+* **Citations** for Minnesota and Maryland pointed to the wrong sections.
+* Editing a plan no longer restarts the warm-up. Retry no longer triggers an immediate reminder. An "overdue" follow-up is offered only once it is overdue.
+* California DROP is no longer listed for people outside California.
+* Release workflow actions are pinned to exact commits.
+
+### Upgrading
+
+Run `./update.sh`, which makes a backup first. Three migrations end at `e8b2f6a9c4d3`. **Everyone needs to open Autopilot and approve the letter again**, because approvals now also cover the exact recipients. Nothing is sent until you do. If you use AI, open its settings, choose a model and save.
+
 ## 0.3.0 · 2026-12-22 · Smarter Autopilot, Opt-In AI & Multi-State Rights
 
 ### Added
@@ -42,7 +80,7 @@ Run `./tools/backup.sh`, then `./setup.sh`. One migration adds four tables. Auto
 ### Added
 
 * Private FastAPI and React application with independent adult login, enforced household MFA, encrypted vaults and revocable read-only case access.
-* A reproducible, attributed 2,141-candidate catalog, including all 951 reconciled baseline entries. Individual guidance for 40 candidates. No commissioned third-party broker adapters.
+* A reproducible, attributed 2,141-candidate catalog. Individual guidance for 40 candidates. No commissioned third-party broker adapters.
 * Owner-scoped findings, conservative matching, manual outcome tracking, seven visibility surfaces, voluntary and Tennessee request drafts, deadline reminders and private URL targets.
 * Separate synthetic demonstration with 16 reserved sites, 10 simulated submission workflows, human approvals, paired verification, relisting and recurring remediation.
 * Local claim staging, comparison and rollback, optional offline document conversion, review-only mail processing, optional local guidance, reports and minimized exports.
@@ -50,6 +88,6 @@ Run `./tools/backup.sh`, then `./setup.sh`. One migration adds four tables. Auto
 
 ### Safety and compatibility
 
-First application schema. Keep the data licenses with any applicable derivatives. External discovery, privacy requests, outbound mail, automatic confirmation and remote definition updates are unavailable. Configuration cannot commission them. The existing subscription remains necessary while coverage and operational efficacy are unproven.
+First application schema. Keep the data licenses with any applicable derivatives. External discovery, privacy requests, outbound mail, automatic confirmation and remote definition updates are unavailable. Configuration cannot commission them.
 
-See [release evidence](docs/engineering-report.md), [known limitations](docs/implementation-ledger.md) and [upgrade and recovery procedures](docs/operations/recovery.md).
+See [known limitations](docs/implementation-ledger.md) and [upgrade and recovery procedures](docs/operations/recovery.md).

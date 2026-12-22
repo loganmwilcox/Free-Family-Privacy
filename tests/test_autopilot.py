@@ -634,3 +634,249 @@ def test_default_groups_reach_everything_but_europe(db, adult, house):
     assert chosen == ["filed", "corroborated", "listed"]
     plan = autopilot.Plan(**{**body(house), "groups": chosen})
     assert autopilot.preview(plan, adult, db)["recipients"] == 896
+
+
+@pytest.mark.parametrize("change", ["global", "profile", "route", "grant", "mailbox"])
+def test_final_check_after_durable_intent(db, running, monkeypatch, change):
+    original = courier.claim
+
+    def claim(pid, at):
+        job = original(pid, at)
+        if change == "global":
+            ops.installation(db).stopped = True
+        elif change == "profile":
+            running.authorized = False
+        elif change == "grant":
+            db.get(Grant, pid).enabled = False
+        elif change == "route":
+            ops.installation(db).paused = json.dumps([job["route"].brokers[0]])
+        else:
+            db.get(Mailbox, pid).status = "failed"
+        db.commit()
+        return job
+
+    monkeypatch.setattr(courier, "claim", claim)
+    sent = []
+    assert not courier.send_one(running.id, transport=lambda *args: sent.append(True))
+    assert not sent
+    db.expire_all()
+    assert not requests(db, state="sending") and not requests(db, state="sent")
+
+
+def test_uncertain_is_not_repeated_next_cycle(db, running):
+    def lost(*args):
+        raise OSError
+
+    start = now()
+    courier.send_one(running.id, transport=lost, at=start)
+    plan, _, _ = autopilot.standing(db, running)
+    assert requests(db, state="uncertain")
+    assert autopilot.enqueue(db, running, plan, start + 366 * DAY) == 0
+
+
+def test_uncertain_reminder_and_late_reply_are_held(db, running):
+    at = now()
+    assert courier.send_one(running.id, at=at, transport=lambda *args: None)
+    for row in requests(db, state="queued"):
+        row.state = "skipped"
+    db.commit()
+
+    def lost(*args):
+        raise OSError
+
+    assert courier.send_one(running.id, at=at + 50 * DAY, transport=lost)
+    row = requests(db, state="uncertain")[0]
+    for reply_type in ("acknowledged", "done", "bounced"):
+        autopilot.note_reply(db, row, reply_type, "office@example.test", at + 51 * DAY)
+        assert row.state == "uncertain"
+    plan, _, _ = autopilot.standing(db, running)
+    assert not autopilot.enqueue(db, running, plan, at + 366 * DAY)
+
+
+@pytest.mark.parametrize("summary", [False, True])
+def test_revoke_during_smtp_session_prevents_data(db, running, monkeypatch, summary):
+    class Session:
+        def mail(self, *args):
+            return 250, b"OK"
+
+        def rcpt(self, *args):
+            db.get(Grant, running.id).enabled = False
+            db.commit()
+            return 250, b"OK"
+
+        def data(self, *args):
+            pytest.fail("SMTP data after revocation")
+
+        def quit(self):
+            pass
+
+    monkeypatch.setattr(courier, "_session", lambda _: Session())
+    db.get(Grant, running.id).summary_at = now() - 31 * DAY
+    db.commit()
+    assert not (courier.summarize if summary else courier.send_one)(running.id)
+    db.expire_all()
+    assert not db.get(Grant, running.id).enabled
+
+
+def test_no_overdue_reminder_after_new_cycle(db, running):
+    at = now()
+    assert courier.send_one(running.id, at=at, transport=lambda *_: None)
+    for row in requests(db, state="queued"):
+        row.state = "skipped"
+    db.commit()
+    plan, _, _ = autopilot.standing(db, running)
+    assert autopilot.enqueue(db, running, plan, at + 190 * DAY) == 1
+    db.commit()
+    intent = courier.claim(running.id, at + 191 * DAY)
+    assert intent and not intent["reminder"]
+    assert intent["id"] == requests(db, cycle=2)[0].id
+
+
+def test_moved_automatic_destination_needs_new_approval(db, adult, house, monkeypatch):
+    from dataclasses import replace
+
+    original = routes.Route("m-new", "role@new.test", "filed", ("new",), ("New",), 0)
+    book = {}
+    monkeypatch.setattr(routes, "book", lambda: book)
+    connect(db, house.id)
+    book["m-first"] = replace(original, id="m-first", brokers=("first",))
+    approve(db, adult, house, include_new=True)
+    plan, _, _ = autopilot.standing(db, house)
+    book.clear()
+    book[original.id] = original
+    assert autopilot.enqueue(db, house, plan, now()) == 1
+    db.commit()
+    for key in ("m-new", "m-moved"):
+        book.clear()
+        book[key] = replace(original, id=key, mailbox="different@new.test")
+        assert not autopilot.enqueue(db, house, plan, now() + 366 * DAY)
+        assert not courier.claim(house.id, now() + 366 * DAY)
+    approve(db, adult, house, include_new=True)
+    assert courier.claim(house.id, now())["route"].mailbox == "different@new.test"
+
+
+def test_unexpected_smtp_ack_is_uncertain(db, running, monkeypatch):
+    class Session:
+        def mail(self, *_):
+            return 250, b"OK"
+
+        rcpt = mail
+
+        def data(self, *_):
+            return 354, b"Unexpected"
+
+        def quit(self):
+            pass
+
+    monkeypatch.setattr(courier, "_session", lambda _: Session())
+    assert courier.send_one(running.id)
+    assert len(requests(db, state="uncertain")) == 1
+
+
+def test_cross_destination_hold_checked_at_claim_and_final_admission(db, house, adult, monkeypatch):
+    book = {
+        key: routes.Route(key, f"{key}@shared.test", "filed", ("shared",), ("Shared",), 0)
+        for key in ("one", "two")
+    }
+    monkeypatch.setattr(routes, "book", lambda: book)
+    connect(db, house.id)
+    approve(db, adult, house)
+    assert not autopilot.terms(db.get(Grant, house.id))["include_new"]
+    at = now()
+    first = courier.claim(house.id, at)
+    assert first
+    assert not courier.claim(house.id, at + 300)
+    courier.settle(house.id, first, "uncertain", at)
+    assert not courier.claim(house.id, at + 300)
+    assert autopilot.counts(db, house.id)["review"] == 1
+    row = db.get(Outreach, first["id"], populate_existing=True)
+    row.state = "resolved"
+    db.commit()
+    second = courier.claim(house.id, at + 300)
+    assert second and second["id"] != first["id"]
+    row.state = "needs_you"
+    db.commit()
+    with pytest.raises(courier.Withdrawn):
+        courier._authorize_delivery(house.id, second)
+
+
+def test_prior_cycle_question_is_visible_and_fences_pending_repeat(db, running, adult):
+    at = now()
+    assert courier.send_one(running.id, transport=lambda *_: None, at=at)
+    for row in requests(db, state="queued"):
+        row.state = "skipped"
+    plan, _, _ = autopilot.standing(db, running)
+    assert autopilot.enqueue(db, running, plan, at + 190 * DAY) == 1
+    db.commit()
+    earlier = requests(db, state="sent")[0]
+    earlier.state = "needs_you"
+    db.commit()
+    assert not courier.claim(running.id, at + 191 * DAY)
+    state = autopilot.state(running.id, adult, db)
+    assert state["counts"]["review"] == 1
+    assert any(r["id"] == earlier.id for r in state["requests"])
+
+
+@pytest.mark.parametrize("state", ["bounced", "skipped"])
+def test_legacy_retry_requires_explicit_approval_and_current_route(db, running, adult, state):
+    from app.crypto import seal, unseal
+
+    row = requests(db)[0]
+    row.state = state
+    details = unseal(row.encrypted, row.context)
+    del details["scope"]
+    row.encrypted = seal(details, row.context)
+    grant = db.get(Grant, running.id)
+    old = autopilot.terms(grant)
+    del old["scope"]
+    grant.encrypted = seal(old, f"grant:{running.id}")
+    db.commit()
+    retry = autopilot.Settle(profile_id=running.id, action="retry")
+    with pytest.raises(HTTPException):
+        autopilot.settle(row.id, retry, adult, db)
+    approve(db, adult, running)
+    assert row.state == state
+    assert autopilot.settle(row.id, retry, adult, db)["state"] == "queued"
+    assert autopilot.matches_scope(row, routes.book()[row.route_id])
+    row.due_at = 1
+    db.commit()
+    assert courier.claim(running.id, now())["id"] == row.id
+
+
+@pytest.mark.parametrize(
+    "answer,state,error",
+    [
+        ("550 5.4.5 Daily user sending limit exceeded", "queued", "limited"),
+        ("451 4.3.0 try later", "queued", "unavailable"),
+        ("554 5.6.0 message refused", "bounced", None),
+    ],
+)
+def test_refusal_before_message_data_is_not_an_uncertain_send(
+    db, running, server, answer, state, error
+):
+    server.data = answer
+    courier.send_one(running.id)
+    assert not server.sent and not requests(db, state="uncertain")
+    touched = [r for r in requests(db, state=state) if r.attempts or state == "bounced"]
+    assert len(touched) == 1
+    assert db.get(Mailbox, running.id, populate_existing=True).error == error
+
+
+@pytest.mark.parametrize("fail_on", [1, 2, 3])
+def test_failed_permission_check_is_not_an_uncertain_send(
+    db, running, server, monkeypatch, fail_on
+):
+    """Losing the database before message data means nothing was disclosed."""
+    checks = []
+    real = courier._authorize_delivery
+
+    def flaky(*args):
+        checks.append(1)
+        if len(checks) == fail_on:
+            raise RuntimeError("database unavailable")
+        return real(*args)
+
+    monkeypatch.setattr(courier, "_authorize_delivery", flaky)
+    courier.send_one(running.id)
+    assert not server.sent
+    assert not requests(db, state="uncertain") and len(requests(db, state="queued")) == 493

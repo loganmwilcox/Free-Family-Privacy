@@ -76,3 +76,36 @@ class Message(Base):
     at: Mapped[int] = mapped_column(BigInteger, default=now)
     encrypted: Mapped[str]
     __table_args__ = (UniqueConstraint("profile_id", "case_id", "digest"),)
+
+
+class CatalogBaseline(Base):
+    """Release IDs seen by this owner. No external lookups or personal data."""
+
+    __tablename__ = "catalog_baselines"
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    encrypted: Mapped[str]
+
+
+class Capture(Base):
+    """One bounded owner-redacted image for each phase of a case."""
+
+    __tablename__ = "case_captures"
+    case_id: Mapped[str] = mapped_column(
+        ForeignKey("cases.id", ondelete="CASCADE"), primary_key=True
+    )
+    phase: Mapped[str] = mapped_column(primary_key=True)
+    at: Mapped[int] = mapped_column(BigInteger)
+    encrypted: Mapped[str] = mapped_column(deferred=True)
+
+
+class AssistantGrant(Base):
+    __tablename__ = "assistant_grants"
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    session_id: Mapped[str] = mapped_column(ForeignKey("web_sessions.id", ondelete="CASCADE"))
+    digest: Mapped[str] = mapped_column(unique=True)
+    expires: Mapped[int] = mapped_column(BigInteger)
+    encrypted: Mapped[str]

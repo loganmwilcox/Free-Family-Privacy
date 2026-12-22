@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import BigInteger, ForeignKey, Text, delete, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from app import jurisdictions
 from app import operations as ops
 from app.auth import User, current_user
 from app.crypto import seal, unseal
@@ -24,12 +25,14 @@ INTERVALS = {
     "acknowledged": 14,
     "denied": 7,
     "claimed_suppressed": 30,
+    "escalated": 14,
 }
 TRANSITIONS = {
     "review": {"submitted", "closed"},
-    "submitted": {"acknowledged", "claimed_suppressed", "denied", "closed"},
-    "acknowledged": {"claimed_suppressed", "denied", "closed"},
-    "denied": {"review", "closed"},
+    "submitted": {"escalated", "acknowledged", "claimed_suppressed", "denied", "closed"},
+    "acknowledged": {"escalated", "claimed_suppressed", "denied", "closed"},
+    "denied": {"review", "closed", "escalated"},
+    "escalated": {"review", "closed", "claimed_suppressed", "denied"},
     "claimed_suppressed": {"review", "closed"},
     "closed": {"review"},
 }
@@ -58,6 +61,29 @@ class Subject(BaseModel):
     profile_id: str = Field(min_length=1, max_length=36)
 
 
+class Research(Subject):
+    controller: str = Field(max_length=80, default="")
+    policy: str = Field(max_length=1024, default="")
+    channel: Literal["unknown", "manual", "email", "form"] = "unknown"
+    jurisdiction: str = Field(default="voluntary", max_length=16)
+    eligible: bool = False
+
+    @field_validator("controller")
+    @classmethod
+    def label(cls, value):
+        return plain_label(value).strip() if value else ""
+
+    @field_validator("policy")
+    @classmethod
+    def reference(cls, value):
+        return display_reference(value) if value else ""
+
+
+class Check(Subject):
+    surface: Literal["source", "index", "fresh_search"]
+    outcome: Literal["visible", "not_observed", "inaccessible", "ambiguous", "failed"]
+
+
 class Intake(Subject):
     category: Literal["search_result", "directory", "public_document", "public_filing", "other"]
     label: str = Field(min_length=1, max_length=80, repr=False)
@@ -80,7 +106,9 @@ class Intake(Subject):
 
 class Update(Subject):
     previous: str = Field(min_length=1, max_length=30)
-    status: Literal["review", "submitted", "acknowledged", "claimed_suppressed", "denied", "closed"]
+    status: Literal[
+        "review", "submitted", "acknowledged", "claimed_suppressed", "denied", "escalated", "closed"
+    ]
 
 
 def _owned(db, user, body):
@@ -207,6 +235,78 @@ def update(
     ):
         raise HTTPException(409, "Status change unavailable. Review this target.")
     return _save(db, row, data, body.status, user.id)
+
+
+def _annotate(db, row, data, actor, event):
+    if len(data["history"]) >= 128:
+        raise HTTPException(409, "Review the target history before continuing")
+    # Adding evidence must never postpone an existing deadline.
+    row.updated_at = now()
+    data["history"].append({**event, "at": row.updated_at})
+    row.payload = seal(data, row.context)
+    audit(db, actor, row.profile_id, "target." + event["status"], row.id)
+    return {"id": row.id}
+
+
+@router.post("/{target_id}/research")
+def research(
+    target_id: str,
+    body: Research,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    profile = _owned(db, user, body)
+    row = _find(db, profile.id, target_id)
+    data = row.contents()
+    if body.jurisdiction not in jurisdictions.JURISDICTIONS or (
+        body.jurisdiction != "voluntary" and not (body.eligible and body.policy and body.controller)
+    ):
+        raise HTTPException(422, "Review the controller, policy and your eligibility first")
+    data["research"] = body.model_dump(exclude={"profile_id"})
+    return _annotate(db, row, data, user.id, {"status": "research_saved"})
+
+
+@router.post("/{target_id}/check")
+def check(
+    target_id: str,
+    body: Check,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    profile = _owned(db, user, body)
+    row = _find(db, profile.id, target_id)
+    data = row.contents()
+    if (body.surface == "index" and data["category"] != "search_result") or data[
+        "status"
+    ] == "closed":
+        raise HTTPException(409, "Check the target and surface")
+    # An owner observation can record a return, never verify independent absence.
+    last = next(
+        (
+            e
+            for e in reversed(data["history"])
+            if e.get("surface") == body.surface and e.get("outcome") in {"visible", "not_observed"}
+        ),
+        {},
+    )
+    returned = body.outcome == "visible" and last.get("outcome") == "not_observed"
+    if returned:
+        task = ops.task(db, profile.id, "target_review", due=now(), reference=row.id)
+        task.due_at = now()
+        data.update(task_id=task.id, due_at=task.due_at)
+        if task.id not in data.setdefault("reminders", []):
+            data["reminders"].append(task.id)
+    return _annotate(
+        db,
+        row,
+        data,
+        user.id,
+        {
+            "status": "returned" if returned else "checked",
+            "surface": body.surface,
+            "outcome": body.outcome,
+        },
+    )
 
 
 @router.post("/{target_id}/delete")

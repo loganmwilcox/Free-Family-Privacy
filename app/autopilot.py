@@ -72,6 +72,8 @@ class Mailbox(Base):
     checked_at: Mapped[int | None] = mapped_column(BigInteger)
     validity: Mapped[int | None] = mapped_column(BigInteger)
     cursor: Mapped[int] = mapped_column(BigInteger, default=0)
+    spam_validity: Mapped[int | None] = mapped_column(BigInteger)
+    spam_cursor: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class Grant(Base):
@@ -170,7 +172,7 @@ class Plan(Subject):
     groups: list[Literal["filed", "corroborated", "listed", "europe"]] = Field(
         min_length=1, max_length=4
     )
-    include_new: bool = True
+    include_new: bool = False
     summary: bool = True
     daily: int = Field(default=40, ge=5, le=100)
     repeat_days: Literal[90, 180, 365] = 180
@@ -187,7 +189,7 @@ class Switch(Subject):
 
 
 class Settle(Subject):
-    action: Literal["resolve", "skip", "retry"]
+    action: Literal["resolve", "skip", "retry", "reopen"]
 
 
 class Done(Subject):
@@ -234,9 +236,14 @@ def digest(fields: list[dict], sender: str, plan: dict) -> str:
         "daily": plan["daily"],
         "summary": plan["summary"],
         "routes": sorted(plan["routes"]),
-        "jurisdiction": plan.get("jurisdiction", "voluntary"),
-        "warmup": plan.get("warmup", True),
+        "scope": plan.get("scope"),
+        "existing": plan.get("existing"),
     }
+    material |= {k: plan[k] for k in ("jurisdiction", "warmup") if k in plan}
+    rule = jurisdictions.get(plan.get("jurisdiction"))
+    if rule.code != "voluntary":
+        # A corrected citation is a different letter.
+        material["law"] = [rule.law, rule.citation, rule.response_days]
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
 
 
@@ -294,6 +301,30 @@ def letter(
     )
 
 
+def daily_cap(plan: dict, started: int, at: int) -> int:
+    """Ramp up over four days so a fresh mailbox is not throttled as spam."""
+    if not plan.get("warmup", True) or at >= started + 4 * DAY:
+        return plan["daily"]
+    return min(plan["daily"], 10 if at < started + 2 * DAY else 20)
+
+
+def warm_from(grant: Grant, plan: dict) -> int:
+    return plan.get("warm_from", grant.granted_at)
+
+
+def sending_days(count: int, plan: dict, started: int, at: int) -> int:
+    days = 0
+    while count > 0:
+        count -= daily_cap(plan, started, at + days * DAY)
+        days += 1
+    return days
+
+
+def overdue(row: Outreach, plan: dict, at: int) -> bool:
+    limit = jurisdictions.get(plan.get("jurisdiction")).response_days * DAY
+    return row.state in WAITING and bool(row.sent_at) and row.sent_at <= at - limit
+
+
 def _selected(groups) -> list[str]:
     return sorted(r.id for r in routes.book().values() if r.group in groups)
 
@@ -315,18 +346,34 @@ def standing(db: Session, profile: Profile) -> tuple[dict, list[dict], str]:
     plan = terms(grant)
     fields = _values(profile, plan["fields"])
     sender = mailbox_settings(box)["address"]
+    if "scope" not in plan or "existing" not in plan:
+        raise HTTPException(
+            409, "Review the updated destination controls and approve the letter again."
+        )
     if digest(fields, sender, plan) != plan["digest"]:
         raise HTTPException(409, "Your details changed. Review Autopilot before it continues.")
     return plan, fields, sender
 
 
+def route_scope(route: routes.Route) -> str:
+    facts = [route.mailbox, route.brokers, route.names, route.group, route.filings]
+    return hashlib.sha256(json.dumps(facts).encode()).hexdigest()
+
+
 def allowed_routes(plan: dict) -> dict[str, routes.Route]:
     """Approved mailboxes that still ship. New ones join only with the adult's opt-in."""
     known = set(plan["routes"])
+    existing = set(plan.get("existing", []))
+    scopes = plan.get("scope", {})
     return {
         key: route
         for key, route in routes.book().items()
-        if route.group in plan["groups"] and (key in known or plan["include_new"])
+        if route.group in plan["groups"]
+        and (key in known or plan["include_new"])
+        and (
+            scopes.get(key) == route_scope(route)
+            or (key not in known and key not in scopes and not existing.intersection(route.brokers))
+        )
     }
 
 
@@ -337,14 +384,42 @@ def paused(db: Session, route: routes.Route) -> bool:
     return any(stops.intersection(scope(bid)) for bid in route.brokers)
 
 
+def held_brokers(db, pid, *, exclude=None):
+    """An unresolved request also blocks other mailboxes and later cycles."""
+    rows = db.scalars(
+        select(Outreach).where(
+            Outreach.profile_id == pid,
+            Outreach.id != exclude,
+            Outreach.state.in_(("sending", "uncertain", *ATTENTION)),
+        )
+    )
+    return {bid for row in rows for bid in unseal(row.encrypted, row.context)["brokers"]}
+
+
+def matches_scope(row, route):
+    details = unseal(row.encrypted, row.context)
+    return (
+        row.route_id == route.id
+        and details.get("scope") == route_scope(route)
+        and details.get("brokers") == list(route.brokers)
+    )
+
+
 def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
     """Create missing requests and start the next cycle when it is due."""
     latest, contacted = {}, {}
+    held = set()
+    previous = {}
+    prior_brokers = set()
     for row in db.scalars(
         select(Outreach).where(Outreach.profile_id == profile.id).order_by(Outreach.cycle)
     ):
         latest[row.route_id] = row
         details = unseal(row.encrypted, row.context)
+        previous[row.route_id] = details
+        prior_brokers.update(details["brokers"])
+        if row.state in {"sending", "uncertain", *ATTENTION}:
+            held.update(details["brokers"])
         if row.sent_at and row.state != "bounced":
             for bid in details["brokers"]:
                 contacted[bid] = max(contacted.get(bid, 0), row.sent_at)
@@ -353,12 +428,19 @@ def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
     ordered = sorted(allowed_routes(plan).values(), key=lambda r: (r.rank, r.names[0], r.id))
     for position, route in enumerate(ordered):
         row = latest.get(route.id)
+        if held.intersection(route.brokers):
+            continue
+        if route.id not in plan["routes"] and (
+            (row and previous[row.route_id].get("scope") != route_scope(route))
+            or (not row and prior_brokers.intersection(route.brokers))
+        ):
+            continue
         if row:
-            if row.state in ("queued", "sending", "skipped", "bounced"):
+            if row.state in ("queued", "sending", "skipped", "bounced", "uncertain", *ATTENTION):
                 continue
             if not row.sent_at or at < row.sent_at + repeat:
                 continue
-        elif all(at < contacted.get(bid, -repeat) + repeat for bid in route.brokers):
+        elif any(at < contacted.get(bid, -repeat) + repeat for bid in route.brokers):
             continue  # The contact moved. This broker already has a current request.
         if row:
             close_task(db, row)  # The new request replaces any open question.
@@ -372,7 +454,12 @@ def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
             state="queued",
         )
         entry.encrypted = seal(
-            {"brokers": list(route.brokers), "names": list(route.names), "reply": None},
+            {
+                "brokers": list(route.brokers),
+                "names": list(route.names),
+                "scope": route_scope(route),
+                "reply": None,
+            },
             entry.context,
         )
         db.add(entry)
@@ -421,9 +508,12 @@ def note_reply(
     details["reply"] = reply_record
     row.encrypted = seal(details, row.context)
     row.reply_at = at
+    if row.state in ("uncertain", "sending"):
+        audit(db, None, row.profile_id, "autopilot.reply_held", row.id)
+        return False
     if row.state in ("skipped", "queued", "resolved"):
         return False
-    if outcome == "acknowledged" and row.state not in ("sent", "uncertain", "acknowledged"):
+    if outcome == "acknowledged" and row.state not in ("sent", "acknowledged"):
         return False
     if outcome == "bounced" and row.state in SETTLED + ATTENTION:
         return False
@@ -467,6 +557,11 @@ def counts(db: Session, pid: str) -> dict:
             .where(Outreach.profile_id == pid)
         )
     )
+    review = db.scalar(
+        select(func.count())
+        .select_from(Outreach)
+        .where(Outreach.profile_id == pid, Outreach.state.in_((*ATTENTION, "uncertain")))
+    )
     sent = db.scalar(
         select(func.count())
         .select_from(Outreach)
@@ -481,6 +576,7 @@ def counts(db: Session, pid: str) -> dict:
         "undelivered": states["bounced"] + states["uncertain"],
         "skipped": states["skipped"],
         "sent_ever": sent,
+        "review": review + states["bounced"],
     }
 
 
@@ -505,10 +601,12 @@ def overview(db: Session, profile: Profile) -> dict:
         "counts": counts(db, profile.id),
         "guided_done": sum(site["id"] in checks for site in priority),
         "guided_total": len(priority),
+        "held_routes": 0,
     }
     if result["enabled"]:
         try:
-            standing(db, profile)
+            plan, _, _ = standing(db, profile)
+            result["held_routes"] = len(set(plan["routes"]) - set(allowed_routes(plan)))
         except HTTPException as exc:
             result["review"] = exc.detail
     return result
@@ -557,7 +655,7 @@ def state(
         .where(Outreach.profile_id == profile.id)
         .order_by(Outreach.cycle.desc(), Outreach.due_at)
     ):
-        if row.route_id in seen:
+        if row.route_id in seen and row.state not in (*ATTENTION, "uncertain"):
             continue
         seen.add(row.route_id)
         details = unseal(row.encrypted, row.context)
@@ -567,12 +665,13 @@ def state(
                 "id": row.id,
                 "names": details["names"],
                 "group": route.group if route else None,
-                "mailbox": route.mailbox if route else None,
+                "mailbox": route.mailbox if route and matches_scope(row, route) else None,
                 "state": row.state,
                 "cycle": row.cycle,
                 "sent_at": row.sent_at,
                 "reminded_at": row.reminded_at,
                 "reply": details["reply"],
+                "can_escalate": row.state == "denied" or overdue(row, plan or {}, now()),
             }
         )
     states = [f["value"] for f in fields if f["kind"] == "state"]
@@ -581,7 +680,7 @@ def state(
         "address": mailbox_settings(box)["address"] if box else None,
         "mailbox_error": box.error if box else None,
         "checked_at": box.checked_at if box else None,
-        "plan": {k: v for k, v in plan.items() if k not in ("digest", "routes")} if plan else None,
+        "plan": {k: v for k, v in plan.items() if k in Plan.model_fields} if plan else None,
         "granted_at": grant.granted_at if grant else None,
         "fields": [
             {"id": f["id"], "kind": f["kind"], "value": _mask(f["kind"], f["value"])}
@@ -708,10 +807,21 @@ def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dic
     )
     plan["groups"] = sorted(set(plan["groups"]))
     plan["routes"] = _selected(plan["groups"])
+    plan["scope"] = {key: route_scope(routes.book()[key]) for key in plan["routes"]}
+    plan["existing"] = sorted({bid for r in routes.book().values() for bid in r.brokers})
     fields = _values(profile, plan["fields"])
     sender = mailbox_settings(box)["address"]
     plan["digest"] = digest(fields, sender, plan)
     return plan, fields, sender
+
+
+def _warm_start(db: Session, profile: Profile, sender: str) -> int:
+    """Editing a plan must not send an established mailbox back to the slow start."""
+    grant = db.get(Grant, profile.id)
+    if not grant:
+        return now()
+    old = terms(grant)
+    return warm_from(grant, old) if old.get("sender", sender) == sender else now()
 
 
 @router.post("/preview")
@@ -724,10 +834,11 @@ def preview(
     profile = ops.guard(db, _owner(db, user, body.profile_id))
     plan, fields, sender = _proposal(db, profile, body)
     rule = jurisdictions.get(plan["jurisdiction"])
+    started = _warm_start(db, profile, sender)
     return {
         "token": plan["digest"],
         "recipients": len(plan["routes"]),
-        "days": -(-len(plan["routes"]) // plan["daily"]),
+        "days": sending_days(len(plan["routes"]), plan, started, now()),
         "reminder_days": rule.response_days,
         "subject": subject_line("your-reference"),
         "letter": letter(("Example Broker",), fields, sender, jurisdiction=plan["jurisdiction"]),
@@ -742,9 +853,10 @@ def enable(
 ):
     _available()
     profile = ops.guard(db, _owner(db, user, body.profile_id))
-    plan, _, _ = _proposal(db, profile, body)
+    plan, _, sender = _proposal(db, profile, body)
     if plan["digest"] != body.token:
         raise HTTPException(409, "Something changed. Review the letter again before approving.")
+    plan |= {"sender": sender, "warm_from": _warm_start(db, profile, sender)}
     grant = db.get(Grant, profile.id)
     if not grant:
         grant = Grant(profile_id=profile.id, summary_at=now(), next_send_at=0)
@@ -754,7 +866,9 @@ def enable(
     # Requests queued under an earlier, wider approval must not go out.
     keep = allowed_routes(plan)
     for row in db.scalars(select(Outreach).filter_by(profile_id=profile.id, state="queued")):
-        if row.route_id not in keep:
+        if row.route_id not in keep or unseal(row.encrypted, row.context).get(
+            "scope"
+        ) != route_scope(keep[row.route_id]):
             db.delete(row)
     db.flush()
     enqueue(db, profile, plan, now())
@@ -791,6 +905,9 @@ def settle(
     db: Session = Depends(get_db, scope="function"),
 ):
     profile = _owner(db, user, body.profile_id)
+    if body.action == "retry":
+        profile = ops.guard(db, profile)
+        plan, _, _ = standing(db, profile)
     row = db.scalar(select(Outreach).filter_by(profile_id=profile.id, id=rid).with_for_update())
     if not row:
         raise HTTPException(404, "Request unavailable")
@@ -800,10 +917,37 @@ def settle(
         row.state = "resolved"
         close_task(db, row)
     elif body.action == "retry" and row.state in ("bounced", "skipped"):
+        route = allowed_routes(plan).get(row.route_id)
+        if (
+            not route
+            or paused(db, route)
+            or held_brokers(db, profile.id).intersection(route.brokers)
+        ):
+            raise HTTPException(
+                409, "Review the approved destinations, pauses and unresolved requests first."
+            )
+        if not matches_scope(row, route):
+            details = unseal(row.encrypted, row.context)
+            if (
+                plan["scope"].get(route.id) != route_scope(route)
+                or details["brokers"] != list(route.brokers)
+                or details["names"] != list(route.names)
+            ):
+                raise HTTPException(
+                    409,
+                    "The original scope changed. Leave this request on hold and review the current plan.",
+                )
+            # A legacy request may only be rebound to the same explicitly approved mailbox and brands.
+            row.encrypted = seal({**details, "scope": route_scope(route)}, row.context)
         row.state = "queued"
         row.attempts = 0
         row.due_at = now()
+        # A new send starts a new waiting period.
+        row.sent_at = row.reminded_at = None
         close_task(db, row)
+    elif body.action == "reopen" and row.sent_at and row.state in SETTLED:
+        # The reply was sorted wrongly. Wait for a real outcome, reminder included.
+        row.state = "acknowledged"
     else:
         raise HTTPException(409, "This request has already moved on. Refresh and try again.")
     audit(db, user.id, profile.id, "autopilot." + row.state, row.id)
@@ -826,6 +970,8 @@ def escalate(
     grant = db.get(Grant, profile.id)
     box = db.get(Mailbox, profile.id)
     plan = terms(grant) if grant else {}
+    if row.state != "denied" and not overdue(row, plan, now()):
+        raise HTTPException(409, "This broker still has time to answer.")
     fields = [f for f in identifiers(profile) if f["kind"] in SHAREABLE]
     try:
         person = full_name(fields)

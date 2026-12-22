@@ -12,6 +12,7 @@ class Match:
     score: int  # explainable sorting aid, never an authorization threshold
     signals: tuple[str, ...]
     conflicts: tuple[str, ...]
+    references: tuple[tuple[str, str], ...] = ()
 
 
 def _text(value: str) -> str:
@@ -111,7 +112,9 @@ def match(fields: list[dict], row: dict) -> Match:
 
     weights = {"email": 32, "phone": 28, "address": 22, "birth_year": 18, "city": 5, "state": 3}
     corroborators = set()
+    references = []
     score = 40 if exact else 18
+    unchecked = False
     for kind, weight in weights.items():
         value = row.get(kind)
         if not value:
@@ -122,6 +125,11 @@ def match(fields: list[dict], row: dict) -> Match:
             if f["kind"] == kind or (kind == "birth_year" and f["kind"] == "birth_date")
         ]
         if not comparisons:
+            if kind == "birth_year":
+                # Relatives can share a name, home and landline. Without an email match
+                # an unverifiable birth year leaves the decision to the owner.
+                unchecked = True
+                signals.append("birth_year_unchecked")
             continue
         candidate = _normalized(kind, value)
         matching = [f for f in comparisons if _normalized(kind, f["value"]) == candidate]
@@ -136,6 +144,7 @@ def match(fields: list[dict], row: dict) -> Match:
         ):
             conflicts.append(kind)
             continue
+        references.extend((kind, f["reference"]) for f in valid if "reference" in f)
         if kind == "address" and all(f.get("to_year") for f in valid):
             signals.append("historical_address")
         else:
@@ -146,7 +155,12 @@ def match(fields: list[dict], row: dict) -> Match:
 
     if conflicts:
         return Match("rejected", 0, tuple(signals), tuple(conflicts))
-    strong = exact and len(corroborators) >= 2 and bool({"email", "phone"} & corroborators)
+    contact = "email" in corroborators or ("phone" in corroborators and not unchecked)
+    strong = exact and contact and len(corroborators) >= 2
     return Match(
-        "confirmed" if strong else "possible", min(99 if strong else 69, score), tuple(signals), ()
+        "confirmed" if strong else "possible",
+        min(99 if strong else 69, score),
+        tuple(signals),
+        (),
+        tuple(references) if strong else (),
     )

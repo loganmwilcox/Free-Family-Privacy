@@ -94,6 +94,8 @@ class File:
 
     def save(self, db: Session, event: str, at: int, **evidence):
         c = self.case
+        if not c.sequence:
+            self.data["individual_references"] = True
         c.sequence += 1
         c.updated_at = at
         self.data.setdefault("urls", [])
@@ -109,7 +111,7 @@ class File:
                 # Copy source URLs only on fresh observations. Failed checks
                 # and owner reports must not extend retention of stale URLs.
                 "urls": self.data["urls"]
-                if event in {"matched", "reappeared", "owner_observation"}
+                if event in {"matched", "reappeared", "owner_observation", "owner_reappeared"}
                 else [],
                 **evidence,
             },
@@ -118,6 +120,60 @@ class File:
         db.add(row)
         audit(db, None, c.profile_id, "case." + event, c.id)
         db.flush()
+
+
+def upgrade_references(db, at):
+    """Convert cumulative owner URL lists using only provable first appearances.
+
+    A missing prefix of the history gives no date for the oldest retained list.
+    An additional URL in the next list can still be dated. Never guess a later
+    timestamp from a different sighting. Preserve the encrypted event metadata.
+    """
+    from app.identity import Profile
+
+    for c, days in db.execute(
+        select(Case, Profile.retention_days)
+        .join(Profile, Case.profile_id == Profile.id)
+        .order_by(Case.id)
+        .with_for_update(of=Case)
+    ):
+        file = File.load(c)
+        d = file.data
+        if d.get("source") != "owner" or d.get("individual_references"):
+            continue
+        cutoff = at - days * 86400
+        dated = {}
+        previous = set()
+        known = True
+        sequence = 0
+        for row in db.scalars(select(Evidence).filter_by(case_id=c.id).order_by(Evidence.sequence)):
+            if row.sequence != sequence + 1:
+                known = False
+                dated.clear()
+            sequence = row.sequence
+            context = _evidence_context(c, row)
+            event = unseal(row.payload, context)
+            if event["event"] in {"dispute", "evidence_expired"}:
+                known = True
+                previous.clear()
+                dated.clear()
+            if event["event"] not in {"owner_observation", "owner_reappeared"}:
+                continue
+            current = set(event.get("urls", []))
+            delta = current - previous if known and row.at >= cutoff else set()
+            if len(delta) != 1:
+                delta.clear()
+            dated = {k: v for k, v in dated.items() if k in current}
+            dated.update(dict.fromkeys(delta, row.at))
+            previous, known = current, True
+            if current != delta:
+                event["urls"] = sorted(delta)
+                row.payload = seal(event, context)
+        d["urls"] = [u for u in d["urls"] if u in dated]
+        d["observed_urls"] = {u: dated[u] for u in d["urls"]}
+        d["individual_references"] = True
+        d.pop("checks", None)
+        file.save(db, "listing_dates_reviewed", at)
 
 
 def by_broker(db: Session, profile_id: str, broker_id: str, at: int) -> File:

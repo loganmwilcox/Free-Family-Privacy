@@ -190,3 +190,19 @@ def test_event_order_survives_same_second_transition():
         dict(id="case", history=[dict(at=t, exposure="confirmed"), dict(at=t, exposure="absent")])
     ]
     assert ops.trend(states)[0]["active"] == 0
+
+
+def test_damaged_case_does_not_block_other_profiles(db, profile):
+    import secrets
+
+    from app import auth, identity
+
+    row = cases.record(db, profile, "spokeo", {"url": "https://spokeo.com/synthetic"}, now())
+    row.payload = "bad"
+    other = auth.create_user(db, "another", secrets.token_urlsafe(24))
+    pid = db.scalar(select(identity.Profile.id).filter_by(owner_id=other.id))
+    db.commit()
+    work.heartbeat(db, now())
+    assert db.scalar(select(Task).filter_by(profile_id=profile.id, kind="health"))
+    assert db.scalar(select(Job).filter_by(profile_id=pid, kind="report"))
+    assert db.scalar(select(Job).filter_by(profile_id=profile.id, kind="retention"))

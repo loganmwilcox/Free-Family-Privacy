@@ -14,14 +14,14 @@ from app.config import settings
 def test_pinned_inventory_reconciliation_and_maturity():
     records = registry.load_catalog()
     report = registry.coverage(records)
-    assert len(records) == len({r["id"] for r in records}) == 2160
+    assert len(records) == len({r["id"] for r in records}) == 2161
     assert report["tiers"] == {
         "Core": 162,
         "Extended": 179,
         "Ultimate": 80,
         "Expanded Reach": 227,
         "Custom Removals": 303,
-        "Additional": 1208,
+        "Additional": 1209,
         "Historical": 1,
     }
     assert report["sources"] == {
@@ -30,6 +30,7 @@ def test_pinned_inventory_reconciliation_and_maturity():
         "historical": 2,
         "reconstruction": 10,
         "cppa-2026": 42,
+        "company": 1,
     }
     assert report["capabilities"]["researched"] == 40
     for field in set(registry.CAPABILITIES) - {"cataloged", "researched", "unsupported"}:
@@ -170,7 +171,7 @@ Spokeo,spokeo.com,Ultimate,,https://unrelated.test/claim,,true,true,other
     path.write_bytes(data)
     monkeypatch.setattr(settings, "catalog_file", str(path))
     assert registry.reconcile("Synthetic Site") == local["id"]
-    assert len(registry.load_catalog()) == 2161
+    assert len(registry.load_catalog()) == 2162
     assert registry.get_broker("spokeo")["opt_out_url"] is None
     # No mutable caller reference or unreviewed hot update.
     registry.get_broker("spokeo")["sources"].clear()
@@ -305,5 +306,26 @@ def test_broker_api_real_reference_queues_local_review_only(client, db, monkeypa
     assert client.post("/api/scan", json=body).status_code == 409
     state = client.get("/api/state").json()
     assert all("claims" not in item for item in state["brokers"])
-    assert len([r for r in state["brokers"] if r["tier"] != "Synthetic"]) == 2160
+    assert len([r for r in state["brokers"] if r["tier"] != "Synthetic"]) == 2161
     assert not state["cases"]
+
+
+def test_company_identity_and_catalog_disambiguation():
+    from app import routes
+
+    broker = registry.get_broker("happierleads")
+    assert broker["sources"] == ["company:happierleads"]
+    assert registry.reconcile("Happierleads", "happierleads.com") == broker["id"]
+    assert registry.reconcile("MaxPreps", "maxpreps.com") == "optery-29484"
+    assert broker["unsupported"] and broker["contact_status"] == "quarantined"
+    assert not broker["opt_out_url"] and not broker["contact_validated"]
+    assert all(broker["id"] not in r.brokers for r in routes.book().values())
+    assert all(broker["id"] != site["id"] for site in routes.guided())
+    assert routes.summary()["brokers_reachable"] == 1345
+    index = registry._bundled()
+    assert all(len(ids) == 1 for ids in index.brands.values())
+    for key, ids in index.names.items():
+        if len(ids) > 1:
+            assert registry.reconcile(key) is None
+            for bid in ids:
+                assert "ambiguous_name" in index.records[bid]["conflicts"]

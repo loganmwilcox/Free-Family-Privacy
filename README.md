@@ -8,64 +8,137 @@
 <br><br>
 
 [![CI](https://github.com/loganmwilcox/Free-Family-Privacy/actions/workflows/ci.yml/badge.svg)](https://github.com/loganmwilcox/Free-Family-Privacy/actions/workflows/ci.yml)
-![Brokers reachable](https://img.shields.io/badge/brokers_reachable-1%2C346-104ef7)
+![Catalog entries with routes](https://img.shields.io/badge/entries_with_routes-1%2C345-104ef7)
 ![Self-hosted](https://img.shields.io/badge/self--hosted-Docker-104ef7)
 [![License](https://img.shields.io/badge/license-free_for_noncommercial_use-104ef7)](LICENSE.md)
 ![Telemetry](https://img.shields.io/badge/telemetry-none-0a8f63)
 
-**[Install](#install)** · **[How it works](#how-it-works)** · **[Coverage](#coverage)** · **[Privacy](#your-data-stays-yours)** · **[FAQ](#faq)**
+### **[Set it up](#set-it-up)** · **[How it works](#how-it-works)** · **[Is it safe?](#your-data-stays-yours)** · **[Questions](#questions)**
 
 </div>
 
-Data brokers collect your name, address, phone number and relatives, then sell them. Family Privacy asks them to stop, keeps track of who answered, and asks again when it is time.
+**Data brokers** are companies that collect your name, address, phone number and relatives, then sell them. That is how strangers, scammers and spam callers find you.
 
-It runs on a computer you own. There is no account to create with us and no subscription.
+**Family Privacy asks them to stop.** It emails about 900 broker contacts for you, reads the answers, reminds the ones who ignore you, and asks again every six months.
+
+You approve one letter. It does the rest from a computer in your home. No subscription, and no account with us.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/autopilot-dark.webp">
+  <img src="docs/images/autopilot-light.webp" alt="The Autopilot page shows how many requests were attempted, settled, waiting or need you, with a checklist of quick opt-outs." width="100%">
+</picture>
+
+<sub>All pictures show the built-in demo, with invented people.</sub>
 
 > [!NOTE]
-> **Early release.** The full cycle is tested against a local mail server, not yet against live brokers at scale. If you pay for a removal service today, keep it until you have compared results.
+> **This is an early release.** Everything is tested with invented people and local mail servers. It has not yet been measured against real brokers. If you pay for a removal service, keep it until you have compared the two.
 
-## What it does
+## What you get
 
 | | |
 | --- | --- |
-| 🚀 **Approve once** | Read the exact letter, optionally cite your state or regional privacy law (20 US states + EU/UK GDPR + Canada), and start. Requests go out from your own email address with automatic warm-up. |
-| 📬 **Reads replies — even when subjects change** | Answers are sorted into done, no record, waiting, or needs you across Inbox and Spam, with plain-English summaries, expiring confirmation alerts, and portal links. |
-| ✨ **Optional AI boost (off by default)** | Connect local Ollama or bring your own API key for Google Gemini, ChatGPT (OpenAI), or Claude to summarize tricky replies. Personal details are scrubbed locally before cloud calls. |
-| 🔔 **Zero-PII phone alerts** | Optional push notifications (ntfy, Pushover, Discord, Slack, or webhook) ping you when a confirmation link arrives — sending counts only, never personal or broker details. |
-| 🔁 **Keeps going** | Automatic reminders after the statutory window (30–45 days), 1-click follow-up/appeal drafts, and a fresh round every six months because brokers buy data again. |
-| ✅ **Handles the holdouts** | People-search sites with web forms are ranked with a 1-click quick-copy bar, plus a tracker for free official opt-outs (California DROP, Google Results About You, OptOutPrescreen, LexisNexis, Acxiom, Do Not Call). |
-| 👨‍👩‍👧 **Made for a household** | Each adult gets a separate, encrypted profile. Nobody can open another person's details, not even the administrator. |
+| 🚀 **Approve once** | Read the exact letter, choose what it shares, and press start. It goes out slowly from your own email address. |
+| 📬 **Answers, sorted** | Replies become *done*, *no record*, *waiting* or *needs you*. |
+| 🔁 **It keeps asking** | One reminder if nobody answers, then a new round every six months. |
+| ✅ **Help with the stubborn sites** | Some people-search sites only accept their own web form. You get a short list with direct links and your details ready to paste. |
+| 👀 **Watch for returns** | Record what you find on a site. If a listing comes back later, the app tells you. |
+| 👨‍👩‍👧 **Made for a household** | Each adult has a private profile. Nobody else can open it in the app, not even the administrator. |
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/requests-dark.webp">
-  <img src="docs/images/requests-light.webp" alt="A list of requests. Each broker is marked done, no record, received, sent or needs you." width="100%">
-</picture>
+<details>
+<summary><b>More, if you want it</b></summary>
 
-<sub>Screenshots show the built-in demo, with invented people and brokers.</sub>
+<br>
 
-## Install
+- **Alerts** by email, ntfy, Pushover, Discord, Slack or webhook. They hold a count and nothing else.
+- **[Browser helper](extension/README.md)** that types your details into a form. You solve the CAPTCHA and submit.
+- **Your legal rights**, cited in the letter if you choose. Covers 20 US states, the EU, the UK and Canada.
+- **Search engines and other websites**, with checklists, drafts and deadlines.
+- **Reports** for one or three months as a PDF, with counts only.
+- **Optional AI summaries** of confusing replies, with a local model or your own key. Off unless you turn it on.
+- **Local assistant connection (MCP)** that can read counts and nothing more. Off unless you turn it on.
 
-You need [Docker](https://docs.docker.com/get-docker/) on Linux, macOS, or Windows with WSL 2. Pick a computer that is on most days.
+</details>
+
+## Set it up
+
+Allow about 20 minutes. You need a computer that is on most days, an email address, and an authenticator app on your phone, such as Google Authenticator or 1Password.
+
+### Step 1 · Install Docker
+
+Docker is a free program that runs the app in its own sealed box.
+
+<details>
+<summary><b>🪟 Windows</b></summary>
+
+<br>
+
+1. Click **Start**, type `PowerShell`, right-click it and choose **Run as administrator**. Paste this, press Enter and restart when asked.
+
+   ```sh
+   wsl --install
+   ```
+
+2. After the restart a window named **Ubuntu** opens. Choose a username and password for it. The password stays invisible while you type.
+3. Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) and open it.
+4. In Docker Desktop, open **Settings → Resources → WSL integration**, turn on **Ubuntu** and choose **Apply**.
+5. Use the **Ubuntu** window, not PowerShell, for everything below.
+
+</details>
+
+<details>
+<summary><b>🍎 Mac</b></summary>
+
+<br>
+
+1. Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/). Choose **Apple silicon** or **Intel** to match your Mac. The Apple menu → **About This Mac** tells you which.
+2. Open Docker Desktop and wait until it says it is running.
+3. Press **⌘ + Space**, type `Terminal` and press Enter. Use this window for everything below.
+
+If your Mac offers to install *command line developer tools*, accept, wait for it to finish and run the command again.
+
+</details>
+
+<details>
+<summary><b>🐧 Linux</b></summary>
+
+<br>
+
+1. Install [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin, and `git`.
+2. [Let your user run Docker without sudo](https://docs.docker.com/engine/install/linux-postinstall/), then sign out and in again.
+
+</details>
+
+### Step 2 · Install Family Privacy
+
+Copy these lines one at a time, paste each into the window and press Enter.
 
 ```sh
 git clone https://github.com/loganmwilcox/Free-Family-Privacy.git
+```
+```sh
 cd Free-Family-Privacy
+```
+```sh
 ./setup.sh
 ```
 
-The script builds the app, creates your encryption keys, starts everything and asks for a username and password. Then open **http://127.0.0.1:3101**.
+The first time takes a few minutes. Then it asks for a username and a passphrase of at least 12 characters. The passphrase stays invisible while you type.
 
-**Finish in the app:**
+When you see **Ready**, open **<http://127.0.0.1:3101>** in your browser.
 
-1. **Sign in** and scan the QR code with an authenticator app.
+### Step 3 · Turn it on
+
+1. **Sign in** and scan the square code with your authenticator app.
 2. **Open Autopilot** and enter your name, city and state.
-3. **Connect an email address** with an app password. A free address used only for this keeps your inbox quiet.
-4. **Read the letter and approve it.** You can close the tab.
+3. **Connect an email address.** You need an *app password*, which is a separate password only for this app. The table below shows where to get one. A new, free address keeps your normal inbox quiet.
+4. **Read the letter and approve it.** That is it. You can close the browser.
 
-After that, set aside about 80 minutes for the 20 web-form sites. You can split it up, and the app remembers where you stopped.
+Letters go out over about four weeks, so nobody mistakes you for a spammer. When you have a spare half hour, work through the short list of **Quick opt-outs**.
 
 > [!IMPORTANT]
-> Copy the `.private` folder somewhere safe and offline. Backups cannot be opened without it.
+> **Copy the `.private` folder to a USB stick and keep it somewhere safe.** It holds your keys. Without it, nobody can open your backups, including you.
+>
+> To find it, run `explorer.exe .` on Windows or `open .` on a Mac. On a Mac, press **⌘ + Shift + .** to show hidden folders.
 
 <details>
 <summary><b>Which email providers work?</b></summary>
@@ -91,7 +164,26 @@ After that, set aside about 80 minutes for the 20 web-form sites. You can split 
 ./tools/demo.sh
 ```
 
-This opens a made-up household at http://127.0.0.1:3101. It cannot send anything. Do not enter real details, because anyone using the computer can open it.
+This opens a made-up household at http://127.0.0.1:3101. It cannot send anything. Do not enter real details, because anyone using the computer can open it. It needs Python 3, and it uses the same address as the real app, so run one at a time.
+
+</details>
+
+<details>
+<summary><b>Something went wrong?</b></summary>
+
+<br>
+
+| You see | Do this |
+| --- | --- |
+| `Docker is not running` | Open Docker Desktop, wait a minute, then run `./setup.sh` again |
+| `git: command not found` | On Ubuntu run `sudo apt update && sudo apt install -y git` |
+| `Run this as your normal user` | Leave out `sudo` |
+| `port is already allocated` | Another program, or the demo, uses that address. Close it and run `./setup.sh` again |
+| The page does not open | Type `http://`, not `https://`. Check that Docker Desktop is running |
+| The email password is refused | Use an app password, not your normal one |
+| The sign-in code is refused | Set the clock on your phone and computer to automatic |
+
+`./setup.sh` is safe to run as often as you like. It never deletes your data. Still stuck? [Read the full guide](docs/deployment/install.md) or [ask for help](https://github.com/loganmwilcox/Free-Family-Privacy/issues). Leave out personal details, because issues are public.
 
 </details>
 
@@ -99,6 +191,8 @@ This opens a made-up household at http://127.0.0.1:3101. It cannot send anything
 <summary><b>Everyday commands</b></summary>
 
 <br>
+
+Open the same window as during setup and type `cd Free-Family-Privacy` first.
 
 | To | Run |
 | --- | --- |
@@ -129,6 +223,13 @@ Your approval covers one exact letter. If you change a detail that is in it, sen
 <img src="docs/images/approve.webp" alt="The approval window shows the full letter and the number of recipients before anything is sent." width="460">
 </div>
 
+Every request stays in one list, so you can always see who answered.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/requests-dark.webp">
+  <img src="docs/images/requests-light.webp" alt="A list of requests. Each broker is marked done, no record, received, sent or needs you." width="100%">
+</picture>
+
 ## Coverage
 
 | Route | Reach | On by default |
@@ -137,28 +238,28 @@ Your approval covers one exact letter. If you change a detail that is in it, sen
 | **Corroborated brokers.** Privacy mailbox on the broker's own domain, found in two directories | 47 contacts | ✅ |
 | **Extended reach.** Privacy mailbox on the broker's own domain, found in one directory | 356 contacts | ✅ |
 | **European brokers** | 81 contacts | Your choice |
-| **Guided web forms.** 20 priority sites plus a longer list | 247 sites | Checklist |
+| **Guided web forms.** 19 priority sites plus a longer list | 246 sites | Checklist |
 | **California DROP.** The state's own service for California residents, linked in the app | 600+ brokers | Link |
 
-One contact often covers several brands. Together, the mail and guided routes reach **1,346 of the 2,160 brokers** in the catalog. The rest have no usable contact yet. [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
+One contact often covers several brands. The catalog has **2,161 entries**, and **1,345** of them have an email contact or a guided form. None has been tried live yet, so there are no success rates to show. See [what each number rests on](docs/release-qualification.md#broker-coverage-by-evidence). Missing a broker? [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
 
 ## Your data stays yours
 
-- **Encrypted at rest.** Names, addresses, passwords and history are sealed with a key that only your computer has.
-- **One way out.** The app and database have no internet access. A separate mail process does, and its code connects only to your mail provider.
+- **Encrypted at rest.** Names, addresses, passwords and history are sealed with a key that stays on your computer. Someone who controls that computer could still read them, so turn on disk encryption.
+- **One way out.** The app and database have no internet access. A separate mail service does, and its code connects only to your mail provider and to an AI or alert service you turn on. The local assistant connection has no tool that sends anything.
 - **You choose what is shared.** Phone numbers and street addresses stay out of the letter unless you tick them.
-- **Nobody is watching.** No telemetry, no analytics. AI is off by default; if you opt in with a cloud API key (Gemini, OpenAI, or Claude), your personal details are scrubbed locally before sending.
+- **Nobody is watching.** No telemetry, no analytics. AI is off by default; if you opt in with a cloud API key (Gemini, OpenAI, or Claude), your saved details are removed from each reply before it is sent. This is best effort, so a nickname or a relative's name can get through.
 - **Replies are treated as hostile.** Links are never opened and attachments are never read.
 - **A stop button that works.** Pause one person, one broker or everything.
 
 Read the [threat model](docs/security/threat-model.md) for the details and the remaining risks.
 
-## FAQ
+## Questions
 
 <details>
 <summary><b>Does "done" mean my data is gone?</b></summary>
 <br>
-It means the broker said so. The app cannot look inside a broker's database. For people-search sites, search for yourself a few weeks later.
+It means the broker said so. The app cannot look inside a broker's database. For people-search sites, search for yourself a few weeks later and record what you see under <b>Brokers</b>. If the listing is still there, the case opens again.
 </details>
 
 <details>
@@ -168,9 +269,21 @@ Yes, some will not have a record of you. That is true of any removal service tha
 </details>
 
 <details>
-<summary><b>Why can't it fill in the web forms for me?</b></summary>
+<summary><b>Why can't it submit the web forms for me?</b></summary>
 <br>
-Most of those sites use a CAPTCHA to block automation, and several forbid it in their terms. The app takes you to the right page instead and reminds you when to check again.
+Most of those sites use a CAPTCHA to block automation, and several forbid it in their terms. The app takes you to the right page and reminds you when to check again. The optional [browser helper](extension/README.md) types your details. You solve the CAPTCHA and submit.
+</details>
+
+<details>
+<summary><b>Does it search the internet for me?</b></summary>
+<br>
+No. Most people-search sites block automated visits. The app prepares a private checklist, you look, and it remembers the result and tells you when to look again.
+</details>
+
+<details>
+<summary><b>What does it cost?</b></summary>
+<br>
+Nothing. If you connect a paid AI service, that company bills you directly.
 </details>
 
 <details>
@@ -196,10 +309,11 @@ Each adult should have their own account and approve their own letter. The app d
 | Topic | Read |
 | --- | --- |
 | Setting up | [Installation](docs/deployment/install.md) · [Autopilot](docs/operations/autopilot.md) · [Backup, restore and troubleshooting](docs/operations/recovery.md) |
-| Coming from Optery | [Import and compare your report](docs/migration/optery.md) |
+| Switching or comparing | [Import a report from another service](docs/migration/importing.md) |
+| Using it | [Checks, reports and the local assistant](docs/operations/privacy-operations.md) |
 | Security | [Report a problem](SECURITY.md) · [Threat model](docs/security/threat-model.md) · [Privacy impact](docs/privacy/impact.md) |
 | Brokers | [How contacts qualify](docs/brokers/coverage.md) · [Data sources](app/catalog/README.md) |
-| Development | [Architecture](docs/architecture/system.md) · [Tests](docs/testing/validation.md) · [Status and roadmap](docs/implementation-ledger.md) · [Changes](CHANGELOG.md) |
+| Development | [Architecture](docs/architecture/system.md) · [Tests](docs/testing/validation.md) · [What is proven](docs/release-qualification.md) · [Status and next steps](docs/implementation-ledger.md) · [Changes](CHANGELOG.md) |
 
 ## Contributing
 

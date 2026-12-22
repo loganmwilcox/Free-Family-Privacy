@@ -1,6 +1,7 @@
 """Encrypted snapshots are portable only to a new, stopped installation."""
 
 import base64
+import json
 import os
 import secrets
 import stat
@@ -13,7 +14,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
-from app import auth, backup, cases, demo, identity, operations, scheduler
+from app import auth, autopilot, backup, cases, demo, identity, operations, scheduler
 from app import db as database
 from app.config import settings
 from app.db import Audit, now, uid
@@ -196,3 +197,33 @@ def test_schedule_never_overwrites_or_expires_on_failure(db, keys, tmp_path, mon
     with pytest.raises(ValueError):
         backup.scheduled(target)
     assert first.read_bytes() == saved and len(list(target.iterdir())) == 2
+
+
+@pytest.mark.parametrize("damage", [None, "extra", "partial"])
+def test_archive_from_before_additive_columns_restores(db, archive, fresh, damage):
+    """Rewrites a current archive into the 0.3.0 layout: fewer tables and columns."""
+    from app.crypto import seal
+
+    payload = json.loads(backup._box().decrypt(archive.read_bytes()))
+    tables = payload["tables"]
+    for name in ("case_captures", "catalog_baselines"):
+        del tables[name]
+    pid = tables["profiles"][0]["id"]
+    box = dict(profile_id=pid, revision="r", status="ok", error=None, cursor=5, validity=7)
+    box |= dict(retry_at=0, checked_at=None, encrypted=seal({"address": "a@b.test"}, "x"))
+    if damage == "extra":
+        box["surprise"] = 1
+    if damage == "partial":
+        box["spam_cursor"] = 0
+    tables["mailboxes"] = [box]
+    archive.write_bytes(backup._box().encrypt(json.dumps(payload).encode()))
+    if damage:
+        with pytest.raises(ValueError, match="Unexpected fields"), fresh.begin() as restored:
+            backup.restore(restored, archive)
+        return
+    with fresh.begin() as restored:
+        backup.restore(restored, archive)
+    with fresh() as restored:
+        row = restored.get(autopilot.Mailbox, pid)
+        assert (row.spam_validity, row.spam_cursor, row.cursor) == (None, 0, 5)
+        assert row.status == "failed" and row.error == "restored"

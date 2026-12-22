@@ -3,7 +3,9 @@
 set -eu
 umask 077
 export FP_DEMO_TAG=synthetic-demo COMPOSE_PROFILES=""
-export FP_UID="$(id -u)" FP_GID="$(id -g)"
+FP_UID=$(id -u)
+FP_GID=$(id -g)
+export FP_UID FP_GID
 if [ "$FP_UID" -eq 0 ]; then
   echo "Run as a non-root Docker operator." >&2
   exit 1

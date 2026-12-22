@@ -159,7 +159,7 @@ def current_user(request: Request, db: Session = Depends(get_db, scope="function
     ):
         raise HTTPException(403, "Enroll an authenticator before accessing household data")
     # Background checks for session or delegation expiry must not keep a browser unlocked.
-    polling = request.url.path == "/api/session" or (
+    polling = request.url.path in ("/api/session", "/api/autopilot", "/api/household") or (
         request.url.path == "/api/state"
         and request.query_params.get("profile_id", own_profile_id) != own_profile_id
     )

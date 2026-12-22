@@ -83,3 +83,21 @@ def test_recombined_former_name_is_only_a_hint(fields):
 def test_malformed_candidates_are_rejected_without_truncation(fields):
     assert match(fields, {**PERSON, "birth_year": "1985?"}).status == "rejected"
     assert match(fields, {**PERSON, "name": "Avery Bennett" + " " * 513}).status == "rejected"
+
+
+def test_listed_birth_year_the_vault_cannot_check_never_confirms(fields):
+    """A parent and adult child can share a name, home address and landline."""
+    relative = {
+        "name": "Avery Bennett",
+        "phone": "2025550173",
+        "address": "100 Example Lane",
+        "birth_year": "1958",
+    }
+    assert match(fields, relative).status == "rejected"
+    unknown = [f for f in fields if f["kind"] != "birth_date"]
+    result = match(unknown, relative)
+    assert result.status == "possible" and "birth_year_unchecked" in result.signals
+    known = {**relative, "email": "avery@example.test"}
+    assert match(unknown, known).status == "confirmed"  # An email address is personal.
+    del relative["birth_year"]
+    assert match(unknown, relative).status == "confirmed"

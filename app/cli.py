@@ -91,13 +91,17 @@ def main():
                 sys.exit(2)
             print("Account created. Sign in to set up your authenticator app.")
             return
-        if args.cmd == "commission" and settings.demo:
-            demo.household(db)
+        if args.cmd == "commission":
+            from app.workflows.store import upgrade_references
+
+            upgrade_references(db, now())
+            if settings.demo:
+                demo.household(db)
         if args.cmd == "support":
             print(
                 json.dumps(
                     dict(
-                        version="0.3.0",
+                        version="0.4.0",
                         demo=settings.demo,
                         engine=db.get_bind().dialect.name,
                         controls=settings.controls,

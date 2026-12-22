@@ -16,6 +16,7 @@ from app.db import audit, now, uid
 from app.identity import Profile
 from app.models import Domain, Job
 from app.operations import DAY
+from app.registry import HOLDS
 
 LEASE = 180
 MAX_FAILURES = 3
@@ -37,6 +38,7 @@ def schedule(db, profile, at):
         ("deadlines", None, DAY),
         ("retention", None, DAY),
         ("report", None, 30 * DAY),
+        ("quarterly_report", None, 90 * DAY),
         ("catalog_review", None, 30 * DAY),
         ("private_review", None, 90 * DAY),
     ]
@@ -44,18 +46,37 @@ def schedule(db, profile, at):
         plans.append(("inbox", None, 900))
     tracked = {c.broker_id: c for c in db.scalars(select(Case).filter_by(profile_id=profile.id))}
 
+    from app.workflows.store import File
+
+    synthetic = {b["id"] for b in demo_brokers()} if settings.demo else set()
+    watches = {}
+    if profile.authorized and not profile.suspended:
+        for bid, case in tracked.items():
+            if bid in synthetic:
+                continue
+            try:
+                watches[bid] = File.load(case).data.get("monitor", "default")
+            except ValueError:
+                # A damaged case has no usable consent. Continue unrelated schedules.
+                watches[bid] = "off"
+                ops.task(db, profile.id, "health", bid, case.id)
+
     def interval(bid):
+        if watches.get(bid) in CHECKS:
+            return CHECKS[watches[bid]]
         case = tracked.get(bid)
         if profile.frequency == "monthly" and case and case.exposure in ("confirmed", "reappeared"):
             return 7 * DAY
         return CHECKS[profile.frequency]
 
-    synthetic = {b["id"] for b in demo_brokers()} if settings.demo else set()
     plans.extend(("discovery", bid, interval(bid)) for bid in sorted(synthetic))
     manual = [
         bid
         for bid, case in tracked.items()
-        if bid not in synthetic and case.progress != "dismissed"
+        if bid not in synthetic
+        and bid not in HOLDS
+        and case.progress != "dismissed"
+        and watches.get(bid) != "off"
     ]
     if not manual and not settings.demo:
         plans.append(("manual_review", None, CHECKS[profile.frequency]))
@@ -66,6 +87,12 @@ def schedule(db, profile, at):
     )
     if not profile.authorized or profile.suspended:
         plans = [("retention", None, DAY)]
+    else:
+        from app.discovery import review_catalog
+        from app.models import CatalogBaseline
+
+        if not db.get(CatalogBaseline, profile.id):
+            review_catalog(db, profile)
     current = {job.key: job for job in db.scalars(select(Job).filter_by(profile_id=profile.id))}
     keep = set()
     for kind, bid, interval in plans:
@@ -103,7 +130,11 @@ def heartbeat(db, at):
     if system.stopped:
         return
     for profile in db.scalars(select(Profile).where(Profile.synthetic == settings.demo)):
-        schedule(db, profile, at)
+        try:
+            with db.begin_nested():
+                schedule(db, profile, at)
+        except ValueError:
+            ops.task(db, profile.id, "health", reference="schedule")
 
 
 def claim(db, at):
@@ -167,13 +198,16 @@ def _run(db, profile, job, at, batch):
         c = cases.scan(db, profile, job.broker_id, at)
         if c.health in ("broken", "failed"):
             return False
-    elif job.kind == "report":
-        ops.report(db, profile)
+    elif job.kind in {"report", "quarterly_report"}:
+        ops.report(db, profile, 90 if job.kind == "quarterly_report" else 30)
     elif job.kind == "inbox":
         mail.process(db, profile, batch)
     elif job.kind == "retention":
         ops.purge(db, profile)
     elif job.kind == "catalog_review":
+        from app.discovery import review_catalog
+
+        review_catalog(db, profile)
         ops.task(db, profile.id, "catalog")
     elif job.kind in ("manual_review", "private_review"):
         kind = "access" if job.kind == "private_review" else "manual_discovery"
@@ -181,7 +215,14 @@ def _run(db, profile, job, at, batch):
             case = db.scalar(
                 select(cases.Case).filter_by(profile_id=profile.id, broker_id=job.broker_id)
             )
-            if not case or case.progress == "dismissed":
+            from app.workflows.store import File
+
+            if (
+                not case
+                or case.broker_id in HOLDS
+                or case.progress == "dismissed"
+                or File.load(case).data.get("monitor") == "off"
+            ):
                 return
             ops.task(db, profile.id, kind, case.broker_id, case.id)
         else:

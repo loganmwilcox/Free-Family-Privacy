@@ -21,6 +21,12 @@ from app.operations import installation
 
 MAX_BYTES = 100 * 1024 * 1024
 FORMAT = "family-privacy/1"
+# Columns added since 0.3.0 with the value their migration gives an existing row.
+# An older archive may lack all of a table's additions, never some of them.
+ADDED = {
+    "mailboxes": {"spam_validity": None, "spam_cursor": 0},
+    "notification_configs": {"owed": 0, "urgent": False},
+}
 
 
 def _box():
@@ -31,7 +37,11 @@ def _box():
 
 
 def tables():
-    return [table for table in Base.metadata.sorted_tables if table.name != "web_sessions"]
+    return [
+        table
+        for table in Base.metadata.sorted_tables
+        if table.name not in {"web_sessions", "assistant_grants"}
+    ]
 
 
 def snapshot(db, path: Path):
@@ -72,6 +82,10 @@ def restore(db, path: Path):
     if len(token) > 2 * MAX_BYTES:
         raise ValueError("Archive too large")
     data = json.loads(_box().decrypt(token))
+    # A pre-operations archive lacks exactly these additive, initially empty tables.
+    additive = {"case_captures", "catalog_baselines"}
+    if set(data["tables"]) == {t.name for t in tables()} - additive:
+        data["tables"].update({name: [] for name in additive})
     if (
         data["format"] != FORMAT
         or data["demo"] != settings.demo
@@ -83,6 +97,8 @@ def restore(db, path: Path):
             raise ValueError("Restore requires a fresh migrated database")
     for table in tables():
         rows = data["tables"][table.name]
+        added = ADDED.get(table.name, {})
+        rows = [r if added.keys() & r.keys() else {**r, **added} for r in rows]
         if any(set(r) != set(table.columns.keys()) for r in rows):
             raise ValueError("Unexpected fields in backup")
         if rows:
@@ -102,6 +118,9 @@ def restore(db, path: Path):
         .values(status="dead", last_error="review_after_restore", lease=None, lease_until=None)
     )
     db.execute(update(Domain).values(lease=None, available=0))
+    from app.workflows.store import upgrade_references
+
+    upgrade_references(db, now())
     autopilot.after_restore(db)
     ai.after_restore(db)
     notify.after_restore(db)

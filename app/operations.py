@@ -32,6 +32,7 @@ def installation(db: Session, *, lock=False, create=False) -> Installation:
 def guard(db, profile, broker_id=None, *, lock=True):
     from app.cases import scope
     from app.identity import Profile
+    from app.registry import HOLDS
 
     system = installation(db, lock=lock)
     if lock:
@@ -45,6 +46,8 @@ def guard(db, profile, broker_id=None, *, lock=True):
     ):
         raise HTTPException(409, "Processing is paused or consent is missing")
     paused = set(json.loads(system.paused))
+    if broker_id in HOLDS:
+        raise HTTPException(409, HOLDS[broker_id])
     if broker_id and paused.intersection(scope(broker_id)):
         raise HTTPException(409, "Broker processing is paused")
     return profile
@@ -99,6 +102,12 @@ def broker(bid):
 
 
 INSTRUCTIONS = {
+    "new_broker": "New catalog entry. Check provenance and eligibility before deciding whether to monitor it.",
+    "additional_exposure": "A confirmed check found another listing or a new matching detail. Review current requests before taking further action.",
+    "returned": "A listing is visible again after two checks found nothing. Review it, then send a new request.",
+    "still_listed": "The broker reported this as handled at least a week ago, but the listing is still visible. Send a new request or appeal.",
+    "check_review": "Review this inconclusive check in Exposures. Stop at restrictions. No contact has been triggered.",
+    "recheck": "Revisit the original listing and repeat a fresh search. Record each result in Exposures.",
     "target_review": "Open Custom targets in Brokers to review the private reference and reported response. Completing this reminder does not verify an outcome.",
     "research": "Check the current privacy policy, controller and no-cost routes. Keep unverified contacts quarantined.",
     "manual_discovery": "Check the public route manually. Stop at payment or authentication. Record only observations for your own profile.",
@@ -136,6 +145,8 @@ def task(db, profile_id, kind, broker_id=None, case_id=None, due=None, reference
 
 
 def tasks(db, pid):
+    from app.registry import HOLDS
+
     return [
         dict(
             id=t.id,
@@ -145,7 +156,7 @@ def tasks(db, pid):
             created_at=t.created_at,
             due_at=t.due_at,
             status="done" if t.completed_at else "open",
-            detail=INSTRUCTIONS[t.reason],
+            detail=HOLDS.get(t.broker_id, INSTRUCTIONS[t.reason]),
         )
         for t in db.scalars(
             select(Task)
@@ -162,9 +173,15 @@ def metrics(rows):
         active=sum(x["exposure"] in ("confirmed", "reappeared") for x in rows),
         verified=sum(x["verification"] == "verified" and x["exposure"] == "absent" for x in rows),
         reappeared=sum(x["exposure"] == "reappeared" for x in rows),
+        # Part of active. The owner found nothing twice, which is not independent proof.
+        owner_absent=sum(
+            bool(x.get("owner_absent")) and x["exposure"] in ("confirmed", "reappeared")
+            for x in rows
+        ),
         limited=sum(x["verification"] in ("limited", "unverifiable") for x in rows),
         pending=sum(
-            x["progress"] in ("prepared", "authorized", "submitted", "verifying") for x in rows
+            x["progress"] in ("drafted", "prepared", "authorized", "submitted", "verifying")
+            for x in rows
         ),
     )
 
@@ -191,11 +208,12 @@ def trend(rows, days=90):
     return result
 
 
-def report(db, profile):
+def report(db, profile, days=30):
     from app.cases import case_states
+    from app.reporting import summary
 
     rows = case_states(db, profile, redacted=True)
-    snapshot = metrics(rows) | {
+    snapshot = summary(db, profile, rows, days) | {
         "at": now(),
         "statuses": dict(Counter(r["verification"] for r in rows)),
     }
@@ -241,7 +259,7 @@ def jobs(db, pid):
 
 
 def purge(db, profile):
-    from app import cases, migration, rights, targets
+    from app import cases, discovery, migration, rights, targets
 
     cutoff = now() - profile.retention_days * DAY
     for model, column in (
@@ -251,5 +269,5 @@ def purge(db, profile):
         (Audit, Audit.at),
     ):
         db.execute(delete(model).where(model.profile_id == profile.id, column < cutoff))
-    for module in (cases, rights, migration, targets):
+    for module in (cases, rights, migration, targets, discovery):
         module.purge(db, profile, cutoff)

@@ -1,15 +1,7 @@
 import { useState } from "react";
-import {
-  BellRing,
-  Bot,
-  Check as Tick,
-  Copy,
-  ExternalLink,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+import { Bot, Check as Tick, Copy, ExternalLink, ShieldCheck } from "lucide-react";
 import { problem, request, timestamp, title, useHousehold } from "./api";
-import type { AutopilotState, OfficialHub, State } from "./contracts";
+import type { AutopilotState, GuidedSite, OfficialHub, State } from "./contracts";
 import { Check, Choice, Modal, Note, Panel, Pill, Row } from "./ui";
 
 type EscalationDraft = {
@@ -63,10 +55,24 @@ export function EscalationModal({
   );
 }
 
-export function QuickCopyBar() {
+const helperKinds = [
+  "name",
+  "first_name",
+  "middle_name",
+  "last_name",
+  "email",
+  "phone",
+  "address",
+  "city",
+  "state",
+  "birth_date",
+];
+
+export function QuickCopyBar({ sites }: { sites: GuidedSite[] }) {
   const { data } = useHousehold();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<{ label: string; value: string }[]>([]);
+  const [kit, setKit] = useState<{ kind: string; value: string }[]>([]);
   const [copied, setCopied] = useState("");
   const [error, setError] = useState("");
   if (data.demo || !data.profile.owner) return null;
@@ -95,6 +101,11 @@ export function QuickCopyBar() {
         }
       }
       setItems(list);
+      setKit(
+        ids
+          .filter((f) => helperKinds.includes(f.kind))
+          .map((f) => ({ kind: f.kind, value: f.value })),
+      );
       setError("");
     } catch (e) {
       setError(problem(e));
@@ -134,9 +145,37 @@ export function QuickCopyBar() {
                   {copied === item.label + idx ? `Copied ${item.label}` : `Copy ${item.label}`}
                 </button>
               ))}
+              <button
+                type="button"
+                className="mini"
+                onClick={async () => {
+                  const text = JSON.stringify({
+                    family_privacy_helper: 1,
+                    fields: kit,
+                    sites: sites.map(({ name, url }) => ({ name, url })),
+                  });
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    setCopied("helper");
+                    window.setTimeout(() => setCopied(""), 1800);
+                  } catch {
+                    setError("Your browser blocked the clipboard.");
+                  }
+                }}
+              >
+                {copied === "helper" ? <Tick size={14} /> : <Copy size={14} />}
+                {copied === "helper" ? "Copied for helper" : "Copy for browser helper"}
+              </button>
             </div>
           ) : (
             <p className="muted">Save your details in Family to use quick copy.</p>
+          )}
+          {!!items.length && (
+            <p className="muted">
+              The optional browser helper fills these forms for you. Find it in the extension folder
+              of your installation. Copied details stay on your clipboard until you copy something
+              else.
+            </p>
           )}
         </div>
       )}
@@ -152,7 +191,7 @@ export function OfficialHubs({
   reload: () => Promise<void>;
 }) {
   const { data, change, busy } = useHousehold();
-  const hubs = (pilot.official_hubs || []).filter((h) => !(pilot.california && h.id === "ca-drop"));
+  const hubs = pilot.official_hubs || [];
   if (!hubs.length) return null;
   const nowSec = Date.now() / 1000;
   const finished = (h: OfficialHub) => !!h.done_at && (h.due_at || 0) > nowSec;
@@ -213,6 +252,7 @@ const aiErrors: Record<string, string> = {
   auth: "Your AI provider rejected the API key. Double-check the key and save again.",
   rate_limit: "Your AI provider rate-limited the test check. Wait a moment and save again.",
   unavailable: "Could not reach the AI provider. Check the server or API settings and try again.",
+  model: "Your AI provider does not offer that model. Check its name and save again.",
   restored: "Restored from backup. Re-enable AI if you want it active.",
 };
 
@@ -223,7 +263,7 @@ export function AICard({ pilot, reload }: { pilot: AutopilotState; reload: () =>
   const currentMeta = cfg?.providers.find((p) => p.id === provider) || cfg?.providers[0];
   const [model, setModel] = useState(cfg?.model || currentMeta?.models[0] || "llama3.2");
   const [apiKey, setApiKey] = useState("");
-  const [baseUrl, setBaseUrl] = useState(cfg?.base_url || "http://127.0.0.1:11434");
+  const [baseUrl, setBaseUrl] = useState(cfg?.base_url || "http://host.docker.internal:11434");
   const [acked, setAcked] = useState(cfg?.cloud_acknowledged || false);
 
   if (!cfg || pilot.simulated) return null;
@@ -242,8 +282,7 @@ export function AICard({ pilot, reload }: { pilot: AutopilotState; reload: () =>
       action={<Pill status={statusPill.status}>{statusPill.text}</Pill>}
     >
       <p>
-        <Sparkles size={16} aria-hidden="true" /> Automatically reads tricky broker replies in plain
-        English, spots expiring confirmation links, and finds web-form redirects. Works with a
+        Automatically reads tricky broker replies in plain English and spots deadlines. Works with a
         private local model (Ollama) or your own API key for Google Gemini, ChatGPT, or Claude.
       </p>
       {cfg.status === "failed" && cfg.error && (
@@ -290,19 +329,21 @@ export function AICard({ pilot, reload }: { pilot: AutopilotState; reload: () =>
           </label>
           <label>
             Model
-            <Choice
-              value={currentMeta?.models.includes(model) ? model : "__custom"}
-              onChange={(e) => {
-                if (e.target.value !== "__custom") setModel(e.target.value);
-              }}
-            >
+            <input
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              list="ai-models"
+              required
+              maxLength={96}
+              pattern="[A-Za-z0-9._:\/\-]+"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <datalist id="ai-models">
               {(currentMeta?.models || []).map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
+                <option key={m} value={m} />
               ))}
-              {!currentMeta?.models.includes(model) && <option value="__custom">{model}</option>}
-            </Choice>
+            </datalist>
           </label>
           {currentMeta?.cloud ? (
             <label className="full">
@@ -324,7 +365,7 @@ export function AICard({ pilot, reload }: { pilot: AutopilotState; reload: () =>
                 type="url"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
-                placeholder="http://127.0.0.1:11434"
+                placeholder="http://host.docker.internal:11434"
                 maxLength={256}
               />
             </label>
@@ -336,8 +377,9 @@ export function AICard({ pilot, reload }: { pilot: AutopilotState; reload: () =>
             <Note>
               <ShieldCheck size={16} aria-hidden="true" /> <strong>Privacy protection:</strong>{" "}
               Before sending any broker reply to {currentMeta.label}, Family Privacy automatically
-              strips your name, email, phone number, and address locally. AI can never send emails
-              or change what you approved.
+              removes your saved name, email, phone number and address, plus links, dates and long
+              numbers. This is best effort: a nickname or a relative&apos;s name can get through. AI
+              can never send emails or change what you approved.
             </Note>
             <Check required checked={acked} onChange={(e) => setAcked(e.target.checked)}>
               I understand that redacted broker reply text will be sent to {currentMeta.label} using
@@ -384,8 +426,12 @@ export function NotificationsCard({
 }) {
   const { data, change, busy } = useHousehold();
   const cfg = pilot.notifications;
-  const [provider, setProvider] = useState(cfg?.provider || "ntfy");
+  const [provider, setProvider] = useState(cfg?.enabled ? cfg.provider : "email");
   const [topic, setTopic] = useState(cfg?.topic || "");
+  const emails = pilot.fields.filter((f) => f.kind === "email");
+  const [picked, setEmailId] = useState(cfg?.email_id || "");
+  const emailId = emails.find((f) => f.id === picked)?.id || emails[0]?.id || "";
+  const [newEmail, setNewEmail] = useState("");
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
   const [userKey, setUserKey] = useState("");
@@ -401,6 +447,27 @@ export function NotificationsCard({
     setTopic("fp-" + hex);
   };
 
+  const saveEmail = async () => {
+    const vault = await request<State>(
+      "state?vault=true&profile_id=" + encodeURIComponent(data.profile.id),
+    ).catch(() => undefined);
+    // Never build an update from anything but the full, current list.
+    if (!vault?.profile.vault_loaded || vault.profile.id !== data.profile.id) return;
+    const saved = await change(
+      "profile",
+      {
+        profile_id: data.profile.id,
+        policy_version: vault.profile.policy_version,
+        identifiers: [
+          ...vault.profile.identifiers,
+          { kind: "email", value: newEmail.trim(), discover: false, brokers: [] },
+        ],
+      },
+      { success: "Address saved." },
+    );
+    if (saved) await reload();
+  };
+
   const pill = !cfg.enabled
     ? { status: "gray", text: "Off" }
     : cfg.status === "ok"
@@ -410,14 +477,13 @@ export function NotificationsCard({
         : { status: "denied", text: "Failed" };
 
   return (
-    <Panel title="Phone & desktop alerts" action={<Pill status={pill.status}>{pill.text}</Pill>}>
+    <Panel title="Alerts" action={<Pill status={pill.status}>{pill.text}</Pill>}>
       <p>
-        <BellRing size={16} aria-hidden="true" /> Get notified right away when a broker asks for a
-        quick confirmation click. Alerts contain counts only — never your name, address, or broker
-        names.
+        Get notified right away when a broker asks for a quick confirmation click. Alerts contain
+        counts only — never your name, address, or broker names.
       </p>
       {cfg.status === "failed" && (
-        <Note warning>Could not send the test notification. Double-check your details below.</Note>
+        <Note warning>Could not send the test alert. Double-check your details below.</Note>
       )}
       <form
         className="stack"
@@ -430,7 +496,9 @@ export function NotificationsCard({
             on_attention: onAttention,
             on_error: onError,
           };
-          if (provider === "ntfy") {
+          if (provider === "email") {
+            body.email_id = emailId;
+          } else if (provider === "ntfy") {
             body.topic = topic.trim();
             if (url.trim()) body.url = url.trim();
             if (token.trim()) body.token = token.trim();
@@ -459,6 +527,7 @@ export function NotificationsCard({
               value={provider}
               onChange={(e) => setProvider(e.target.value as typeof provider)}
             >
+              <option value="email">My everyday email</option>
               <option value="ntfy">ntfy (free mobile app — easiest)</option>
               <option value="pushover">Pushover</option>
               <option value="discord">Discord webhook</option>
@@ -466,6 +535,40 @@ export function NotificationsCard({
               <option value="webhook">Custom HTTPS webhook</option>
             </Choice>
           </label>
+          {provider === "email" && emails.length > 0 && (
+            <label>
+              Send alerts to
+              <Choice value={emailId} onChange={(e) => setEmailId(e.target.value)}>
+                {emails.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.value}
+                  </option>
+                ))}
+              </Choice>
+            </label>
+          )}
+          {provider === "email" && !emails.length && (
+            <label>
+              Your everyday email address
+              <div className="buttons">
+                <input
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  maxLength={254}
+                  autoComplete="email"
+                />
+                <button
+                  type="button"
+                  className="mini"
+                  disabled={busy || !newEmail.trim()}
+                  onClick={() => void saveEmail()}
+                >
+                  Save address
+                </button>
+              </div>
+            </label>
+          )}
           {provider === "ntfy" && (
             <label>
               Private topic name
@@ -522,6 +625,13 @@ export function NotificationsCard({
             </label>
           )}
         </div>
+        {provider === "email" && (
+          <p className="muted">
+            {emails.length
+              ? "Alerts go out through your connected mailbox. Add another address in Family."
+              : "Save the address first. It is stored with your details and is not added to your letter."}
+          </p>
+        )}
         {provider === "ntfy" && (
           <p className="muted">
             Install the free <strong>ntfy</strong> app on iOS or Android and subscribe to the exact
@@ -531,11 +641,13 @@ export function NotificationsCard({
         <Check checked={onAttention} onChange={(e) => setOnAttention(e.target.checked)}>
           Alert me when a broker reply needs my attention
         </Check>
-        <Check checked={onError} onChange={(e) => setOnError(e.target.checked)}>
-          Alert me if my mailbox sign-in stops working
-        </Check>
+        {provider !== "email" && (
+          <Check checked={onError} onChange={(e) => setOnError(e.target.checked)}>
+            Alert me if my mailbox sign-in stops working
+          </Check>
+        )}
         <div className="buttons">
-          <button className="primary" disabled={busy}>
+          <button className="primary" disabled={busy || (provider === "email" && !emailId)}>
             Save & send test alert
           </button>
           {cfg.enabled && (

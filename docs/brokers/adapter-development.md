@@ -15,6 +15,7 @@ The [fixture recipes](../../app/workflows/recipes.py) accept only synthetic bran
 
 | Module | Responsibility and expected checks |
 | --- | --- |
+| [assisted.py](../../app/workflows/assisted.py) and [discovery.py](../../app/discovery.py) | Describe real handoffs, required checks, region, known references and evidence limits. Keep the web request budget at zero. Test temporal variants, conflicting rows, changed controls, owner-only evidence and separated rounds. Add dated sources to the [provider matrix](assisted-coverage.md). |
 | [recipes.py](../../app/workflows/recipes.py) | Declare exact channel, controller, disclosure fields, reviewed terms, version, human steps, deadline, cooldown, retry limits, verification interval and success criteria. Group brands explicitly. Any material change requires invalidation of prior approval. |
 | [directory.py](../../app/workflows/directory.py) | Implement a deterministic, isolated synthetic source with explicit positive and empty states. Review parsing separately from case state. A failed parse, incomplete search, redirect, authentication wall or error page cannot count as absence. |
 | [browser.py](../../app/workflows/browser.py) | Limit form exercises to the offline harness. Assert exact request method, origin, fields, challenge behavior and expected receipt. Block all other requests. Mask fields before capturing evidence. |
@@ -25,7 +26,7 @@ The [fixture recipes](../../app/workflows/recipes.py) accept only synthetic bran
 Run the focused suite and the full project suite. Verify every added recipe's current version, exact preview, refusal cases, repeated checks and relisting. Include a changed form, compromised recipient, payment request, expired confirmation, deceptive 200 response, stale session and inaccessible original URL. Capture no raw screenshots or live responses.
 
 ```sh
-python -m pytest -q tests/test_registry.py tests/test_matching.py tests/test_cases.py tests/test_workflow_browser.py
+python -m pytest -q tests/test_registry.py tests/test_discovery.py tests/test_matching.py tests/test_cases.py tests/test_workflow_browser.py
 python -m pytest -q
 ```
 

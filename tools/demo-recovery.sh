@@ -3,7 +3,7 @@
 set -eu
 : "${COMPOSE_PROJECT_NAME:?Select a disposable fp-test-* project}"
 case "$COMPOSE_PROJECT_NAME" in
-  fp-test-*|fp-phase1-check) ;;
+  fp-test-*) ;;
   *) echo "Use a disposable fp-test-* project" >&2; exit 2 ;;
 esac
 export COMPOSE_FILE=compose.yaml:compose.demo.yaml

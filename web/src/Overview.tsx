@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { ArrowRight, Building2, CircleCheck, Clock, Radio, Scan, ShieldCheck } from "lucide-react";
 import { profileBlocked, timestamp, title, useHousehold } from "./api";
 import type { Case } from "./contracts";
+import { Operations } from "./Progress";
 import { AutopilotCard } from "./Autopilot";
 import { ActionQueue } from "./Cases";
 import { Choice, Empty, PageTitle, Panel, Row, Tile } from "./ui";
@@ -263,10 +264,11 @@ function MetricStrip() {
   const { data, go } = useHousehold();
   const pilot = data.autopilot;
   if (!data.demo && pilot?.approved) {
-    const contacted = pilot.counts.total - pilot.counts.queued - pilot.counts.skipped;
+    const contacted =
+      pilot.counts.total - pilot.counts.queued - pilot.counts.skipped - pilot.counts.undelivered;
     const realMetrics = [
       {
-        name: "Brokers contacted",
+        name: "Requests in progress or settled",
         icon: Radio,
         color: "blue",
         count: contacted,
@@ -283,7 +285,7 @@ function MetricStrip() {
         name: "Need your action",
         icon: Clock,
         color: "gold",
-        count: pilot.counts.attention,
+        count: pilot.counts.review,
         page: "Autopilot",
       },
       {
@@ -317,7 +319,7 @@ function MetricStrip() {
       page: "Exposures",
     },
     {
-      name: "Verified removals",
+      name: "Verified absent",
       icon: ShieldCheck,
       color: "green",
       count: data.cases.filter(independent).length,
@@ -444,7 +446,8 @@ export function Overview() {
           ))}
       </PageTitle>
       <AutopilotCard />
-      <MetricStrip />
+      {!data.demo && data.autopilot?.approved && <MetricStrip />}
+      <Operations />
       <div className="charts">
         <Trend />
         <Verification />

@@ -180,7 +180,7 @@ export function Imports() {
       }
     >
       <p>
-        Compare existing Optery records with local findings in Reports. Rollback removes the
+        Compare a report from another service with local findings in Reports. Rollback removes the
         imported records while retaining a history entry.
       </p>
       {profileBlocked(data) && (
@@ -308,7 +308,7 @@ export function Comparison() {
   const [claim, setClaim] = useState<Claim>();
   const imports = data.imports;
   return (
-    <Panel title="Optery comparison">
+    <Panel title="Report comparison">
       <p>Imported claims are separate from verified household observations.</p>
       {imports.history.some((b) => b.status === "committed") ? (
         <>

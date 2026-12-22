@@ -1,6 +1,6 @@
 # Autopilot
 
-Autopilot emails removal requests, reads the replies and repeats. It is the only feature that contacts anyone outside your installation.
+Autopilot emails removal requests, reads the replies and repeats. The isolated courier also handles separately configured AI and alert providers.
 
 ## Turn it on
 
@@ -11,27 +11,50 @@ FP_EMAIL=true
 COMPOSE_PROFILES=autopilot,backup
 ```
 
-Nothing is sent until an adult connects a mailbox and approves a letter in the app.
+Sending a broker request requires an adult to connect a mailbox and approve a letter in the app.
+
+**After upgrading**, review and approve again. Earlier grants do not bind the release's destination fingerprints. The review shows the repeat interval and whether future contacts can join. Future additions default to off. Even with that permission, changed contacts for known brands and changed membership are held. An existing plan cannot validate a replacement mailbox by name alone. An unsent legacy retry requires a current approval for the same destination and brands.
+
+The courier records intent, checks the current approval again after SMTP login and checks before sending message data. A lost acknowledgment, crash after intent or unexpected acceptance code blocks automatic repeats, including overlapping addresses. Check older cycles in **Needs you** and reconcile the original with your sent mailbox before marking it handled. Attempted, resolved and broker-reported counts never establish public absence. Discovery and monitoring tasks cannot enroll an adult in email. See [privacy operations](privacy-operations.md).
 
 ## What happens
 
 | When | What |
 | --- | --- |
 | Approval | One request per broker contact is queued, people-search sites first. You can optionally cite your state or regional privacy law. |
-| Every day | Up to 40 requests by default (warming up from 10/day → 20/day over the first 4 days to protect new mailboxes), a few minutes apart |
-| Every 15 minutes | New replies are read across Inbox and server-advertised Spam/Junk folders, matched by reference or unique broker domain, and summarized |
-| 30–45 days without an outcome | One reminder in the same thread (30 days for EU/UK/Canada, 45 days for US/voluntary) |
-| Immediately on `Needs you` | Optional zero-PII phone/desktop alert (ntfy, Pushover, Discord, Slack, or webhook) |
+| Every day | Up to 40 requests by default, a few minutes apart. A new mailbox starts lower for the first days |
+| Every 15 minutes | New replies are read, matched, sorted and summarized |
+| 30 to 90 days without an outcome | One reminder in the same thread (30 days for EU, UK and Canada, 90 for Iowa, 45 otherwise) |
+| On `Needs you` | An optional alert with a count only |
 | Every 30 days | A summary to your own address, with counts only |
 | 180 days after sending | A new request |
+
+## How replies are matched
+
+A reply is matched by its `FP-` reference. If a ticketing system removed the reference, the app accepts the broker's own domain only when your mail provider recorded a DMARC or DKIM pass for it. Spam is matched by reference only. Mail that matches nothing is ignored.
+
+If a reply was sorted wrongly, choose **Not settled** on a finished request. It waits for an answer again.
+
+## Alerts
+
+In **Autopilot**, choose your everyday email, ntfy, Pushover, Discord, Slack or a webhook. Alerts hold counts and never names, addresses or brokers.
+
+- Everyday email goes out through the connected mailbox, only to an address saved in your details. It cannot tell you that this mailbox stopped working.
+- Alerts are at least 15 minutes apart. One that fails is sent later.
+
+## Browser helper
+
+The [extension](../../extension/README.md) fills web forms that Autopilot cannot reach by email. You load it yourself. It works only when you click it.
 
 ## Optional AI reply assistant
 
 Disabled by default. In **Autopilot → Optional AI reply assistant**, you can enable either a local **Ollama** model (nothing leaves your computer) or bring your own API key for **Google Gemini**, **OpenAI / ChatGPT**, or **Anthropic Claude**.
 
 - Enabling a cloud provider requires explicit acknowledgment.
-- Your name, email, phone number, and street address are automatically scrubbed locally before reply text is sent to a cloud model.
-- AI only classifies replies, writes a 1-sentence summary, and spots expiring confirmation windows or web-portal URLs. It can never send mail, change disclosures, or bypass your stops. If the provider is unreachable, Family Privacy falls back automatically to local rules.
+- Your name, email, phone number, and street address are removed before reply text is sent to a cloud model, along with links, dates and long numbers. This is best effort. A nickname or a relative's name can get through.
+- AI sees only replies matched to one of your requests. It sorts them and writes a one-sentence summary. It cannot supply links or settle a request that local rules say needs you. It can never send mail, change disclosures, or bypass your stops. If the provider is unreachable, Family Privacy falls back automatically to local rules.
+- Providers retire models. If yours stops working, type a current model name in the settings.
+- Ollama runs outside the container. Start it with `OLLAMA_HOST=0.0.0.0` and block its port 11434 on your firewall for other devices, then use `http://host.docker.internal:11434`.
 
 ## What each status means
 
@@ -56,7 +79,7 @@ Replies are sorted automatically, so open the original in your mailbox before yo
 
 ## Limits
 
-- Links in replies are never opened automatically. If a broker needs a click or portal submission, you open it yourself.
+- Links in replies are never opened automatically. The app shows one only if it leads to the broker's own site or a known privacy portal. Check the address before you click.
 - An app password usually opens the whole mailbox. A separate address limits what it can reach.
 - No live mail provider, cloud AI API, or broker was contacted during development. Automated tests use a local TLS mail server and mock provider transports.
 - Autopilot approval is separate from the per-broker permissions on the Family page. Those apply to case workflows only.

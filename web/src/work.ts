@@ -26,11 +26,18 @@ export const actionNames: Record<string, string> = {
   dispute: "Report false positive",
   dismiss: "Dismiss task",
   report: "Report missed exposure",
+  marked_drafted: "Record draft",
+  marked_acknowledged: "Record delivery receipt",
+  marked_no_record: "Record no-record claim",
   marked_submitted: "Record manual submission",
   marked_confirmed: "Record broker reply",
 };
 type WorkItem = { label: string; icon: LucideIcon; color: string; rank: number };
 export function caseWork(c: Case): WorkItem | null {
+  if (c.exposure === "reappeared" && c.progress === "manual")
+    return { label: "Review returned listing", icon: Radio, color: "red", rank: 0 };
+  if (c.progress === "drafted")
+    return { label: "Review draft", icon: Mail, color: "blue", rank: 2 };
   if (c.actions.includes("approve"))
     return { label: "Approve removal", icon: ShieldCheck, color: "green", rank: 1 };
   if (c.actions.includes("submit"))
@@ -75,7 +82,12 @@ export function queue(data: State): Work[] {
       label: title(task.kind),
       icon: task.due_at ? Clock : FileQuestion,
       color: task.due_at ? "gold" : "blue",
-      rank: task.due_at && task.due_at < Date.now() / 1000 ? 0 : 4,
+      rank:
+        task.due_at && task.due_at <= Date.now() / 1000
+          ? 0
+          : ["check_review", "additional_exposure"].includes(task.kind)
+            ? 1
+            : 4,
       id: task.id,
       broker: task.broker_id,
       task,

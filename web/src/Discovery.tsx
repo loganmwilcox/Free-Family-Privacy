@@ -1,0 +1,381 @@
+import { useState } from "react";
+import { profileBlocked, timestamp, title, useHousehold } from "./api";
+import type { Case } from "./contracts";
+import { Check, Choice, Confirmation, Facts, Note } from "./ui";
+
+type Plan = {
+  known: string[];
+  variants: { terms: string[]; kinds: string[] }[];
+  truncated: boolean;
+};
+
+export function Discovery({ bid, finding }: { bid: string; finding?: Case }) {
+  const { data, change, busy } = useHousehold();
+  const subject = { profile_id: data.profile.id, broker_id: bid };
+  const blocked = profileBlocked(data, bid);
+  const [plan, setPlan] = useState<Plan>();
+  const [frequency, setFrequency] = useState(finding?.monitor ?? "default");
+  const [outcome, setOutcome] = useState("");
+  const seen = finding?.assessment;
+  const pair = finding?.checks;
+  return (
+    <details
+      className="operations"
+      onToggle={(e) => {
+        if (!e.currentTarget.open) setPlan(undefined);
+      }}
+    >
+      <summary>Discovery and rechecks</summary>
+      <div className="stack">
+        <Note>
+          Search only where allowed. Family Privacy builds a private checklist and schedules
+          reminders. It never visits a broker or sends your search terms.
+        </Note>
+        <form
+          className="stack"
+          onChange={() => setPlan(undefined)}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const options = {
+              locations: f.get("locations"),
+              aliases: f.has("aliases"),
+              historical: f.has("historical"),
+              email: f.has("email"),
+              phone: f.has("phone"),
+            };
+            setPlan(
+              await change<Plan>("discovery/plan", { ...subject, options }, { refresh: false }),
+            );
+          }}
+        >
+          <label>
+            Location combinations
+            <Choice name="locations" defaultValue="both">
+              <option value="both">City and state</option>
+              <option value="state">State only</option>
+              <option value="city">City only</option>
+              <option value="none">No location</option>
+            </Choice>
+          </label>
+          <div className="fields">
+            <Check name="aliases" defaultChecked>
+              Include aliases
+            </Check>
+            <Check name="historical" defaultChecked>
+              Include former details
+            </Check>
+            <Check name="phone">Include phone numbers</Check>
+            <Check name="email">Include email addresses</Check>
+          </div>
+          <button disabled={busy || blocked}>Preview private search terms</button>
+        </form>
+        {plan && !blocked && (
+          <div className="inset stack">
+            <p>
+              Only details enabled for discovery appear here. Type the minimum necessary yourself. A
+              search provider can retain your query.
+            </p>
+            {plan.known.map((url, i) => (
+              <p key={i} className="source">
+                {url}
+              </p>
+            ))}
+            {plan.variants.map((item, i) => (
+              <p key={i}>{item.terms.join(" · ")}</p>
+            ))}
+            {!plan.variants.length && !plan.known.length && (
+              <p>
+                No matching terms. Review discovery consent in Family or change the location
+                selection.
+              </p>
+            )}
+            {plan.truncated && (
+              <p>Showing the first 64 combinations. Narrow the search to see other terms.</p>
+            )}
+            <button onClick={() => setPlan(undefined)}>Hide terms</button>
+          </div>
+        )}
+        <h3>Monitoring</h3>
+        <label>
+          Review frequency
+          <Choice value={frequency} onChange={(e) => setFrequency(e.target.value)}>
+            <option value="default">Use profile schedule</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+            <option value="quarterly">Quarterly</option>
+            {finding && <option value="off">Off</option>}
+          </Choice>
+        </label>
+        <button
+          disabled={busy || (blocked && frequency !== "off")}
+          onClick={() =>
+            void change(
+              "discovery/watch",
+              { ...subject, frequency },
+              { success: "Review schedule saved." },
+            )
+          }
+        >
+          Save schedule
+        </button>
+        <h3>Record a check</h3>
+        {seen && (
+          <Facts
+            items={[
+              ["Last check", title(seen.outcome) + " · " + timestamp(seen.at)],
+              ["Confidence", title(seen.confidence)],
+              ["Method", title(seen.method)],
+            ]}
+          />
+        )}
+        <p>
+          Use Record finding or Add observation for a visible listing. For absence, check each
+          original and run a fresh search within 24 hours. Repeat after seven days. Owner checks
+          remain unverified.
+        </p>
+        {finding?.owner_absent && (
+          <Note>
+            You found nothing in two complete rounds. This stays unverified. If you see the listing
+            again, record it and it will be marked as a return.
+          </Note>
+        )}
+        {pair && (pair.first || pair.checked?.length || pair.fresh) ? (
+          <Facts
+            items={[
+              ["First pair", timestamp(pair.first)],
+              ["Second pair", timestamp(pair.second)],
+              [
+                "Originals this round",
+                String(pair.checked?.length || 0) + " of " + finding?.urls.length,
+              ],
+              ["Fresh search this round", pair.fresh ? "Checked" : "Pending"],
+            ]}
+          />
+        ) : null}
+        <form
+          className="stack"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            const original = String(form.get("original") || "");
+            const reading = {
+              method: original ? "original_listing" : "fresh_search",
+              original,
+              outcome,
+              complete: form.has("complete"),
+            };
+            const result = await change(
+              "discovery/check",
+              { ...subject, reading, policy_version: data.profile.policy_version },
+              { success: "Owner check recorded. No message was sent." },
+            );
+            if (result) setOutcome("");
+          }}
+        >
+          <label>
+            Where you checked
+            <Choice name="original">
+              <option value="">Fresh public search</option>
+              {finding?.urls.map((url, i) => (
+                <option key={url} value={url}>
+                  Original {i + 1} · {url}
+                </option>
+              ))}
+            </Choice>
+          </label>
+          <label>
+            Check result
+            <Choice required value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+              <option value="">Choose a result</option>
+              <option value="explicit_empty">Clear no-match or listing gone</option>
+              <option value="ambiguous">Ambiguous match</option>
+              <option value="captcha">CAPTCHA</option>
+              <option value="blocked">Access blocked</option>
+              <option value="paywall">Payment required</option>
+              <option value="login">Login required</option>
+              <option value="changed">Site changed</option>
+              <option value="empty_response">Blank page</option>
+              <option value="timeout">Connection failed</option>
+              <option value="parse_failure">Unreadable results</option>
+            </Choice>
+          </label>
+          {outcome === "explicit_empty" && (
+            <Check name="complete" required>
+              I saw an explicit result after a complete check without errors or restrictions.
+            </Check>
+          )}
+          <button className="primary" disabled={busy || blocked}>
+            Save check
+          </button>
+        </form>
+      </div>
+    </details>
+  );
+}
+
+type Crop = { width: number; height: number; gray8: string };
+async function readCrop(file: File): Promise<Crop> {
+  if (file.size > 1048576 || file.size < 33 || file.type !== "image/png") throw Error();
+  const bytes = new DataView(await file.slice(0, 24).arrayBuffer());
+  const width = bytes.getUint32(16),
+    height = bytes.getUint32(20);
+  if (
+    bytes.getUint32(0) !== 0x89504e47 ||
+    bytes.getUint32(4) !== 0x0d0a1a0a ||
+    bytes.getUint32(12) !== 0x49484452 ||
+    !width ||
+    !height ||
+    width > 1024 ||
+    height > 1024 ||
+    width * height > 160000
+  )
+    throw Error();
+  const image = await createImageBitmap(file);
+  try {
+    if (image.width !== width || image.height !== height) throw Error();
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d", { alpha: false })!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(image, 0, 0);
+    const raw = ctx.getImageData(0, 0, width, height).data;
+    let pixels = "";
+    for (let i = 0; i < raw.length; i += 4)
+      pixels += String.fromCharCode(Math.round((raw[i] + raw[i + 1] + raw[i + 2]) / 3));
+    return { width, height, gray8: btoa(pixels) };
+  } finally {
+    image.close();
+  }
+}
+
+export function Captures({ finding }: { finding: Case }) {
+  const { data, busy, change } = useHousehold();
+  const [phase, setPhase] = useState("before");
+  const [image, setImage] = useState<{ png: string; phase: string }>();
+  const [error, setError] = useState("");
+  const [remove, setRemove] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const blocked = profileBlocked(data, finding.broker_id);
+  const path = "discovery/" + finding.id + "/";
+  const body = { profile_id: data.profile.id, phase };
+  const saved = finding.captures?.[phase];
+  return (
+    <details
+      className="operations"
+      onToggle={(e) => {
+        if (!e.currentTarget.open) setImage(undefined);
+      }}
+    >
+      <summary>Private screenshots</summary>
+      <div className="stack">
+        <Note>
+          Only where permitted, crop and permanently redact a PNG before adding it. Remove faces,
+          names, contact details, codes and bystanders. No automatic redaction. Images expire under
+          your evidence policy.
+        </Note>
+        <label>
+          Evidence phase
+          <Choice
+            disabled={processing || busy}
+            value={phase}
+            onChange={(e) => {
+              setPhase(e.target.value);
+              setImage(undefined);
+              setError("");
+              setRemove(false);
+            }}
+          >
+            <option value="before">Before request</option>
+            <option value="after">After request</option>
+          </Choice>
+        </label>
+        {saved ? (
+          <>
+            <p>Saved {timestamp(saved)}</p>
+            <div className="buttons">
+              <button
+                disabled={busy || blocked}
+                onClick={async () => {
+                  if (image) {
+                    setImage(undefined);
+                    return;
+                  }
+                  const result = await change<{ png: string }>(path + "view", body, {
+                    refresh: false,
+                  });
+                  if (result) setImage({ ...result, phase });
+                }}
+              >
+                {image ? "Hide screenshot" : "View screenshot"}
+              </button>
+              <button className="danger" disabled={busy} onClick={() => setRemove(true)}>
+                Delete screenshot
+              </button>
+            </div>
+            {remove && (
+              <Confirmation
+                destructive
+                title="Delete this screenshot?"
+                button="Delete"
+                onCancel={() => setRemove(false)}
+                onConfirm={async () => {
+                  await change(path + "erase", body);
+                  setRemove(false);
+                  setImage(undefined);
+                }}
+              >
+                Encrypted backups may retain an earlier copy.
+              </Confirmation>
+            )}
+            {!blocked && image?.phase === phase && (
+              <img
+                className="private-crop"
+                alt={title(phase) + " request, owner-redacted evidence"}
+                src={"data:image/png;base64," + image.png}
+              />
+            )}
+          </>
+        ) : (
+          <form
+            className="stack"
+            key={phase}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const file = new FormData(form).get("crop");
+              if (!(file instanceof File)) return;
+              setError("");
+              setProcessing(true);
+              try {
+                const crop = await readCrop(file);
+                if (
+                  await change(
+                    path + "capture",
+                    { ...body, redacted: true, image: crop },
+                    { success: "Redacted image encrypted locally." },
+                  )
+                )
+                  form.reset();
+              } catch {
+                setError("Choose a valid cropped PNG up to 160,000 pixels and 1 MB.");
+              } finally {
+                setProcessing(false);
+              }
+            }}
+          >
+            <label>
+              Redacted PNG up to 400 × 400 or equivalent
+              <input type="file" accept="image/png" name="crop" required />
+            </label>
+            <Check required>I have permission and removed all identifying details.</Check>
+            {error && <p role="alert">{error}</p>}
+            <button disabled={processing || busy || blocked}>Save redacted screenshot</button>
+          </form>
+        )}
+      </div>
+    </details>
+  );
+}

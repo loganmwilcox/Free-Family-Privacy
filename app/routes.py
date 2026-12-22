@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import cache
 from urllib.parse import urlsplit
 
-from app.registry import _domain, _read, load_catalog
+from app.registry import HOLDS, _domain, _read, load_catalog
 
 GROUPS = {
     "filed": (
@@ -80,7 +80,7 @@ def book() -> dict[str, Route]:
             entry["filings"].add(filing)
 
     for record in load_catalog():
-        if record["id"].startswith("local-"):
+        if record["id"].startswith("local-") or record["id"] in HOLDS:
             continue
         official = [row for host in record["domains"] for row in filed.get(host, ())]
         if official:
@@ -137,8 +137,11 @@ def guided() -> tuple[dict, ...]:
     """Sites that need a person: ranked first, then people-search sites with no mail route."""
     records = {r["id"]: r for r in load_catalog()}
     mailed = {bid for route in book().values() for bid in route.brokers}
-    sites, seen = [], set()
+    # Published ownership change. Retain the catalog identity but quarantine the route.
+    sites, seen = [], set(HOLDS)
     for row in _read("guided.json"):
+        if row["id"] in seen:
+            continue
         if not _safe(row["url"]):
             raise ValueError("Unsupported guided link")
         covers = [records[bid]["name"] for bid in row["covers"]]

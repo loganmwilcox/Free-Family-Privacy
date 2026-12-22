@@ -65,14 +65,14 @@ export function AutopilotCard() {
   const pilot = data.autopilot;
   if (!pilot?.available) return null;
   const { counts } = pilot;
-  const contacted = counts.total - counts.queued - counts.skipped;
+  const contacted = counts.total - counts.queued - counts.skipped - counts.undelivered;
   const status = !pilot.approved
     ? "Approve once. Requests, reminders and repeats then run on their own."
     : pilot.review
       ? pilot.review
       : !pilot.enabled
         ? "Paused. No requests are being sent."
-        : `${contacted.toLocaleString()} of ${counts.total.toLocaleString()} contacted · ${counts.settled.toLocaleString()} settled · ${counts.attention ? counts.attention.toLocaleString() + " need you" : "nothing needs you"}`;
+        : `${contacted.toLocaleString()} of ${counts.total.toLocaleString()} in progress or settled · ${counts.settled.toLocaleString()} settled · ${counts.review ? counts.review.toLocaleString() + " need you" : "nothing needs you"}`;
   return (
     <section className="pilot-card" aria-label="Autopilot">
       <span className="pilot-icon">
@@ -87,7 +87,7 @@ export function AutopilotCard() {
         </h2>
         <p>{status}</p>
         {pilot.approved && (
-          <Progress value={contacted} total={counts.total} label="Brokers contacted" />
+          <Progress value={contacted} total={counts.total} label="In progress or settled" />
         )}
       </div>
       <button className={pilot.approved ? "" : "primary"} onClick={() => go("Autopilot")}>
@@ -297,7 +297,10 @@ type Preview = {
 };
 function Approval({ pilot, reload }: { pilot: AutopilotState; reload: () => Promise<void> }) {
   const { data, change, busy } = useHousehold();
-  const [preview, setPreview] = useState<{ plan: object; result: Preview }>();
+  const [preview, setPreview] = useState<{
+    plan: { include_new: boolean; repeat_days: number };
+    result: Preview;
+  }>();
   const plan = pilot.plan;
   const required = ["name", "first_name", "last_name"];
   const suggested = [...required, "middle_name", "city", "state"];
@@ -352,7 +355,7 @@ function Approval({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
         </fieldset>
         {pilot.jurisdictions?.length > 0 && (
           <label>
-            Privacy law to cite (optional)
+            Privacy law to cite (only where you live)
             <Choice name="jurisdiction" defaultValue={plan?.jurisdiction || "voluntary"}>
               {pilot.jurisdictions.map((j) => (
                 <option key={j.code} value={j.code}>
@@ -364,6 +367,9 @@ function Approval({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
             </Choice>
           </label>
         )}
+        <Check name="include_new">
+          Include new brokers added to these groups by future updates
+        </Check>
         <details>
           <summary>Pace and repeats</summary>
           <div className="stack">
@@ -389,9 +395,6 @@ function Approval({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
               Warm up my mailbox gradually (10/day at first, then ramp up — protects new email
               accounts)
             </Check>
-            <Check name="include_new" defaultChecked={plan?.include_new ?? true}>
-              Include brokers added to these groups by future updates
-            </Check>
             <Check name="summary" defaultChecked={plan?.summary ?? true}>
               Email me a short monthly summary
             </Check>
@@ -409,7 +412,10 @@ function Approval({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
             This letter goes to <b>{preview.result.recipients.toLocaleString()} broker contacts</b>{" "}
             from {pilot.address}, over about {quantity(preview.result.days, "day")}. One reminder
             follows after {preview.result.reminder_days || 45} days without an answer. You can pause
-            at any time.
+            at any time. Eligible requests repeat after {preview.plan.repeat_days} days.{" "}
+            {preview.plan.include_new
+              ? "New brokers in these groups can receive your details after updates."
+              : "New broker destinations require another approval."}
           </p>
           <pre className="letter">
             {preview.result.subject}
@@ -552,7 +558,9 @@ function Guided({ pilot, reload }: { pilot: AutopilotState; reload: () => Promis
         total={pilot.guided_total}
         label="Quick opt-outs finished"
       />
-      <QuickCopyBar />
+      <QuickCopyBar
+        sites={pilot.guided.filter((s) => !s.done_at || (s.due_at || 0) < Date.now() / 1000)}
+      />
       <div className="toolbar">
         <SearchBox value={find} onChange={setFind} placeholder="Search opt-out sites" />
         <Tabs
@@ -606,7 +614,7 @@ function Guided({ pilot, reload }: { pilot: AutopilotState; reload: () => Promis
 const filters = ["Needs you", "Settled", "Waiting", "Queued", "Problems", "All"] as const;
 type Filter = (typeof filters)[number];
 const groups: Record<Filter, string[]> = {
-  "Needs you": ["needs_you", "denied"],
+  "Needs you": ["needs_you", "denied", "uncertain", "bounced"],
   Settled: ["done", "no_record", "resolved"],
   Waiting: ["sent", "acknowledged"],
   Queued: ["queued", "sending"],
@@ -614,14 +622,17 @@ const groups: Record<Filter, string[]> = {
   All: Object.keys(stateNames),
 };
 function describe(r: Outreach) {
+  if (r.state === "uncertain")
+    return "Check your sent mail before marking this handled. Related requests are on hold.";
+  if (r.state === "bounced") return "Delivery failed. Check the address before retrying.";
   if (r.reply && r.state !== "sent") return `${r.reply.from || "Reply"} · ${timestamp(r.reply.at)}`;
-  if (r.reminded_at) return `Reminder sent ${timestamp(r.reminded_at)}`;
-  if (r.sent_at) return `Sent ${timestamp(r.sent_at)}`;
+  if (r.reminded_at) return `Reminder attempted ${timestamp(r.reminded_at)}`;
+  if (r.sent_at) return `Delivery attempted ${timestamp(r.sent_at)}`;
   return r.mailbox || "Contact no longer listed";
 }
 function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Promise<void> }) {
   const { data, change, busy } = useHousehold();
-  const [filter, setFilter] = useState<Filter>(pilot.counts.attention ? "Needs you" : "All");
+  const [filter, setFilter] = useState<Filter>(pilot.counts.review ? "Needs you" : "All");
   const [find, setFind] = useState("");
   const [draft, setDraft] = useState<{
     recipient: string | null;
@@ -654,10 +665,11 @@ function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
   return (
     <>
       <Panel title="Requests">
-        {filter === "Needs you" && pilot.counts.attention > 0 && (
+        {filter === "Needs you" && pilot.counts.review > 0 && (
           <Note>
-            Search your mailbox for the reference to open the original. Never send a full ID number
-            or a payment. Replies are sorted automatically, so check before you rely on one.
+            Search your mailbox for the reference to open the original before using a link here.
+            Never send a full ID number or a payment. Replies are sorted automatically, so check
+            before you rely on one.
           </Note>
         )}
         <div className="toolbar">
@@ -685,9 +697,9 @@ function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
                       {r.reply.ai_used ? " · AI summary" : ""}
                     </span>
                   )}
-                  {r.reply?.expires_at && r.reply.expires_at > nowSec && (
+                  {r.state === "needs_you" && (r.reply?.expires_at || 0) > nowSec && (
                     <span className="block">
-                      <strong>Confirm before {timestamp(r.reply.expires_at)}</strong>
+                      <strong>Confirm before {timestamp(r.reply?.expires_at)}</strong>
                     </span>
                   )}
                 </>
@@ -702,7 +714,7 @@ function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Portal <ExternalLink size={14} />
+                      Open {new URL(r.reply.portal_url).hostname} <ExternalLink size={14} />
                     </a>
                   )}
                   {["needs_you", "denied", "uncertain"].includes(r.state) && (
@@ -710,9 +722,14 @@ function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
                       Mark handled
                     </button>
                   )}
-                  {["denied", "sent", "acknowledged"].includes(r.state) && !pilot.simulated && (
+                  {r.can_escalate && !pilot.simulated && (
                     <button className="mini" disabled={busy} onClick={() => void openEscalate(r)}>
                       Draft follow-up
+                    </button>
+                  )}
+                  {["done", "no_record"].includes(r.state) && !pilot.simulated && (
+                    <button className="mini" disabled={busy} onClick={() => act(r, "reopen")}>
+                      Not settled
                     </button>
                   )}
                   {["bounced", "skipped"].includes(r.state) && (
@@ -738,10 +755,10 @@ function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
 
 function Totals({ pilot }: { pilot: AutopilotState }) {
   const items = [
-    ["Requests sent", pilot.counts.sent_ever, Send, "blue"],
+    ["Requests attempted", pilot.counts.sent_ever, Send, "blue"],
     ["Settled", pilot.counts.settled, MailCheck, "green"],
     ["Waiting", pilot.counts.waiting, Hourglass, "violet"],
-    ["Need you", pilot.counts.attention, MailQuestion, "gold"],
+    ["Need you", pilot.counts.review, MailQuestion, "gold"],
   ] as const;
   return (
     <section className="metrics" aria-label="Autopilot totals">
@@ -790,7 +807,12 @@ export function Autopilot() {
     pilot?.notifications?.status === "pending";
   useEffect(() => {
     if (!pending && !pilot?.enabled) return;
-    const timer = setInterval(() => void reload(), pending ? 4000 : 60000);
+    const timer = setInterval(
+      () => {
+        if (!document.hidden) void reload();
+      },
+      pending ? 4000 : 60000,
+    );
     return () => clearInterval(timer);
   }, [pending, pilot?.enabled]);
 
@@ -860,6 +882,12 @@ export function Autopilot() {
           Autopilot is turned off on this server. Set FP_EMAIL=true and restart to use it.
         </Note>
       )}
+      {pilot.held_routes > 0 && (
+        <Note warning>
+          {pilot.held_routes} changed or retired routes are on hold. Review destinations before
+          approving new requests.
+        </Note>
+      )}
       {pilot.review && (
         <Note warning>
           {pilot.review}{" "}
@@ -882,8 +910,8 @@ export function Autopilot() {
       <OfficialHubs pilot={pilot} reload={reload} />
       {pilot.counts.total > 0 && <Requests pilot={pilot} reload={reload} />}
       {!pilot.california && <Drop california={false} />}
-      <AICard pilot={pilot} reload={reload} />
-      <NotificationsCard pilot={pilot} reload={reload} />
+      {pilot.approved && <AICard pilot={pilot} reload={reload} />}
+      {pilot.approved && <NotificationsCard pilot={pilot} reload={reload} />}
       {pilot.address && !pilot.simulated && (
         <Panel title="Mailbox">
           <Row

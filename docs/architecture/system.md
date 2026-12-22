@@ -2,7 +2,7 @@
 
 ## Trust boundaries
 
-Family Privacy is an original modular monolith. The HTTP server, local management commands, scheduler and optional backup process use one domain model. The [implementation review](../research/upstream-project-assessment.md) found that adopting an existing application would require replacing critical consent, verification and execution paths. We chose composable libraries and separately licensed directory facts.
+Family Privacy is an original modular monolith. The HTTP server, local management commands, scheduler and optional backup process use one domain model. It uses established libraries for transport, cryptography and storage, and separately licensed directory facts.
 
 ```mermaid
 flowchart LR

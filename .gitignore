@@ -28,5 +28,7 @@ data/
 *.eml
 *.pdf
 .DS_Store
-Broker-Inventory.csv
-Optery-Replacement-Plan.md
+# Household source documents never belong at the repository root.
+/*.csv
+/*.xlsx
+/*-Plan.md

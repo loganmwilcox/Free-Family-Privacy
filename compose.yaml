@@ -76,6 +76,9 @@ services:
   api:
     <<: *runtime
     networks: [private, frontend]
+    environment:
+      <<: *environment
+      FP_MCP: ${FP_MCP:-false}
     healthcheck:
       test: ["CMD","python","-c","import os,http.client,urllib.parse; c=http.client.HTTPConnection('127.0.0.1',8100,timeout=3); c.request('GET','/healthz',headers={'Host':urllib.parse.urlsplit(os.environ['FP_ORIGIN']).netloc}); assert c.getresponse().status==200"]
       interval: 15s
@@ -106,11 +109,13 @@ services:
       interval: 30s
       timeout: 10s
       retries: 4
-  # The only container with an internet route. It reaches your mail provider and nothing else.
+  # The only container with an internet route. It reaches your mail provider, plus an AI or alert
+  # service if an adult turns one on.
   courier:
     <<: *runtime
     profiles: [autopilot]
     networks: [private, internet]
+    extra_hosts: ["host.docker.internal:host-gateway"]
     command: ["python","-m","app.courier"]
     healthcheck:
       test: ["CMD","python","-c","import os,time; assert time.time()-os.stat('/tmp/courier.alive').st_mtime < 600"]

@@ -13,6 +13,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -75,7 +76,7 @@ def enroll(client, username, password):
             policy_version=profile["policy_version"],
         ),
     )
-    return pid
+    return pid, secret
 
 
 def exercise(origin, cert, compose):
@@ -91,8 +92,8 @@ def exercise(origin, cert, compose):
     with client() as admin, client() as peer:
         assert admin.get("/healthz").raise_for_status().json()["worker"]
         assert admin.get("/api/session").json() == {"demo": False, "user": None}
-        a = enroll(admin, "test_admin", credentials["test_admin"])
-        b = enroll(peer, "test_peer", credentials["test_peer"])
+        a, _ = enroll(admin, "test_admin", credentials["test_admin"])
+        b, secret = enroll(peer, "test_peer", credentials["test_peer"])
         assert a != b
         endpoint = f"/api/state?profile_id={b}&vault=true"
         assert admin.get(endpoint).status_code == 404
@@ -107,7 +108,57 @@ def exercise(origin, cert, compose):
         assert (
             admin.post("/api/profile", json=dict(profile_id=b, suspended=True)).status_code == 404
         )
+        assert len(admin.get("/api/household").json()["household"]) == 2
+        assert admin.post("/api/report/summary", json={"profile_id": b}).status_code == 404
+        assert peer.post("/api/report/summary", json={"profile_id": b, "days": 90}).json()["pdf"]
         peer.post("/api/delegate", json=grant | {"grant": False}).raise_for_status()
+        assert b not in admin.get("/api/household").text
+        # Wait for a fresh authenticator window. No credentials in command arguments.
+        time.sleep(31 - time.time() % 30)
+        grant_data = dict(
+            profile_id=b, password=credentials["test_peer"], otp=pyotp.TOTP(secret).now()
+        )
+        token = (
+            peer.post("/api/assistant/issue", json=grant_data).raise_for_status().json()["token"]
+        )
+        requests = [
+            {
+                "jsonrpc": "2.0",
+                "method": "initialize",
+                "id": 1,
+                "params": {"protocolVersion": "2025-06-18"},
+            },
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "method": "tools/list", "id": 2},
+            {
+                "jsonrpc": "2.0",
+                "method": "tools/call",
+                "id": 3,
+                "params": {"name": "privacy_status", "arguments": {}},
+            },
+        ]
+
+        def call():
+            reply = compose(
+                "exec",
+                "-T",
+                "-e",
+                "FP_MCP_TOKEN",
+                "api",
+                "python",
+                "-m",
+                "app.assistant",
+                contents="".join(json.dumps(r) + "\n" for r in requests),
+                token=token,
+            )
+            assert all(v not in reply for v in (token, a, b, "test_peer", "example.test"))
+            return [json.loads(line) for line in reply.splitlines()]
+
+        replies = call()
+        assert len(replies[1]["result"]["tools"]) == 7
+        assert json.loads(replies[2]["result"]["content"][0]["text"])["total"] == 0
+        peer.post("/api/assistant/revoke", json={"profile_id": b}).raise_for_status()
+        assert call()[0]["error"]["code"] == -32001
         assert admin.get(endpoint).status_code == 404
         peer.post("/api/stop", json={"stopped": True}).raise_for_status()
         assert peer.post("/api/stop", json={"stopped": False}).status_code == 403
@@ -115,7 +166,7 @@ def exercise(origin, cert, compose):
         admin.post("/api/stop", json={"stopped": False}).raise_for_status()
         check = json.loads(compose("exec", "-T", "api", "python", "-m", "app.cli", "check"))
         assert check["household_local_checks_pass"] and check["authorized_and_active"] == 2
-        assert check["external_dispatch"] == "unavailable"
+        assert check["external_dispatch"] == "off"
 
 
 async def run(directory: Path):
@@ -145,6 +196,7 @@ async def run(directory: Path):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("FP_", "COMPOSE_"))}
         env.update(
             FP_TAG=tag,
+            FP_MCP="true",
             FP_PORT=str(port),
             FP_ORIGIN=origin,
             FP_KEYS=str(directory),
@@ -152,7 +204,7 @@ async def run(directory: Path):
             FP_GID=str(os.getgid()),
         )
 
-        def compose(*args, contents=""):
+        def compose(*args, contents="", token=None):
             return subprocess.run(
                 [
                     "docker",
@@ -172,7 +224,7 @@ async def run(directory: Path):
                 input=contents,
                 stdout=subprocess.PIPE,
                 text=True,
-                env=env,
+                env=env if not token else {**env, "FP_MCP_TOKEN": token},
                 cwd=ROOT,
                 check=True,
                 timeout=150,
@@ -184,7 +236,7 @@ async def run(directory: Path):
         finally:
             compose("down")
     print(
-        "PASS · private HTTPS, two MFA accounts, PostgreSQL owner boundaries, grant, revocation, stop and readiness"
+        "PASS · private HTTPS, two MFA accounts, PostgreSQL owner boundaries, MCP, revocation, reports, stop and readiness"
     )
 
 

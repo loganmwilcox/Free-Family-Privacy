@@ -8,6 +8,10 @@ home=.private/agent-browser
 code=.private/agent
 export PLAYWRIGHT_BROWSERS_PATH="$root/$home/browsers"
 
+check_local_visit() {
+  docker compose exec -T executor python -m app.visit_agent "$1"
+}
+
 case "${1:-help}" in
 install)
   mkdir -p "$home"
@@ -18,8 +22,15 @@ install)
   echo "Installed. If the browser cannot start on Linux, install its system libraries with:"
   echo "  sudo $root/$home/env/bin/python -m playwright install-deps chromium"
   ;;
-connect)
+connect|pair)
   mkdir -p .private
+  if [[ "$1" == pair ]]; then
+    if [[ -e "$code" ]]; then
+      echo "A code is already saved. Check readiness or stop the old visit and use forget first." >&2
+      exit 1
+    fi
+    echo "In Action Center, approve one local MCP browser visit. Review any value sharing." >&2
+  fi
   # Read from the terminal so the code stays out of the command history.
   IFS= read -rsp "Paste the one-time code: " value
   echo
@@ -27,10 +38,22 @@ connect)
     echo "That is not a complete code. Copy it again from Action Center." >&2
     exit 1
   fi
+  if [[ "$1" == pair ]]; then
+    printf '%s\n' "$value" | check_local_visit ready
+  fi
   temporary=$(mktemp "$code.XXXXXX")
   printf '%s\n' "$value" >"$temporary"
   mv "$temporary" "$code"
-  echo "Saved. Ask your agent to work through your Family Privacy tasks."
+  if [[ "$1" == pair ]]; then
+    echo "Saved. Start the local stdio server with bash tools/agent.sh recipe."
+    echo "Before connection use revoke. After connection use Stop and revoke in Action Center. Then use forget."
+  else
+    echo "Saved. Ask your agent to work through your Family Privacy tasks."
+  fi
+  ;;
+ready|revoke)
+  [[ -f "$code" && ! -L "$code" ]] || { echo "Pair a local visit first." >&2; exit 1; }
+  check_local_visit "$1" < "$code"
   ;;
 recipe|cloud)
   IFS=: read -r FP_AGENT_AUDIENCE FP_AGENT_TOKEN < "$code"
@@ -56,6 +79,6 @@ config)
   printf '{"mcpServers":{"family-privacy":{"command":"bash","args":["%s/tools/agent.sh","serve"]}}}\n' "$root"
   ;;
 *)
-  echo "Usage: bash tools/agent.sh install | connect | serve [--headed] | coordinated | recipe | cloud | config | forget"
+  echo "Usage: bash tools/agent.sh install | connect | pair | ready | revoke | serve [--headed] | coordinated | recipe | cloud | config | forget"
   ;;
 esac

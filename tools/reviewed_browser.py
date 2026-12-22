@@ -7,7 +7,6 @@ from playwright.sync_api import Error
 
 from tools.privacy_browser import OWNER_ONLY, Worker
 
-
 # Only a complete advisory sentence can be ignored. Never discard an agreement,
 # a control label or a second clause just because it mentions automation.
 ADVISORY = re.compile(

@@ -32,6 +32,11 @@ connect)
   mv "$temporary" "$code"
   echo "Saved. Ask your agent to work through your Family Privacy tasks."
   ;;
+recipe|cloud)
+  IFS=: read -r FP_AGENT_AUDIENCE FP_AGENT_TOKEN < "$code"
+  export FP_AGENT_AUDIENCE FP_AGENT_TOKEN
+  exec docker compose exec -T -e FP_AGENT_AUDIENCE -e FP_AGENT_TOKEN executor python -m app.visit_agent "$1"
+  ;;
 coordinated)
   # This bridge exposes only browser_advance. No host browser or local Playwright.
   IFS=: read -r FP_AGENT_AUDIENCE FP_AGENT_TOKEN < "$code"
@@ -51,6 +56,6 @@ config)
   printf '{"mcpServers":{"family-privacy":{"command":"bash","args":["%s/tools/agent.sh","serve"]}}}\n' "$root"
   ;;
 *)
-  echo "Usage: bash tools/agent.sh install | connect | serve [--headed] | coordinated | config | forget"
+  echo "Usage: bash tools/agent.sh install | connect | serve [--headed] | coordinated | recipe | cloud | config | forget"
   ;;
 esac

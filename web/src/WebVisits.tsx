@@ -24,6 +24,11 @@ type Visit = {
 
 function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void }) {
   const { data, brokerName, change, busy } = useHousehold();
+  const [channel, setChannel] = useState("local");
+  const cloud = channel === "cloud" || channel === "cloud_mcp";
+  const [provider, setProvider] = useState("");
+  const [share, setShare] = useState(false);
+  const [handoff, setHandoff] = useState<{ packet: unknown; ticket?: string; state: string }>();
   const [interval, setInterval] = useState(90);
   const [text, setText] = useState("");
   const [assist, setAssist] = useState(false);
@@ -33,12 +38,17 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
   const subject = { profile_id: data.profile.id, site: v.site };
   const waiting = v.state === "waiting";
   async function send(action: string, fields: object = {}) {
-    const response = await change(
+    const response = await change<{ packet: unknown; ticket?: string; state: string }>(
       "visits/" + action,
       { ...subject, ...fields },
       { refresh: false },
     );
-    if (response) refresh();
+    if (response) {
+      if (action === "approve" || action === "stop") setAgree(false);
+      if (action === "approve" || action === "client" || action === "stop")
+        setHandoff(response.packet ? response : undefined);
+      refresh();
+    }
   }
   function input(fields: object) {
     void send("input", { attempt: v.attempt, ...fields });
@@ -46,6 +56,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
   const partial = v.goal === "verification_email";
   const ready = [
     "idle",
+    "expired",
     "stopped",
     "interrupted",
     "changed",
@@ -97,7 +108,65 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
             </Note>
           ) : (
             <>
-              {v.model && (
+              <label>
+                Browser
+                <select
+                  value={channel}
+                  onChange={(e) => {
+                    setChannel(e.target.value);
+                    setAgree(false);
+                    setShare(false);
+                    setAssist(false);
+                  }}
+                >
+                  <option value="local">Isolated local browser</option>
+                  <option value="mcp">Local browser with my MCP agent</option>
+                  <option value="chrome">My Chrome extension</option>
+                  <option value="cloud">Cloud browser with a copied packet</option>
+                  <option value="cloud_mcp">Cloud browser with a local MCP client</option>
+                </select>
+              </label>
+              {cloud && (
+                <>
+                  <label>
+                    Provider name
+                    <input
+                      value={provider}
+                      maxLength={64}
+                      onChange={(e) => setProvider(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={share}
+                      onChange={(e) => setShare(e.target.checked)}
+                    />{" "}
+                    The provider sees every detail below. A copied packet cannot be recalled. It
+                    authorizes one visit for 15 minutes.
+                  </label>
+                </>
+              )}
+              {channel === "mcp" && (
+                <>
+                  <p>My agent may see isolated verification images and answer up to three times.</p>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={share}
+                      onChange={(e) => setShare(e.target.checked)}
+                    />{" "}
+                    Also show my agent the actual field values
+                  </label>
+                </>
+              )}
+              {channel === "chrome" && (
+                <Note>
+                  Chrome and its extensions can see these details. Use your own private browser
+                  profile and keep the dashboard open.
+                </Note>
+              )}
+              {channel === "local" && v.model && (
                 <label>
                   <input
                     type="checkbox"
@@ -107,7 +176,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                   Send only the challenge image to {v.model.provider} for up to three attempts.
                 </label>
               )}
-              {v.qualified && (
+              {channel === "local" && v.qualified && (
                 <>
                   <label>
                     Days between checks
@@ -161,11 +230,16 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                 />
               </label>
               <button
-                disabled={!agree || !password || !otp || busy}
+                disabled={
+                  !agree || !password || !otp || busy || (cloud && (!provider.trim() || !share))
+                }
                 onClick={() => {
                   void send("approve", {
                     digest: v.digest,
-                    standing: v.qualified,
+                    standing: channel === "local" && v.qualified,
+                    channel,
+                    provider: cloud ? provider.trim() : "",
+                    share_values: share,
                     interval,
                     model: assist ? v.model?.revision : null,
                     details: v.details,
@@ -176,11 +250,71 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                   setOtp("");
                 }}
               >
-                {v.qualified ? "Approve and start" : "Approve one owner test for 24 hours"}
+                {channel !== "local"
+                  ? "Approve one 15-minute handoff"
+                  : v.qualified
+                    ? "Approve and start"
+                    : "Approve one owner test for 24 hours"}
               </button>
             </>
           )}
         </>
+      )}
+      {handoff && v.state === handoff.state && (
+        <>
+          {(channel === "mcp" || channel === "cloud_mcp") && (
+            <p>
+              Run <code>bash tools/agent.sh connect</code>, paste this code, then use{" "}
+              <code>bash tools/agent.sh {cloud ? "cloud" : "recipe"}</code> as your MCP server.
+            </p>
+          )}
+          {channel === "chrome" && (
+            <p>
+              Copy this pairing code. Open the extension on this dashboard and select Run an
+              approved visit.
+            </p>
+          )}
+          {channel === "cloud" && (
+            <p>
+              Paste this single request into your provider’s browser agent. Report the response
+              below before the packet expires.
+            </p>
+          )}
+          <label>
+            {channel === "cloud" ? "Private packet" : "Pairing code"}
+            <textarea
+              readOnly
+              rows={4}
+              autoComplete="off"
+              spellCheck={false}
+              onFocus={(e) => e.target.select()}
+              value={
+                typeof handoff.packet === "string" ? handoff.packet : JSON.stringify(handoff.packet)
+              }
+            />
+          </label>
+          {channel === "cloud" && (
+            <div className="buttons">
+              {["accepted", "failed", "unsure"].map((result) => (
+                <button
+                  key={result}
+                  disabled={busy}
+                  onClick={() =>
+                    void send("client", { action: "report", result, ticket: handoff.ticket })
+                  }
+                >
+                  {title(result)}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {v.state === "reported" && (
+        <Note>
+          The external browser reported acceptance. Check the result privately before treating it as
+          complete.
+        </Note>
       )}
       {v.state === "armed" && (
         <p>
@@ -277,7 +411,16 @@ export function WebVisits() {
         timer = window.setTimeout(
           load,
           result.some((v) =>
-            ["armed", "queued", "running", "waiting", "admitted"].includes(v.state),
+            [
+              "armed",
+              "paired",
+              "pairing",
+              "chrome",
+              "queued",
+              "running",
+              "waiting",
+              "admitted",
+            ].includes(v.state),
           )
             ? 900
             : 10000,

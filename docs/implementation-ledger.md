@@ -19,6 +19,11 @@ submission or authenticated continuation has been attempted. New recipes use
 the isolated browser services installed by setup. Earlier static-form and
 personal-agent results below describe the previous paths.
 
+The shared-client tests cover local MCP pairing, label recovery, separate
+cloud packet consumption, ticket rotation, cross-adult rejection and an offline
+Chrome form. The full Chrome toolbar flow, a hosted agent and real challenges
+have no live results. No external report counts as proof of deletion.
+
 
 Review coverage includes passive terms notices, distinct conflicting confirmation links and a stop during a browser visit. Ambiguous links now produce owner work while separate listing checks stay scheduled. Late receipts cannot overwrite a stop.
 

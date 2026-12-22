@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Approved browser visit</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Approved browser visit</h1>
+      <p id="origin"></p>
+      <label
+        >Paste the Chrome pairing code from Browser tasks
+        <textarea
+          id="pair"
+          rows="4"
+          autocomplete="off"
+          spellcheck="false"
+        ></textarea>
+      </label>
+      <button id="connect">Review visit</button>
+      <p id="status" role="status"></p>
+      <button id="start" hidden>Allow this site and run once</button>
+      <button id="stop" disabled>Stop visit</button>
+      <p>
+        Keep this tab and the dashboard open. You can also stop from the
+        extension popup. Your Chrome profile may retain history, cookies and
+        form data.
+      </p>
+    </main>
+    <script src="approved.js"></script>
+    <script src="runner.js"></script>
+  </body>
+</html>

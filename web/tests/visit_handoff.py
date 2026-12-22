@@ -1,0 +1,98 @@
+"""Household dashboard approval and revocation, with no live workers or provider."""
+
+import json
+import os
+import shutil
+
+import pyotp
+from autopilot import run
+from playwright.sync_api import expect, sync_playwright
+
+
+def journey(origin, password, _server, _out):
+    from sqlalchemy import select
+
+    from app import auth, db, identity
+    from app.models import WebVisit
+
+    with sync_playwright() as engine:
+        browser = engine.chromium.launch(
+            executable_path=os.getenv("CHROMIUM_PATH") or shutil.which("chromium"),
+            args=[
+                "--disable-background-networking",
+                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+            ],
+        )
+        page = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+        page.set_default_timeout(8000)
+        errors = []
+        page.on("pageerror", lambda _: errors.append("page error"))
+
+        def local(route):
+            if route.request.url.startswith(origin + "/"):
+                return route.continue_()
+            errors.append("unexpected request")
+            route.abort()
+
+        page.route("**/*", local)
+
+        def enter(label, value):
+            page.get_by_label(label, exact=True).fill(value)
+
+        def tap(label):
+            page.get_by_role("button", name=label, exact=True).click()
+
+        page.goto(origin)
+        enter("Username", "avery")
+        enter("Password", password)
+        tap("Sign in")
+        enter("Current password", password)
+        tap("Continue")
+        secret = pyotp.TOTP(page.locator("pre").text_content())
+        enter("Authenticator code", secret.now())
+        tap("Verify and enable")
+        expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
+        with db.Sessions.begin() as session:
+            user = session.scalar(select(auth.User))
+            profile = session.scalar(select(identity.Profile).filter_by(owner_id=user.id))
+            identity.save_profile(
+                session,
+                user,
+                profile,
+                dict(authorized=True, identifiers=[dict(kind="email", value="river@example.test")]),
+            )
+        page.goto(origin + "/#action-center")
+        page.reload()
+
+        def approve(button):
+            with db.Sessions.begin() as session:
+                session.scalar(select(auth.User)).last_step = -1
+            page.get_by_label("I agree to the Terms of Use").check()
+            enter("Password", password)
+            enter("Browser visit authenticator code", secret.now())
+            tap(button)
+
+        expect(page.get_by_role("combobox", name="Browser", exact=True)).to_have_value("local")
+        approve("Approve one owner test for 24 hours")
+        expect(page.get_by_text("./tools/qualify.sh intelius", exact=True)).to_be_visible()
+        tap("Stop and revoke")
+        page.get_by_role("combobox", name="Browser", exact=True).select_option("cloud")
+        enter("Provider name", "Fixture")
+        page.get_by_label("The provider sees every detail").check()
+        approve("Approve one 15-minute handoff")
+        packet = json.loads(page.get_by_label("Private packet").input_value())
+        assert packet["fields"] == {"email": "river@example.test"}
+        assert not {"ticket", "token", "password", "key", "mailbox"}.intersection(packet)
+        tap("Accepted")
+        expect(
+            page.get_by_text("The external browser reported acceptance", exact=False)
+        ).to_be_visible()
+        with db.Sessions() as session:
+            assert session.scalar(select(WebVisit)).state == "reported"
+        assert not errors and page.evaluate("sessionStorage.length") == 0
+        browser.close()
+        print("Approved, revoked and reported one private handoff")
+
+
+if __name__ == "__main__":
+    run(None, journey)

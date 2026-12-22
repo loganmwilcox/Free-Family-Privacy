@@ -831,9 +831,9 @@ export function BrowserTasks() {
     <Panel
       title="Browser tasks"
       action={
-        <Pill status={session?.current && working ? "active" : "gray"}>
-          {!session?.current ? "Off" : working ? "Session open" : "Finished"}
-        </Pill>
+        session?.current ? (
+          <Pill status={working ? "active" : "gray"}>{working ? "Session open" : "Finished"}</Pill>
+        ) : undefined
       }
     >
       <div className="stack">

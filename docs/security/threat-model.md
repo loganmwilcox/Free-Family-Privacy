@@ -280,3 +280,24 @@ confirmation. Conflicting links require owner review and cannot select a link
 on the owner's behalf. A passive automation notice does not change the scope
 of a reviewed form. Keep actual agreements, attestations and changed controls
 subject to the existing checks, including after a supervised wait.
+
+### Notices, interruptions and follow-ups that outlive an authority
+
+Judge a notice one sentence at a time. A sentence that only mentions terms, AI,
+agents or automation is inert on the form, check, receipt and listing pages. It
+never adds an approval or a manual route. Hold a sentence that accepts terms,
+attests to a fact, grants a permission, reports changed terms or passes details
+to another party. A mention in the same line cannot hide one. On a page reached
+after a side effect, never discard a sentence that could describe its result.
+
+Retry a site outage only before any value is typed, within the approved
+attempts. A worker lost before admission had its network closed. The task may
+queue again under the same grant with a fresh proof and a fresh field release.
+An admitted request never does. A supervised wait belongs to one adult. It must
+not delay another grant or an approved follow-up.
+
+A mailbox change ends only the mail authority. Separately approved listing
+checks continue. When a changed policy, rule or mailbox ends a follow-up, leave
+the adult a task. An explicit stop leaves none. Match confirmation mail
+from the moment of admission, with five minutes of clock tolerance. The exact
+reference, recipient, sender and provider verdict still bind it.

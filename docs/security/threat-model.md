@@ -251,3 +251,14 @@ never permits a POST. Recheck scope, case, overlap, policy and stops before
 claim, field release and fresh admission. No automatic resume for generic
 challenges, an ambiguous send, changed terms, unsupported sites or expired
 authority. No live workflow is enabled by this change.
+
+### Opening an offline plan in the full app
+
+Only an owner may use the preview. Retrieve the same public projection from
+the authenticated app without sending a file, broker choice, passphrase or
+draft. Decrypt and validate in memory. Reject unknown properties, unsupported
+destinations, control characters and unexpected sizes. Resolve the exact
+product and mail route from the current checksummed catalog. Recreate the
+voluntary letter as inert text. Clear sensitive state when leaving the view.
+Only an explicit choice can open the broker record. Never transfer personal
+details to a profile, create a task or authorize a request from a plan.

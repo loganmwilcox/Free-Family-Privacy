@@ -4,6 +4,7 @@ x-lab: &lab
   # Never inherit these from a household .env in the same folder.
   FP_EMAIL: "false"
   FP_AGENTS: ${FP_DEMO_AGENTS:-false}
+  FP_AGENT_FORMS: "false"
   FP_AI: "false"
   FP_ORIGIN: http://127.0.0.1:${FP_PORT:-3101}
   FP_SECURE_COOKIE: "false"

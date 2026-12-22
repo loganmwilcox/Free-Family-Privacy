@@ -95,6 +95,17 @@ trap 'kill "$worker" 2>/dev/null || true' EXIT
 
 Run `npm run watch` in `web` for incremental front-end work. Refresh the loopback application after a build. Exit the development shell to terminate the worker. Never use this shared HTTP configuration for real information.
 
+## Agent checks
+
+```sh
+.venv/bin/python -m pytest -q tests/test_agent_browser.py tests/test_browser_tasks.py
+.venv/bin/python web/tests/agent_journey.py
+```
+
+The first holds the adversarial cases: hostile pages, stolen and replayed codes, probing, crashes and forged results. The second hands a list to a scripted agent on a phone-sized screen and counts every human action. Pinned hostnames resolve to a local TLS server. A failure here must never be debugged against a real site.
+
+To connect a real client safely, start a [demo installation](#full-stack-regression) with `FP_DEMO_AGENTS=true` and add `--project` with the demo's Compose project name to `tools/agent.sh serve`.
+
 ## Household operations checks
 
 On the isolated demonstration installation, run the following after the existing browser flows. This modifies synthetic data and blocks off-origin browser requests.
@@ -104,7 +115,7 @@ On the isolated demonstration installation, run the following after the existing
 .venv/bin/python -m pytest -q tests/test_discovery.py tests/test_privacy_operations.py tests/test_autopilot.py tests/test_backup.py tests/test_scheduler.py
 ```
 
-The browser check covers keyboard controls, restricted results, schedule changes, screenshot storage and deletion, four engine guides, index checks, quarterly PDF download and five additional axe views. The existing household stack drill now temporarily enables MCP for isolated accounts, waits for a fresh code, calls the stdio server, revokes access and checks owner-only reports through HTTPS. It expects the prebuilt image, cached database and gateway images, and a local Docker context. Keep real email and other provider settings disabled.
+The browser check covers keyboard controls, restricted results, schedule changes, screenshot storage and deletion, four engine guides, index checks, quarterly PDF download and five additional axe views. The household stack drill enables MCP and agent forms for isolated accounts, calls the read-only server, then runs the confined browser over the real Docker pipe against a local TLS site. It revokes access and checks owner-only reports through HTTPS. It expects the prebuilt image, cached database and gateway images, and a local Docker context. Keep real email and other provider settings disabled.
 
 For upgrade tests, start the prior release on an isolated PostgreSQL volume with synthetic input, save a logical archive, stop the old workers, then run the new migration and commission service. Verify `alembic check`, current revision, profile stops, evidence expiry, pending deadlines and a healthy worker. Rehearse a separate clean restore with the same private test keys. Use the [owner acceptance procedure](../operations/privacy-operations.md#separate-owner-acceptance) for anything beyond fixture qualification.
 

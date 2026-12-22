@@ -5,14 +5,27 @@
 ### Household operations
 
 - Guided enrollment, resumable private choices, local monitoring and a supervised, one-round pilot for one to three reviewed recipients.
-- Owner-selected browser tasks with exact destinations, expiring single-page extension packages, private MCP pairing and an instruction handoff. Live agents are limited to public route research. The unattended form demonstration uses fictional sites.
+- **Bring your own AI agent.** A connected agent can search people-search sites, fill approved opt-out forms and send them through a private browser on your computer. It never sees your details. Off by default and tested only on fictional sites. See [browser tasks](docs/operations/browser-tasks.md).
+- **Lists you can do yourself.** The same tasks work by hand, with an optional form helper that types one approved email.
+- **This is me.** Confirm a listing by ticking which saved details it shows. No retyping.
 - Local analysis of authorized CSV and JSON-LD evidence for 16 public listing products, stronger matching of historical identifiers and grouped rechecks.
 - Separate, expiring local guardian reviews. No dependent discovery or disclosure to brokers, agents or mail.
 - Action Center exceptions, count-only agent reporting, daily or weekly digests, quiet hours and optional urgent alerts.
 
 ### Upgrade and review
 
-Back up before upgrading. Migrations add encrypted guardian and browser work records. Reapprove mail and reselect and test everyday email alert destinations. Restores invalidate grants and exclude guardian records. See [recovery](docs/operations/recovery.md) and [qualification](docs/release-qualification.md). No new dependency, catalog input or live automation was commissioned.
+Back up before upgrading. Migrations add encrypted guardian and browser work records. Reapprove mail and reselect and test everyday email alert destinations. Restores invalidate grants and exclude guardian records. See [recovery](docs/operations/recovery.md) and [qualification](docs/release-qualification.md). The optional agent browser installs its own pinned packages in `.private`. No catalog input changed and no real site was contacted. Browser helper packages from earlier builds no longer load.
+
+### Corrected during qualification
+
+- Agents could only read public instructions in a household. The form workflow existed only in the demo.
+- The one-time pairing code failed with ordinary MCP clients, which start a server more than once.
+- Released values went to whichever program held the pipe. They now stay in the private browser.
+- Failed agent calls did not count toward the rate limit.
+- Adult mail and browser requests could run on a profile whose birth details show a minor.
+- A request nobody answered could not be tried again, and emailed confirmation links had no reminder.
+- An older browser helper package could offer every saved detail on any page of a site.
+- The review screen did not show the exact values to be shared.
 
 ## 0.4.0 · 2026-12-22 · Household privacy operations and review fixes
 

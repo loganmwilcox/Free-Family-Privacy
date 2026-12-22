@@ -31,7 +31,7 @@ async function show() {
       box.type = "checkbox";
       box.value = index;
       // One value per kind. The first saved one is suggested.
-      box.checked = !OPTIONAL.includes(field.kind) && !chosen.has(field.kind);
+      box.checked = !chosen.has(field.kind);
       chosen.add(field.kind);
       label.append(box, ` ${KINDS[field.kind]}: ${field.value}`);
       return label;
@@ -42,8 +42,6 @@ async function show() {
 el("load").addEventListener("click", async () => {
   try {
     const kit = parsePackage(el("package").value);
-    // Legacy single-site packages also get a brief lifetime.
-    kit.expires ??= Math.floor(Date.now() / 1000) + 180;
     await session.set({ kit, at: -1 });
     el("package").value = "";
     say("Loaded for up to three minutes. Clear your clipboard.");

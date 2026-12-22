@@ -1,6 +1,6 @@
 # Developing a broker adapter safely
 
-The runtime supports inert catalog records, owner-entered observations, local evidence analysis and controlled synthetic workflows. There is no external adapter loader or production browser worker. Keep that boundary intact until an external transport and its isolation have passed independent review.
+The runtime supports inert catalog records, owner-entered observations, local evidence analysis and controlled synthetic workflows. There is no external adapter loader or server-side browser. The optional [confined browser](../operations/browser-tasks.md) runs on the adult's computer, outside the application, and is off by default. Keep those boundaries intact until independent review.
 
 ## Local evidence boundary · 2026-12-22
 

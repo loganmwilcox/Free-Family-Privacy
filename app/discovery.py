@@ -40,6 +40,13 @@ class Check(Search):
     policy_version: int
 
 
+class Confirm(Search):
+    policy_version: int
+    url: str = Field(min_length=1, max_length=1024, repr=False)
+    shown: list[str] = Field(min_length=1, max_length=8)
+    checked: Literal[True]
+
+
 class Export(Search):
     policy_version: int
     authorized: bool
@@ -268,6 +275,48 @@ def check(body: Check, user: User = ACTOR, db: Session = DB):
         queue_review(db, profile, c, at, inconclusive=True)
     audit(db, user.id, profile.id, "discovery.assessed", c.id)
     return {"case_id": c.id, **asdict(result)}
+
+
+@router.post("/confirm")
+def confirm(body: Confirm, user: User = ACTOR, db: Session = DB):
+    """The owner points at saved details the page shows. The usual matcher still decides."""
+    profile, _ = owner(db, user, body)
+    vault = {f["id"]: f for f in identifiers(profile) if f["discover"]}
+    kinds = {"name", "first_name", "middle_name", "last_name", "email", "phone", "address"}
+    kinds |= {"city", "state", "birth_year", "birth_date"}
+    row, names = {"url": body.url}, []
+    for ref in body.shown:
+        field = vault.get(ref)
+        if not field or field["kind"] not in kinds or field.get("to_year"):
+            raise HTTPException(409, "Choose current details that you allow for discovery")
+        kind, value = field["kind"], field["value"]
+        if kind in {"name", "first_name", "middle_name", "last_name"}:
+            names.append(field)
+            continue
+        if kind == "birth_date":
+            kind, value = "birth_year", value[:4]
+        if row.setdefault(kind, value) != value:
+            raise HTTPException(409, "Choose one of each kind of detail")
+    from app.autopilot import full_name
+
+    row["name"] = full_name(names)
+    reading = assisted.Reading(
+        method="fresh_search", outcome="listings", complete=True, rows=[manual.Observation(**row)]
+    )
+    checked = Check(
+        profile_id=body.profile_id,
+        broker_id=body.broker_id,
+        policy_version=body.policy_version,
+        reading=reading,
+    )
+    result = check(checked, user, db)
+    if result["outcome"] != "confirmed":
+        raise HTTPException(
+            422,
+            "Those details could also fit someone else. Include an email and another detail, "
+            "or a phone and birth year, if the page shows them.",
+        )
+    return result
 
 
 def review_catalog(db, profile):

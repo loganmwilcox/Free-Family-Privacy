@@ -48,10 +48,12 @@ def run(origin, out):
             page.get_by_role("button", name=label, exact=True).click()
 
         page.get_by_text("Set up browser tasks", exact=True).press("Enter")
+        # The most useful ready work is suggested. Choose the public review for this check.
+        page.get_by_label("What to do").select_option("research")
         page.get_by_label("Atlas Search", exact=True).check()
         page.get_by_label("Elm Pages", exact=True).check()
         click("Review session")
-        expect(page.get_by_text("https://atlas.test/search", exact=True)).to_be_visible()
+        expect(page.get_by_text("Atlas Search · https://atlas.test/search")).to_be_visible()
         check("browser-review")
         page.set_viewport_size({"width": 390, "height": 844})
         page.get_by_label("I approve").check()

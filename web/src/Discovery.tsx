@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { profileBlocked, timestamp, title, useHousehold } from "./api";
-import type { Case } from "./contracts";
+import { useEffect, useState } from "react";
+import { problem, profileBlocked, request, timestamp, title, useHousehold } from "./api";
+import type { Case, Profile, State } from "./contracts";
 import { Check, Choice, Confirmation, Facts, Note } from "./ui";
 
 type Plan = {
@@ -118,6 +118,126 @@ function ListingImport({ bid, seen }: { bid: string; seen?: Assessment }) {
         </div>
       )}
     </>
+  );
+}
+
+const matchable = [
+  "name",
+  "first_name",
+  "middle_name",
+  "last_name",
+  "email",
+  "phone",
+  "address",
+  "city",
+  "state",
+  "birth_year",
+  "birth_date",
+];
+
+/** Confirm a listing by pointing at saved details, without typing them again. */
+export function ThisIsMe({ bid, url, done }: { bid: string; url?: string; done?: () => void }) {
+  const { data, change, busy } = useHousehold();
+  const id = data.profile.id;
+  const [profile, setProfile] = useState<Profile>();
+  const [error, setError] = useState("");
+  // The shared state leaves private values out. Fetch them only while this form is open.
+  useEffect(() => {
+    const controller = new AbortController();
+    setProfile(undefined);
+    request<State>(
+      "state?vault=true&profile_id=" + encodeURIComponent(id),
+      undefined,
+      undefined,
+      controller.signal,
+    )
+      .then(({ profile: p }) => p.owner && p.id === id && p.vault_loaded && setProfile(p))
+      .catch((e) => !controller.signal.aborted && setError(problem(e)));
+    return () => controller.abort();
+  }, [id]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!profile) return <p role="status">Opening your details…</p>;
+  const fields = profile.identifiers.filter(
+    (f) => f.id && f.discover && !f.to_year && matchable.includes(f.kind),
+  );
+  if (!fields.length)
+    return <p>Allow your details for discovery in Family to confirm listings with one tap.</p>;
+  return (
+    <form
+      className="stack"
+      autoComplete="off"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const saved = await change(
+          "discovery/confirm",
+          {
+            profile_id: id,
+            broker_id: bid,
+            policy_version: profile.policy_version,
+            url: url ?? String(f.get("url")).trim(),
+            shown: f.getAll("shown"),
+            checked: f.has("checked"),
+          },
+          { success: "Listing confirmed. No request was sent." },
+        );
+        if (saved) done?.();
+      }}
+    >
+      {!url && (
+        <label>
+          Listing URL
+          <input name="url" type="url" required maxLength={1024} placeholder="https://…" />
+        </label>
+      )}
+      <fieldset>
+        <legend>Tick only what the page shows</legend>
+        {fields.map((f) => (
+          <Check
+            key={f.id}
+            name="shown"
+            value={f.id}
+            // An agent's lead already matched the name. A name alone never confirms anything.
+            defaultChecked={!!url && ["name", "first_name", "last_name"].includes(f.kind)}
+          >
+            {title(f.kind)} · {f.value}
+          </Check>
+        ))}
+      </fieldset>
+      <Check name="checked" required>
+        I looked at this page and it is about me, not a relative or namesake.
+      </Check>
+      <button className="primary" disabled={busy || profileBlocked(data, bid)}>
+        This is me
+      </button>
+    </form>
+  );
+}
+
+export function AgentLeads({ finding }: { finding: Case }) {
+  const seen = finding.assessment as Assessment | undefined;
+  if (seen?.method !== "agent_search" || !seen.candidates?.length) return null;
+  const bid = finding.broker_id;
+  return (
+    <div className="stack">
+      <strong>Possible listings your agent found · {timestamp(seen.at)}</strong>
+      <p>These are only leads. Open each one yourself. Leave it alone if it is someone else.</p>
+      {seen.candidates.map((lead) => (
+        <details
+          className="operations"
+          key={lead.url}
+          open={seen.candidates?.length === 1 || undefined}
+        >
+          <summary className="source">{lead.url}</summary>
+          <div className="stack">
+            <a className="button" href={lead.url} target="_blank" rel="noreferrer">
+              Open listing
+            </a>
+            <ThisIsMe bid={bid} url={lead.url} />
+          </div>
+        </details>
+      ))}
+    </div>
   );
 }
 

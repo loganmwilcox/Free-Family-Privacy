@@ -1,48 +1,88 @@
 # Family Privacy 0.5.0 release qualification
 
-**Decision — hold for independent engineering and security review.** This is a candidate for review. Do not merge, publish a release, commission a real broker workflow or use household data for testing. Check CI on the proposed commit and repeat the [validation procedure](testing/validation.md) after any material change.
+**Decision: ready for owner review and a supervised trial. Not ready for unattended use on real sites.** Nothing here has contacted a real broker, mailbox, person or AI model. Merge only after the owner has reviewed it.
 
-Tests used fictional profiles, locally generated credentials, loopback TLS mail, intercepted pages and mock transports. Platform documentation was consulted separately. No broker submission, external search, hosted agent connection, real mailbox, paid service or household was used. See the [implementation ledger](implementation-ledger.md), [threat model](security/threat-model.md) and [coverage matrix](brokers/coverage.md). The previous qualification record is available in the 0.4.0 source tree.
+All results use invented people, generated credentials, local mail servers and local TLS pages. See the [implementation ledger](implementation-ledger.md), [threat model](security/threat-model.md) and [change log](../CHANGELOG.md).
 
-## What a household can automate
+## Status by capability
 
-An adult can save a profile, schedule checks and approve one initial email to each of one to three selected filed contacts. Expanding authorization is a separate decision. The existing recurring courier can handle larger approved groups, sort replies, pace sends, remind and repeat. The scheduler prepares due reviews, watches for reported returns and preserves uncertainty. Local import analysis can surface a lead from an authorized file. Real searches, web submissions, challenges and independent confirmation still require people or separately qualified facilities. Optional alerts summarize due work.
+| Status | Capabilities |
+| --- | --- |
+| **Works, shown locally** | Guided setup and email pilot. Recurring mail with one reminder. Reply sorting. Monitoring, rechecks and return alerts. Listing confirmation. Agent sessions with approval, scope, revocation, resume and exceptions. Separate adults. Reports, digests, encrypted backup and restore |
+| **Only assisted** | CAPTCHAs, logins, payments and new terms. Emailed confirmation links. ThatsThem and any site without a reviewed form. Search engines and custom websites. Proof of removal, which rests on the adult's own checks |
+| **Demonstrated on fictional sites only** | Agent search of 11 sites. Agent removal through 6 reviewed forms. Browser helper extension |
+| **Agent clients actually connected** | MCP SDK (full batch by script), MCP Inspector, Claude Code and Gemini CLI (connection only). No model has completed a task |
+| **Not supported** | ChatGPT and other hosted apps. Any external request for a dependent. Automatic use of confirmation links |
+| **Unproven with real services** | Every broker form and mailbox. Delivery, reply accuracy and removal rates. Whether sites accept a private browser at all. Whether a model matches fields reliably |
 
-## Measured exercises
+## Repetitive work an agent removes
 
-| Controlled run | Observed result | Interpretation |
+One scripted run on a 390-pixel screen, six fictional sites. An action is a click, tick, choice or typed field. Reading time is not counted. Sign-in and authenticator setup took 7 more actions, once.
+
+| Stage | Human actions | Per site |
+| --- | ---: | ---: |
+| Hand over the search | 9 | 1.5 |
+| Confirm six listings | 36 | 6 |
+| Two requests, each approved and confirmed as arrived | 17 | 8.5 |
+| Four more requests as one approved list | 10 | 2.5 |
+
+By hand, the same removal form takes at least 11 documented steps per site, before searching. That figure is counted from the instructions, not measured. The agent removes the searching, typing and record keeping. It does **not** remove listing confirmation, emailed links or CAPTCHAs. Many real people-search sites use a CAPTCHA, so expect a much larger share to come back to the adult than in this run. Six steps to confirm a listing is now the largest remaining cost. It stays because it is what stops a request about the wrong person.
+
+## Defects found and corrected
+
+| Severity | Defect | Correction |
 | --- | --- | --- |
-| Mobile first setup, 390 × 844 | From sign-in to local monitoring in 17 controls and 12.2 seconds. Through a one-recipient pilot in 28 controls and 26.8 seconds total, including a deliberate pause and reload | Scripted typing at 35 ms per character. One local letter, no unselected location details. Excludes installation, external account creation and human reading or decision time. The 15-minute human target is unproven |
-| Bounded local removal batch over a real stdio process | 1.12 seconds from the start of client initialization and fixture work. Two of three fictional requests submitted. One hostile page held for a human. Four necessary field releases, zero to the hostile page | No human intervention during the run. One unresolved exception. The fixture browser had all requests intercepted. Includes no real waiting, provider or human latency |
-| Mobile pairing through Compose | Two public-route tasks on PostgreSQL, one form change and one completed review. The operator answered once per task, then revoked | Tests the reference reviewer, owner UI and stdio transport. No website or model was accessed |
-| Supervised confirmation and lost replies | Approval was necessary before the simulated submission. A new grant authorized confirmation. A lost admission stayed uncertain after restore | Neither the client report nor the confirmation established verified public absence |
+| High | Adult mail and browser requests could run on a profile whose birth details show a minor | Refused at approval and again before each release |
+| High | A released value went to whichever program held the agent pipe, and could reach a hosted model | Values go only to a separate browser that keeps them from the agent |
+| High | An old browser helper package could offer every saved detail on any page of a site | Format removed. One field, one exact address, three minutes |
+| High | Agent form work existed only in the demo. Households could only read public instructions | Implemented, off by default |
+| Medium | Ordinary MCP clients used up the pairing code before doing any work | The code is used by the first tool call. A rotating code resumes a restarted agent |
+| Medium | Failed agent calls rolled back their own rate counter | Refusals are counted separately. 40 end the session |
+| Medium | The adult could not see the exact values before approving | Shown on the review screen |
+| Medium | Finishing a blocked task by hand left no submission record. An unanswered request could not be retried | Both added, with a recheck |
+| Medium | No reminder for an emailed confirmation link | Task created |
+| Medium | Changing a broker's email permission reset confirmed listings. That step was required for every site | The signed review now authorizes the exact detail |
+| Medium | A second form step or a challenge after sending could be recorded as submitted | Recorded as uncertain. The adult checks |
+| Low | Refusals looked like crashes and waiting looked like denial | Separate, plain statuses |
+| Low | Confirming a listing meant retyping saved details | Tick what the page shows |
 
-These are test samples, not population estimates. A control is a button, form field, checkbox, expansion or choice counted by the journey. Browser startup and setup of the fictional forms are outside the batch timing. A human could spend considerable time reviewing recipient policies, authenticating or reconciling outcomes.
+Each has a regression test, mostly in [`tests/test_agent_browser.py`](../tests/test_agent_browser.py). Areas reviewed without a significant finding: owner isolation, claim fencing, uncertain-delivery holds, evidence separation, local-only dependents, the read-only assistant and backup exclusions.
 
-## Local evidence
+## Test results
+
+Run on 2026-12-22 on the final code unless noted.
 
 | Area | Result |
 | --- | --- |
-| Regression suite | 601 passed. One Starlette test-client deprecation warning about HTTPX. Ruff checks and formatting, ShellCheck, TypeScript, Prettier, production Vite build and offline registry check passed |
-| API security | Cross-owner and delegated access, MFA, CSRF, stops, stale policy, field and destination tampering, replay, racing claims, revocation, lost pipe, expired lease, admission loss, evidence separation and backup invalidation passed |
-| Clean Compose demo | PostgreSQL 17, migration head `f502e6a12bd3`, no Alembic drift. Seven browser suites passed including manual and operational agent queues. Built and restored a new encrypted archive with the emergency stop active |
-| Upgrade and rollback | Migrated 0.4.0 at `df3240b` from `e8b2f6a9c4d3`. Preserved 2 accounts, 32 cases and 2 tasks. Restored the pre-upgrade archive in separate fresh projects under both images. No live downgrade |
-| Household and mail | Two separately authenticated adults over private HTTPS on a clean PostgreSQL database. Enrollment, isolation, read-only MCP, revocation, report and stop passed. Local TLS mail journey passed on SQLite and PostgreSQL. Count-only digests, quiet hours, stale address and revocation passed |
-| Recovery and routing | Restarted PostgreSQL while a scheduled report had an abandoned lease. Exactly one new report was recorded. Inspected API and worker route tables and internal Docker networks. Neither had a default route. Did not probe an external destination |
-| Accessibility | Chromium automated WCAG 2.1 A/AA checks passed across 24 views. Additional mobile setup, digest, guardian, discovery, evidence and queue checks passed. The browser queue test monitors page errors, console warnings, console errors and nonlocal requests. No manual screen-reader or physical device study |
-| Extension | Five tests passed with in-memory forms and a stubbed toolbar API. URL drift, form action changes, GET forms, password prompts, expiry, field minimization and no automatic submission covered |
+| Regression suite | 652 passed, 4 third-party deprecation warnings |
+| Hostile agents and pages | Included above. Other adults, tasks, fields and addresses. Replayed and stolen codes. Forged results, false removal, prompt injection, redirects, local network, extra and duplicate requests, revocation between typing and sending, crash at each stage |
+| Agent journey on a phone screen | Passed in 127 seconds, with automated accessibility checks |
+| Household in containers | Passed. Two adults over private HTTPS on PostgreSQL. Agent search, confirmation and one approved removal over the real Docker pipe, with the browser's own sandbox on, as a non-root user |
+| Upgrade from 0.4.0 on PostgreSQL | Passed. 2 accounts, 32 cases and 2 tasks before and after. No schema drift. This qualification added no migration |
+| Rollback and restore | The 0.4.0 archive restored into fresh projects with both versions |
+| Recovery | Dead worker and PostgreSQL restart. Expired lease recovered, exactly one report |
+| Browser suites on the upgraded installation | All seven passed: accessibility (24 views), removal, browser flows, privacy operations, listing import, browser tasks, agent over Docker |
+| Other journeys | Enrollment, onboarding, digests and local TLS mail passed. The mail journey also passed on PostgreSQL |
+| Static checks | Ruff, ShellCheck, TypeScript, Prettier, build, catalog check, Bandit (high severity) and `npm audit` clean |
+| Dependency advisories | One, in Pillow 13.0.0 (CVE-2026-137940), with no fixed release. It needs `ImageMath` on a crafted TIFF. Pillow is not in the application, and the offline converter that uses it reads only PNG and never calls `ImageMath` |
 
-During integration, broad browser selectors confused two consent controls and assumed the first alert was always a case. The checks now identify the correct consent and case explicitly. Regression tests also caught a legacy pilot cycle, a shared phone and address counting as sufficient, and an extension path that could fill a GET form. Those checks passed after the changes.
+**Not run here:** `setup.sh` on a clean machine and the courier's internet isolation check. Both run in CI. Real screen readers, phones, Firefox and macOS or Windows hosts. Long-term operation.
 
-## Coverage and unresolved risks
+## Remaining concerns
 
-- The unchanged catalog contains 2,161 entries. Local analysis accepts a fixed CSV or JSON-LD structure for 16 products. There are 12 public research routes and seven eligible single-brand helper destinations. These sets overlap. Zero real sites have qualified agent removal, live automated discovery, independent verification or end-to-end operational validation. A filed address or archived page does not validate delivery. Native export compatibility and legal eligibility remain untested.
-- Real browser agents are limited to public instructions. Local fictional forms demonstrate progressive identity disclosure, bounded execution, confirmation and human handoff. The named ChatGPT, Claude and Gemini products have no tested integration here. See [platform evidence and the fallback](operations/browser-tasks.md#platform-compatibility). The external operator must isolate a client, control its network and prevent logging. The gateway cannot recall earlier disclosures, clipboard data or an in-flight request.
-- The browser queue extends shared tasks and cases. Native scheduler and mail records retain their own lease and intent semantics. The application coordinates holds across them. There is no new continuously running browser service. There is no automatic solution for CAPTCHAs, provider authentication or identity proof.
-- The courier's destinations remain constrained by application checks. There is no independent destination firewall. Review that trust boundary, existing best-effort cloud redaction and host key access before a supervised trial. Neither long-duration operation nor delivery to a real provider has been measured.
-- Guardian declarations verify account control only. Local concerns never authorize external dependent operations. No jurisdiction or provider has qualified legal authority, identity proof or age transitions. Logical archives exclude these records. Older backups cannot contain later deliveries. Follow the [recovery procedure](operations/recovery.md#upgrading-to-050).
-- A broker statement, an owner's observation and an agent report are separate evidence. Only successful independent checks of the original and fresh discovery can support verified public absence. Paid, private and internal holdings remain unknown. No comparison with a paid removal service has been established.
+1. **The review was not independent of the author of these corrections.** The new agent browser needs a second security reviewer before wider use.
+2. A program running under the owner's account can read the installation's keys. The agent must have no shell or file tools. The app cannot enforce that.
+3. The private browser is trusted software. The gateway cannot prove that it is the one connected.
+4. Site terms may forbid automated visits. Form details come from archived pages and may be out of date.
+5. A search sends the adult's name, city and state to sites that may not hold them.
+6. The courier's destinations are limited in code, not by a network filter.
+7. Cloud AI redaction for mail replies is best effort.
+8. Legal references and guardian authority have had no legal review.
 
-## Review before merge
+## Before merging and after
 
-An independent engineer should reproduce migration, restore, mailbox and browser recovery, confirm no repeat after admission loss and exercise the exception queue with two adults. An independent security reviewer should trace authority from owner approval through each field release, mail handoff, broker stop and result, inspect guardian isolation and evaluate the courier and client network boundaries. Record review outcomes before any release decision.
+1. Review this change, starting with `tools/privacy_browser.py`, `app/browser_tasks.py` and `app/agent.py`. Check that CI passes.
+2. Try the demo with your own agent client.
+3. Back up, upgrade the household and confirm mail approvals. Leave agent forms off.
+4. Follow the [owner trial](operations/browser-tasks.md#owner-trial) on one site, then a second.
+5. Keep any paid removal service until you have compared results side by side. No comparison has been made.

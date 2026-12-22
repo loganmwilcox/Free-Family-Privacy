@@ -257,7 +257,7 @@ def _actions(file: File, group: dict[str, File], preview: dict | None) -> list[s
         if c.progress == "drafted":
             actions.append("marked_submitted")
         if c.progress == "submitted":
-            actions.extend(["marked_confirmed", "marked_no_record"])
+            actions.extend(["marked_confirmed", "marked_no_record", "marked_unanswered"])
             if c.response == "none":
                 actions.append("marked_acknowledged")
     if any(other.data.get("approval") or other.data.get("recurring") for other in group.values()):
@@ -274,7 +274,7 @@ def _actions(file: File, group: dict[str, File], preview: dict | None) -> list[s
     return actions
 
 
-def _feedback(db, file, group, action, at):
+def _feedback(db, file, group, action, at, method="manual"):
     c, d = file.case, file.data
     if action in {"revoke", "dispute", "dismiss", "report"}:
         for other in group.values():
@@ -322,6 +322,10 @@ def _feedback(db, file, group, action, at):
         c.progress = "submitted"
         c.response = "none"
         d.update(due_at=at + 30 * 86400)
+    elif action == "marked_unanswered":
+        # Only the owner can decide that an earlier request is not still being handled.
+        c.progress, c.response = "manual", "none"
+        d.update(due_at=None, limitation="The earlier request got no result. You may ask again.")
     elif action == "marked_confirmed":
         c.progress, c.response = "completed", "suppression_confirmed"
         d.update(
@@ -329,11 +333,18 @@ def _feedback(db, file, group, action, at):
             claimed=at,
             limitation="Owner reported broker confirmation. Public absence is unverified.",
         )
-    file.save(db, action, at, method="manual")
+    file.save(db, action, at, method=method)
 
 
 def advance(
-    db: Session, profile: Profile, case_id: str, action: str, options: dict, at: int
+    db: Session,
+    profile: Profile,
+    case_id: str,
+    action: str,
+    options: dict,
+    at: int,
+    *,
+    method: str = "manual",
 ) -> dict:
     c = find(db, profile.id, case_id)
     key = c.broker_id
@@ -363,7 +374,7 @@ def advance(
             world.generation += 1
         scan(db, profile, key, at)
     else:
-        _feedback(db, file, group, action, at)
+        _feedback(db, file, group, action, at, method)
     return {"case_id": c.id, **dimensions(c)}
 
 

@@ -9,15 +9,22 @@ import re
 import sys
 
 
+class Refused(RuntimeError):
+    """The application declined this step. Stop, and leave the reason for the owner."""
+
+
 class Client:
     def __init__(self, reader, writer, capabilities=("navigate", "report")):
         self.reader, self.writer = reader, writer
+        self.resume = None
         self.number = 0
         self.invoke(
             "initialize",
             {
                 "protocolVersion": "2025-11-25",
-                "capabilities": {"experimental": {"familyPrivacy": list(capabilities)}},
+                "capabilities": {
+                    "experimental": {"familyPrivacy": {"capabilities": list(capabilities)}}
+                },
                 "clientInfo": {"name": "family-privacy-reference", "version": "0.5.0"},
             },
         )
@@ -51,7 +58,12 @@ class Client:
             else {k: binding[k] for k in ("task_id", "grant_id", "destination", "proof")}
         )
         reply = self.invoke("tools/call", {"name": tool, "arguments": args | options})
-        return json.loads(reply["content"][0]["text"])
+        # A one-time code for the next start. Hold it like the first one.
+        self.resume = reply.get("_meta", {}).get("familyPrivacy/resume") or self.resume
+        body = json.loads(reply["content"][0]["text"])
+        if reply.get("isError"):
+            raise Refused(body.get("refused", "Task refused"))
+        return body
 
 
 def review(client, reader, console):

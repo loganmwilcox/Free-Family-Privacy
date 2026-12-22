@@ -54,6 +54,8 @@ class Settings:
     catalog_file: str = os.getenv("FP_CATALOG_FILE", ".private/catalog.csv")
     key: bytes = field(default=b"", repr=False)
     agents: bool = flag("AGENTS")
+    # An owner trial on real forms through the confined browser. No site is qualified.
+    agent_forms: bool = flag("AGENT_FORMS")
     mcp: bool = flag("MCP")
     discovery: bool = flag("DISCOVERY")
     external_requests: bool = flag("EXTERNAL_REQUESTS")
@@ -116,6 +118,8 @@ class Settings:
             raise RuntimeError(
                 "Browser submissions, automatic confirmation and remote definition updates are not available."
             )
+        if self.agent_forms and (self.demo or not self.agents):
+            raise RuntimeError("Agent forms need a household installation with FP_AGENTS=true")
         if self.email and self.demo:
             raise RuntimeError("The demonstration cannot send email")
         if self.mail_file and self.demo:

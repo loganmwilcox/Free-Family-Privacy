@@ -76,7 +76,7 @@ The optional helper in `extension/` fills opt-out forms in the adult's own brows
 * **Permissions:** `activeTab`, `scripting` and `storage`. No host permissions, background process, remote code or network requests. It can touch a page only after the adult clicks its icon on that page.
 * The current handoff has one approved email, an exact HTTPS destination and at most three minutes of use. The extension checks the URL in the popup and on the page, rejects password prompts and form overrides and requires one same-destination POST form. The owner handles unknown fields, consent, challenges and submission.
 * Pasted text is untrusted. The offline extension cannot authenticate the origin of a clipboard package or see a later stop. The app records possible delivery before releasing the handoff. Opening a page can reveal an IP address. A page can read a field before submission or change after inspection. Check the domain, use a clean browser and clear clipboard history.
-* A successful fill clears the stored package. Expiry is enforced on use. Old single-site packages can still carry more fields and have a weaker host check in the popup. The in-page check requires the exact destination. Use a fresh package.
+* A successful fill clears the stored package. Expiry is enforced on use. Older package formats, which could carry more fields to any page of a site, no longer load.
 
 ## Loopback household mode
 
@@ -117,8 +117,9 @@ trusted API boundary. Its client receives only a restricted pipe through a trust
 Do not give it credentials, a Docker socket, a shell or an application session. Bind one-time
 pairing to an audience, owner, live MFA session, profile policy, exact task set, attempt and
 time limits. A provider label cannot attest to a remote client. Negotiation may only narrow capabilities. Limit hosted clients to
-explicitly acknowledged public route research with no personal fields. No paid tool calls.
-Only isolated fictional sites can exercise automated form submission or confirmation. Hostile
+explicitly acknowledged page text with no personal values. No paid tool calls. Form work follows
+the [confined browser](#confined-browser-for-a-personal-agent-050-qualification) rules below and
+stays off until the operator enables it. Confirmation tasks exist only for fictional sites. Hostile
 clients can still misuse anything already disclosed or navigate independently outside the app.
 Neither a pause nor revocation can recall a disclosure, clipboard copy or in-flight submission.
 
@@ -141,3 +142,47 @@ Pilot authorization pins one to three filed destinations, controller membership,
 CSV and JSON-LD are hostile inputs. Parse at most 64 KiB and 20 rows against a fixed vocabulary without resolving contexts, formulas, links or redirects. Bind original references to one approved broker domain. Reject conflicts and ambiguous batches. Preserve earlier observations and deadlines, invalidate any old permission derived from a listing and require a fresh owner check for sensitive work. A matching lead can still be wrong.
 
 The courier remains the only process with general internet routing in the household stack. A destination-aware control independent of its code remains desirable. A static IP list cannot reliably distinguish shared hosting, changing DNS or user-selected SMTP, IMAP and HTTPS services. A future operator-controlled gateway would need enforced routing, independent DNS resolution at connect time, address and port restrictions, TLS identity checks, revalidation on every redirect, fail-closed outages and privacy-safe diagnostics. Validate provider compatibility and recovery before deployment. No new network worker or proxy ships here. The app cannot constrain an external browser's separate network or recall any copied data.
+
+## Confined browser for a personal agent (0.5.0 qualification)
+
+Written before implementation. It replaces an earlier design that could release a field value to
+whichever client held the pipe, and that gave households no form work at all.
+
+**Assume the agent is hostile.** A model can be steered by a page, by its provider or by its owner's
+other tools. A prompt is not a control. The agent therefore chooses *which control means which
+field* and nothing else. A separate process on the adult's computer, the confined browser
+(`tools/privacy_browser.py`), owns the pipe, the values and the page.
+
+| Threat | Enforced by | Residual |
+| --- | --- | --- |
+| Agent leaks a name, email or listing address | Values go from the gateway to the confined browser and are never returned to the agent. After the first value is typed the agent sees only the control list captured beforehand. | Page text shown *before* any disclosure reaches the agent and its model provider. So does the choice of site. |
+| Page leaks a typed value before approval | A loopback proxy is the browser's only route. It closes every connection before a value is requested and stays shut until the gateway admits the request. | After admission the approved site has the data. That is the point of the request. |
+| Redirect, SSRF, other domains, local network | The proxy accepts `CONNECT` to the approved host and its `www` twin on 443, resolves once and refuses nonpublic addresses. Loopback is proxied too. No plain HTTP, downloads, service workers, popups or UDP. | Third-party scripts and CAPTCHAs do not load. Those sites go to the adult. |
+| Second submission | The gateway admits once. The browser allows one non-GET request for each admission. The lease, crash and restore rules still end in *uncertain*. | A site can act twice on one request. |
+| Agent claims success | The browser reports *submitted* only when it saw the approved host accept the one request. The agent has no way to say so. No report changes exposure or verification. | A modified client can lie. The report stays labeled as an agent report and the adult's recheck is still scheduled. |
+| Agent agrees to something for the adult | Only controls marked required can be ticked. Wording about penalties, representation, minors, marketing or payment stops the task. | A site can hide terms elsewhere. |
+| Agent finds the wrong person | A found link is stored as an untrusted lead on the cataloged domain. It cannot start a request. The adult says which of their own details the listing shows, and the usual matcher decides. | The adult can be mistaken. |
+| Stolen or replayed connection code | Codes are single use, bound to the client label, live session and policy. A restart uses a rotating resume code kept in an owner-only file for the same time limit. | A process running as the same user can read that file, and also the vault key. Give the agent no shell or file tools. |
+| Agent probes for more | Denials are counted on the grant. Repeated denials end it. | |
+| A profile that belongs to a child | Mail approval, delivery and all identity-bearing browser work stop when saved birth details show, or cannot rule out, someone under 18. | A profile without birth details relies on the account holder. |
+
+**Commissioning.** Household form work ships off. The operator sets `FP_AGENT_FORMS=true` in addition
+to `FP_AGENTS=true`. Each adult then reviews exact sites, fields and values with a fresh
+authenticator code. Every request needs its own approval until that adult has confirmed that two
+agent requests actually arrived. Only then can they approve a batch. No real site is qualified by this.
+
+**Hosted models.** A hosted provider receives the site choice and the public form text. It must be
+named and acknowledged separately. It never receives identity values. Dependent records are never
+available to any agent.
+
+**Disclosure authority.** The signed review names each site and shows each value. With the password
+and a fresh authenticator code it is the authorization for that session. A separate broker tick in
+Family is not needed for a browser task and grants nothing here. Mail keeps its own approval.
+
+**Owner confirmation of a lead.** `discovery/confirm` accepts an address on the cataloged domain and
+the IDs of the adult's own saved details. It runs the ordinary matcher and refuses anything short of
+a confirmed match. The adult's statement is recorded as an owner observation.
+
+**Bounds.** 120 calls a minute, 40 refused steps, five leads per site, 30 minutes and 16 sites.
+Failed calls count. Spokeo is not offered for agent search because its reviewed instructions need a
+person. A listing search sends the adult's name, city and state to a site that may not hold them.

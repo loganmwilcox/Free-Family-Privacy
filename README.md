@@ -52,7 +52,7 @@ You choose who gets which details. The app runs on a computer in your home and b
 - **Alerts** by email, ntfy, Pushover, Discord, Slack or webhook. Choose daily or weekly counts, quiet hours and optional urgent alerts.
 - **Saved listing checks** compare an authorized CSV or JSON-LD file locally for 16 priority products. You confirm any leads.
 - **[Guardian reviews](docs/privacy/dependents.md)** keep concerns local and separate from adult mail and agent access.
-- **[Browser tasks](docs/operations/browser-tasks.md)** group public route checks and owner-assisted forms. Optional agent connections are off by default. Real agent sessions can review public instructions only. Automated forms and confirmations use fictional sites only.
+- **[Browser tasks](docs/operations/browser-tasks.md)** turn web-form sites into a short list. Do it yourself, or connect your own AI agent. It fills forms without ever seeing your details, and you approve what is sent. Off by default and tested only on fictional sites.
 - **[Browser helper](extension/README.md)** that types your details into a form. You solve the CAPTCHA and submit.
 - **Your legal rights**, cited in the letter if you choose. Covers 20 US states, the EU, the UK and Canada.
 - **Search engines and other websites**, with checklists, drafts and deadlines.
@@ -244,7 +244,7 @@ Every request stays in one list, so you can always see who answered.
 | **Guided web forms.** 19 priority sites plus a longer list | 246 sites | Checklist |
 | **California DROP.** The state's own service for California residents, linked in the app | 600+ brokers | Link |
 
-One contact often covers several brands. The catalog has **2,161 entries**, and **1,345** of them have an email contact or a guided form. None has been tried live yet, so there are no success rates to show. See [what each number rests on](docs/release-qualification.md#broker-coverage-by-evidence). Missing a broker? [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
+One contact often covers several brands. The catalog has **2,161 entries**, and **1,345** of them have an email contact or a guided form. None has been tried live yet, so there are no success rates to show. See [what each number rests on](docs/brokers/coverage.md). Missing a broker? [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
 
 ## Your data stays yours
 
@@ -274,7 +274,7 @@ Yes, some will not have a record of you. That is true of any removal service tha
 <details>
 <summary><b>Why can't it submit the web forms for me?</b></summary>
 <br>
-Most of those sites use a CAPTCHA to block automation, and several forbid it in their terms. The app takes you to the right page and reminds you when to check again. The optional [browser helper](extension/README.md) can fill one approved email on eligible pages. You solve the CAPTCHA and submit.
+Most of those sites use a CAPTCHA to block automation, and several forbid it in their terms. The app takes you to the right page and reminds you when to check again. The optional [browser helper](extension/README.md) can fill one approved email on eligible pages. You solve the CAPTCHA and submit. If you use an AI agent, it can try the sites that allow it and hand the rest back to you. See [browser tasks](docs/operations/browser-tasks.md).
 </details>
 
 <details>

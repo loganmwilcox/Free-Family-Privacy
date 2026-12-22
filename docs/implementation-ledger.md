@@ -18,9 +18,14 @@ What works today, how it was shown, and what is missing. Current for the 0.5.0 r
 | Guided setup, saved letter choices, first monitoring schedule and single-round pilot | Local mobile browser, TLS mail fixtures | External account setup and human decision time unmeasured |
 | Daily and weekly count digests, local quiet hours, optional urgent override | Local mobile and courier tests | No delivery guarantees or live provider checks |
 | Shared task leases and priority, manual and mail overlap holds, recovery and reconciliation | Local API, concurrent claims and restart drills | Native mail and scheduler retain their specialized intent and lease records |
-| Optional audience-bound MCP pairing, capability filtering, private handoff and supervised admission | Local pipes, PostgreSQL and Chromium fixtures | Real clients receive public research only. No named AI provider tested |
-| Approved form and confirmation actions | Simulated | No live submission, CAPTCHA handling or automatic confirmation |
-| 12 research destinations and seven owner-assisted single-page handoffs | Research and local fixtures | No live validation. Site changes require review |
+| A personal agent searches 11 sites, and fills and sends 6 reviewed removal forms, through a browser that hides the values | Local TLS sites, PostgreSQL, real Docker pipe, sandboxed Chromium | Off by default. No real site and no real model. CAPTCHAs, logins and new terms return to the adult |
+| Approval per request until two have arrived, then approval per list | Local | Relies on the adult's honest answer |
+| Resume after an agent crash or restart, within the original time limit | Local | An interrupted submission needs the adult |
+| Agent clients: MCP SDK ran a batch, Claude Code and Gemini CLI connected | Local, no model run | ChatGPT and hosted apps are not supported. Codex CLI connection untested |
+| Confirm a lead by ticking saved details | Local mobile browser | The adult can be mistaken |
+| Adult requests refused when birth details indicate a minor | Local | A profile without birth details relies on the adult |
+| 12 research destinations and seven owner-assisted form handoffs | Research and local fixtures | ThatsThem's form needs details an agent is never given |
+| Emailed confirmation links | Reminder only | The adult opens them |
 | Local CSV and JSON-LD lead discovery for 16 products | Local | No fetch, native broker export guarantee or independent verification |
 | Separate guardian records, private review holds, expiry and revocation | Local | A declaration cannot establish legal authority. No external action or backup of these records |
 | Upgrade from 0.4.0 and restore of the old backup with both images | Local PostgreSQL | Roll back with the matching pre-upgrade archive |
@@ -50,7 +55,7 @@ What works today, how it was shown, and what is missing. Current for the 0.5.0 r
 | Automatic discovery and independent verification | Simulated | No real site. None planned without separate review |
 | Search-engine cases for four engines | Local | The adult submits refresh requests |
 | Custom websites, with drafts, deadlines and appeals | Local | The adult sends the request |
-| Web forms: ranked list, quick copy and browser helper | Local | No live site, Firefox or real toolbar click. CAPTCHAs stay with the adult |
+| Web forms by hand: ranked list, quick copy and browser helper | Local | No live site, Firefox or real toolbar click. CAPTCHAs stay with the adult |
 
 ## Household, privacy and operation
 
@@ -71,7 +76,8 @@ What works today, how it was shown, and what is missing. Current for the 0.5.0 r
 
 | Item | Why |
 | --- | --- |
-| Automatic web-form submission | Needs an isolated browser, reviewed terms and supervised live tests. CAPTCHAs will not be bypassed |
+| Web-form submission without an agent of your own | The app has no browser of its own. CAPTCHAs will not be bypassed |
+| ChatGPT and other hosted apps as agents | They need a server reachable from the internet |
 | External requests for dependents | No provider-specific review of legal authority, eligibility and proof |
 | Outlook.com, Hotmail and Proton mailboxes | They do not accept app passwords from other programs |
 | Automatic updates of broker data | Changes arrive only with a reviewed release |
@@ -80,6 +86,7 @@ What works today, how it was shown, and what is missing. Current for the 0.5.0 r
 
 1. Independent security review, starting with the courier.
 2. A supervised trial by one consenting household, following the [owner acceptance procedure](operations/privacy-operations.md#separate-owner-acceptance).
-3. A network filter in front of the courier.
-4. Tune reply sorting on privately reviewed real replies.
-5. Recheck the 19 priority web forms and record the date for each.
+3. One observed agent request on one real site, following the [owner trial](operations/browser-tasks.md#owner-trial).
+4. A network filter in front of the courier.
+5. Tune reply sorting on privately reviewed real replies.
+6. Recheck the 19 priority web forms and record the date for each.

@@ -1,10 +1,12 @@
 """Owner-selected, session-bound browser work. No network, URL input or plugin execution."""
 
+import base64
 import hashlib
 import hmac
 import json
 import secrets
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
@@ -18,11 +20,16 @@ from app.crypto import seal, unseal
 from app.db import audit, get_db, now, uid
 from app.identity import Input, Profile
 from app.models import BrowserGrant, BrowserWork, Task
-from app.workflows import assisted, directory, recipes, removal, store
+from app.workflows import assisted, directory, manual, recipes, removal, store
 
 router = APIRouter(prefix="/api/browser")
 ACTIVE = ("queued", "leased", "waiting", "admitted")
 LEASE = 180
+APPROVAL = 300  # How long one filled form may wait for the owner.
+GRADUATE = 2  # Requests the owner must see arrive before approving a whole batch.
+DENIALS = 40  # Refused steps before a grant ends itself.
+CANDIDATES = 5
+CALLS = 120  # Each minute. The confined browser paces itself below this.
 PURPOSES = {
     "research": "research",
     "discovery": "manual_discovery",
@@ -51,6 +58,8 @@ EXCEPTIONS = {
     "retry_later",
 }
 AGENT = {"local", "hosted"}
+# What a form may ask an agent to handle. Anything else goes to the owner.
+FORM_FIELDS = {"email": "email", "listing URL": "listing_url", "name": "name"}
 
 
 class Subject(Input):
@@ -68,30 +77,42 @@ class Target(Input):
 
 
 class Plan(Subject):
-    targets: list[Target] = Field(min_length=1, max_length=8)
+    targets: list[Target] = Field(min_length=1, max_length=16)
     method: Literal["helper", "handoff", "local", "hosted"]
     mode: Literal["review", "supervised", "bounded"]
     audience: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$")
     capabilities: list[
-        Literal["navigate", "form", "submit", "verification", "report", "takeover", "evidence"]
-    ] = Field(max_length=7)
-    minutes: int = Field(ge=1, le=15)
+        Literal[
+            "navigate",
+            "form",
+            "submit",
+            "verification",
+            "report",
+            "takeover",
+            "evidence",
+            "confined",
+        ]
+    ] = Field(max_length=8)
+    minutes: int = Field(ge=1, le=30)
     attempts: int = Field(ge=1, le=3)
 
 
 class Start(Plan):
     token: str = Field(pattern="^[a-f0-9]{64}$")
     acknowledged: bool
+    # A hosted model reads site names and form text. A separate, named decision.
+    provider_acknowledged: bool = False
     verification: auth.Credentials | None = None
 
 
 class Step(Input):
-    action: Literal["claim", "field", "admit", "result"]
+    action: Literal["claim", "field", "admit", "candidate", "result"]
     grant_id: str = Field(default="", max_length=36)
     task_id: str = Field(default="", max_length=36)
     proof: str = Field(default="", max_length=64)
     destination: str = Field(default="", max_length=256)
-    field: Literal["email", "listing_url"] | None = None
+    field: Literal["email", "listing_url", "name", "city", "state"] | None = None
+    listing: str | None = Field(default=None, max_length=512, repr=False)
     outcome: str | None = Field(default=None, max_length=32)
 
 
@@ -101,12 +122,22 @@ class Manual(Step, Subject):
 
 class Decision(Subject):
     task_id: str = Field(max_length=36)
-    decision: Literal["allow", "resume", "cancel", "reconciled", "submitted"]
+    decision: Literal[
+        "allow", "resume", "cancel", "reconciled", "submitted", "arrived", "not_received"
+    ]
 
 
 def require(ok, message="This task is unavailable. Review the current scope and stops."):
     if not ok:
         raise HTTPException(409, message)
+
+
+def needed(purpose, method):
+    """Identity may reach an agent's task only inside the confined browser."""
+    confined = (
+        method in AGENT and purpose != "research" and (not settings.demo or method == "hosted")
+    )
+    return REQUIRED[purpose] | ({"confined"} if confined else set())
 
 
 def destinations():
@@ -145,14 +176,45 @@ def destinations():
             scope=[key, *site["covers"]],
         )
         rows.append(dict(base, purpose="research"))
+        if settings.agent_forms and key != "spokeo" and ops.broker(key).get("local_discovery"):
+            host = ops.broker(key)["domains"][0]
+            rows.append(dict(base, purpose="discovery", destination=f"https://{host}/"))
         if (
             spec["health"] == "archived_form"
             and "email" in spec["fields"]
             and key != "spokeo"
             and not site["covers"]
         ):
-            rows.append(dict(base, purpose="removal"))
+            needs = [FORM_FIELDS.get(f) for f in spec["fields"]]
+            rows.append(dict(base, purpose="removal", needs=needs))
     return rows
+
+
+def _current_fields(p, *kinds):
+    """One current, discovery-authorized value per kind. Ambiguity is never resolved here."""
+    found = {}
+    for f in identity.identifiers(p):
+        if f["kind"] in kinds and f["discover"] and not f.get("to_year"):
+            require(f["kind"] not in found, "Keep one current " + f["kind"] + " for discovery.")
+            found[f["kind"]] = f["value"]
+    return found
+
+
+def _name(p):
+    from app.autopilot import full_name
+
+    found = _current_fields(p, "name", "first_name", "middle_name", "last_name")
+    return full_name([{"kind": k, "value": v} for k, v in found.items()])
+
+
+def accepted(db, pid):
+    """Agent requests this owner has since confirmed with the site or their inbox."""
+    q = (
+        select(Task, BrowserWork)
+        .join(BrowserWork)
+        .where(Task.profile_id == pid, Task.completed_at.is_not(None), BrowserWork.state == "done")
+    )
+    return sum(bool(_read(t, w).get("arrived")) for t, w in db.execute(q))
 
 
 def _scope(db, p, target, method, mode, capabilities):
@@ -161,12 +223,15 @@ def _scope(db, p, target, method, mode, capabilities):
         (r for r in destinations() if r["broker_id"] == bid and r["purpose"] == purpose), None
     )
     require(
-        route and REQUIRED[purpose].issubset(capabilities),
+        route and needed(purpose, method).issubset(capabilities),
         "Choose a supported task and the capabilities it requires.",
     )
     for brand in route["scope"]:
         ops.guard(db, p, brand, lock=False)
-    if method in {"hosted", "handoff"}:
+    if purpose != "research":
+        identity.require_adult(identity.identifiers(p))
+    confined = method in AGENT and "confined" in capabilities
+    if method == "handoff" or (method == "hosted" and not confined):
         require(
             mode == "review" and purpose == "research",
             "External review cannot receive identity details or act for you.",
@@ -178,9 +243,18 @@ def _scope(db, p, target, method, mode, capabilities):
     sensitive = purpose in ("removal", "confirmation")
     require(not sensitive or mode != "review")
     require(
-        settings.demo or purpose == "research" or method == "helper",
-        "Real automated submissions are not commissioned.",
+        settings.demo
+        or purpose == "research"
+        or method == "helper"
+        or (confined and settings.agent_forms),
+        "Agent work on real forms is off. The operator can start an owner trial.",
     )
+    if not settings.demo and method in AGENT and purpose != "research":
+        require(mode != "review", "Looking for a listing shares your name with the site.")
+        require(
+            mode == "supervised" or purpose != "removal" or accepted(db, p.id) >= GRADUATE,
+            "Approve requests one at a time until two have arrived.",
+        )
     fields = {}
     record = {}
     if sensitive:
@@ -216,21 +290,31 @@ def _scope(db, p, target, method, mode, capabilities):
                 file.data.get("observation_policy") == p.policy_version,
                 "Please corroborate this listing again with your current details.",
             )
-    if purpose == "discovery" or (sensitive and not settings.demo):
-        emails = [
+    if purpose == "discovery" and not settings.demo:
+        fields = {"name": _name(p), **_current_fields(p, "city", "state")}
+    elif sensitive and not settings.demo and method in AGENT and "email" not in route["needs"]:
+        fields = {}
+    elif purpose == "discovery" or (sensitive and not settings.demo):
+        current = [
             f
             for f in identity.identifiers(p)
-            if f["kind"] == "email"
-            and not f.get("to_year")
-            and bid in f["brokers"]
-            and f["discover"]
+            if f["kind"] == "email" and not f.get("to_year") and f["discover"]
         ]
-        require(
-            len(emails) == 1, "Allow one current email for discovery and this broker in Family."
-        )
+        emails = [f for f in current if bid in f["brokers"]]
         if settings.demo:
-            require(directory.selected_subject(emails))
+            require(len(emails) == 1 and directory.selected_subject(emails))
+        # The signed review shows this exact value beside this exact site. Asking for the
+        # same choice in Family first would only reset the adult's confirmed listings.
+        emails = emails or current
+        require(len(emails) == 1, "Choose one current email for this site in Family.")
         fields = {"email": emails[0]["value"]}
+    if sensitive and not settings.demo and method in AGENT:
+        require(None not in route["needs"], "This form asks for details only you should enter.")
+        if "listing_url" in route["needs"]:
+            require(len(file.data["urls"]) == 1, "Request each listing on this site yourself.")
+            fields["listing_url"] = file.data["urls"][0]
+        if "name" in route["needs"]:
+            fields["name"] = _name(p)
     return route | record | dict(
         fields=list(fields),
         confidence="high" if sensitive else "unknown",
@@ -249,7 +333,7 @@ def _plan(db, p, body):
     specs = []
     meta["excluded"] = []
     for target in body.targets:
-        if not REQUIRED[target.purpose].issubset(body.capabilities):
+        if not needed(target.purpose, body.method).issubset(body.capabilities):
             meta["excluded"].append(target.model_dump())
             continue
         spec, fields = _scope(db, p, target, body.method, body.mode, body.capabilities)
@@ -305,6 +389,9 @@ def work_summary(t, w):
             "evidence",
             "priority",
             "confidence",
+            "destination",
+            "released",
+            "arrived",
         )
     } | {"state": w.state, "lease_until": w.lease_until}
 
@@ -398,6 +485,10 @@ def start(
         body.acknowledged and secrets.compare_digest(token, body.token),
         "Review the current destinations and scope first.",
     )
+    require(
+        body.method != "hosted" or meta["purposes"] == ["research"] or body.provider_acknowledged,
+        "Confirm what the model provider can read first.",
+    )
     if not settings.demo:
         require(
             user.mfa_enabled and body.verification,
@@ -488,7 +579,13 @@ def _digest(secret):
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-def _authorize(db, *, key=None, owner=None, session_id=None, reconnect=False):
+def resume_code(key):
+    """The next single-use code. Only the pipe that holds the key can learn it."""
+    raw = hmac.digest(settings.key, b"browser-resume-v1\0" + key.encode(), "sha256")
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def _authorize(db, *, code=None, key=None, owner=None, session_id=None, reconnect=False):
     ops.lock_work(db)
     at = now()
     q = (
@@ -508,11 +605,16 @@ def _authorize(db, *, key=None, owner=None, session_id=None, reconnect=False):
         q = q.where(BrowserGrant.profile_id == owner.id, BrowserGrant.session_id == session_id)
     else:
         require(settings.agents)
-        q = q.where(BrowserGrant.digest == _digest(key))
+        gid, _, secret = (key or "").partition("~")
+        q = q.where(
+            BrowserGrant.id == gid if code is None else BrowserGrant.digest == _digest(code)
+        )
     row = db.execute(q.execution_options(populate_existing=True)).one_or_none()
     require(row)
     g, p, user = row
     meta = unseal(g.encrypted, _context(g))
+    if not owner and code is None:
+        require(secrets.compare_digest(_digest(secret), meta.get("key") or ""))
     p = ops.guard(db, p)
     require(
         (settings.demo or user.mfa_enabled)
@@ -544,38 +646,66 @@ def reconnect(
             _interrupt(db, t, w, at)
     secret = secrets.token_urlsafe(32)
     g.digest = _digest(secret)
-    g.encrypted = seal(meta | {"paired": False}, _context(g))
+    g.encrypted = seal(meta | {"paired": False, "key": None}, _context(g))
     audit(db, user.id, p.id, "browser.reconnected", g.id)
     return {"grant_id": g.id, "expires": g.expires, "token": secret}
 
 
-def pair(db, secret, audience, capabilities=None):
-    g, p, meta = _authorize(db, key=secret)
-    require(meta["audience"] == audience and not meta["paired"])
-    if capabilities is not None:
+def _narrow(meta, declared):
+    """A client can reduce its scope. It can never add to it, and silence is not confinement."""
+    caps = set(meta["capabilities"])
+    if declared is None:
+        caps.discard("confined")
+    else:
         require(
-            isinstance(capabilities, list)
-            and len(capabilities) <= 7
-            and all(isinstance(cap, str) for cap in capabilities)
+            isinstance(declared, list)
+            and len(declared) <= 8
+            and all(isinstance(cap, str) for cap in declared)
         )
-        # A client can reduce its own scope. Reconnection cannot restore removed permissions.
-        meta["capabilities"] = sorted(set(capabilities).intersection(meta["capabilities"]))
-        meta["purposes"] = [
-            purpose
-            for purpose in meta["purposes"]
-            if REQUIRED[purpose].issubset(meta["capabilities"])
-        ]
-        for t, w in _rows(db, p.id, g.id):
-            if w.state == "queued":
-                data = _read(t, w)
-                if data["purpose"] not in meta["purposes"]:
-                    _end(db, t, w, data, "unsupported")
-    # Consume the browser pairing code. The new key belongs only to this pipe.
-    key = secrets.token_urlsafe(32)
-    g.digest = _digest(key)
-    g.encrypted = seal(meta | {"paired": True}, _context(g))
-    audit(db, p.owner_id, p.id, "browser.paired", g.id)
+        caps &= set(declared)
+    purposes = [p for p in meta["purposes"] if needed(p, meta["method"]).issubset(caps)]
+    return meta | {"capabilities": sorted(caps), "purposes": purposes}
+
+
+def peek(db, code, audience, declared=None):
+    """What a code would allow. Clients often connect just to list tools, so consume nothing."""
+    _, _, meta = _authorize(db, code=code)
+    require(meta["audience"] == audience)
+    return _narrow(meta, declared)
+
+
+def pair(db, code, audience, capabilities=None, *, resume=False):
+    g, p, meta = _authorize(db, code=code)
+    require(meta["audience"] == audience)
+    resumed = meta["paired"]
+    meta = _narrow(meta, capabilities)
+    for t, w in _rows(db, p.id, g.id):
+        if resumed and w.state in ("leased", "waiting", "admitted"):
+            _interrupt(db, t, w, now())
+        if w.state == "queued":
+            data = _read(t, w)
+            if data["purpose"] not in meta["purposes"]:
+                _end(db, t, w, data, "unsupported")
+    # Consume the code. The new key belongs only to this pipe.
+    secret = secrets.token_urlsafe(32)
+    key = g.id + "~" + secret
+    g.digest = _digest(resume_code(key) if resume else secrets.token_urlsafe(32))
+    g.encrypted = seal(meta | {"paired": True, "key": _digest(secret)}, _context(g))
+    audit(db, p.owner_id, p.id, "browser.resumed" if resumed else "browser.paired", g.id)
     return key
+
+
+def denied(db, key):
+    """Refused steps roll back, so count them separately. A probing client ends its own grant."""
+    try:
+        g, p, meta = _authorize(db, key=key)
+    except HTTPException:
+        return
+    meta["denied"] = meta.get("denied", 0) + 1
+    audit(db, None, p.id, "browser.denied", g.id)
+    g.encrypted = seal(meta, _context(g))
+    if meta["denied"] >= DENIALS:
+        stop(db, pid=p.id)
 
 
 def _current(db, p, meta, d):
@@ -658,7 +788,8 @@ def _admit(db, g, p, meta, t, w, d, fields, at):
     helper = meta["method"] == "helper"
     require(helper or set(d["released"]) == set(fields))
     if meta["mode"] == "supervised" and not helper and not d.get("allowed"):
-        return _packet(db, g, t, w, d, "waiting", w.lease_until, waiting_for_owner=True)
+        until = w.lease_until if w.state == "waiting" else min(g.expires, at + APPROVAL)
+        return _packet(db, g, t, w, d, "waiting", until, waiting_for_owner=True)
     if settings.demo:
         # The trusted fixture adapter performs the operation. The client cannot
         # assert a receipt, change the form, or supply a confirmation URL.
@@ -670,7 +801,7 @@ def _admit(db, g, p, meta, t, w, d, fields, at):
             result = cases.advance(db, p, t.case_id, "confirm", {}, at)
             require(result["progress"] == "verifying")
     else:
-        require(helper and purpose == "removal" and list(fields) == ["email"])
+        require(purpose == "removal" and (not helper or list(fields) == ["email"]))
     extra = {}
     if helper:
         d["released"] = list(fields)
@@ -683,6 +814,54 @@ def _admit(db, g, p, meta, t, w, d, fields, at):
     return _packet(db, g, t, w, d, "admitted", w.lease_until, admitted=True, **extra)
 
 
+def _submitted(db, p, t, d, at):
+    """A reported submission. Many sites drop it unless the owner opens an emailed link."""
+    method = "agent_report" if d["method"] in AGENT else "manual"
+    cases.advance(db, p, t.case_id, "marked_submitted", {}, at, method=method)
+    if "email" in d["fields"]:
+        ops.task(db, p.id, "confirm", t.broker_id, t.case_id, due=at)
+
+
+def _candidate(db, p, t, d, url, at):
+    """An untrusted lead on the cataloged site. The owner decides whether it is them."""
+    from app.discovery import queue_review
+    from app.workflows.exports import _PRIVATE_PATHS
+
+    found = d.setdefault("found", [])
+    require(d["purpose"] == "discovery" and set(d["released"]) == set(d["fields"]))
+    require(len(found) < CANDIDATES, "Enough candidates. Record the result.")
+    url = manual._source(url, ops.broker(t.broker_id)["domains"])
+    path = urlsplit(url).path
+    require(len(path) > 1 and not _PRIVATE_PATHS.search(path) and url != d["destination"])
+    if url in found:
+        return
+    found.append(url)
+    file = store.by_broker(db, p.id, t.broker_id, at)
+    c, data = file.case, file.data
+    require(c.progress != "dismissed", "The owner dismissed this site.")
+    if url in data["urls"]:
+        return
+    if not c.sequence:
+        c.progress, c.verification = "review", "limited"
+        data.update(source="agent", limitation="Found by an agent. Check the listing yourself.")
+    if c.exposure in ("unknown", "no_match"):
+        c.exposure = "possible"
+    data.pop("checks", None)
+    old = data.get("assessment") or {}
+    leads = old.get("candidates", []) if old.get("method") == "agent_search" else []
+    leads = [lead for lead in leads if lead["url"] != url][-(CANDIDATES - 1) :]
+    data["assessment"] = dict(
+        outcome="candidate",
+        confidence="low",
+        health="healthy",
+        method="agent_search",
+        at=at,
+        candidates=[*leads, {"url": url, "signals": []}],
+    )
+    file.save(db, "agent_lead", at, method="agent_report")
+    queue_review(db, p, c, at, inconclusive=True)
+
+
 def _record(db, p, t, w, d, outcome, at):
     purpose = d["purpose"]
     effect = purpose in ("removal", "confirmation")
@@ -692,6 +871,11 @@ def _record(db, p, t, w, d, outcome, at):
         or (admitted and outcome == "delivery_uncertain")
         or (outcome in OUTCOMES[purpose] and admitted == effect)
     )
+    agent = d["method"] in AGENT
+    if agent and not settings.demo:
+        # Only the confined browser's own observation. Never a broker's claim.
+        require(not admitted or outcome in EXCEPTIONS | {"submitted", "delivery_uncertain"})
+        require(outcome != "listing_found" or d.get("found"))
     if admitted and outcome in EXCEPTIONS | {"delivery_uncertain"}:
         _end(db, t, w, d, "delivery_uncertain")
         return {"recorded": "delivery_uncertain"}
@@ -700,14 +884,15 @@ def _record(db, p, t, w, d, outcome, at):
     if outcome == "retry_later" and d["attempts"] < d["limit"] and not d["released"]:
         t.due_at = at + 15 * 2 ** (d["attempts"] - 1)
         _save(db, t, w, d, "queued")
-    elif outcome in EXCEPTIONS or outcome in ("listing_found", "possible_match"):
+    elif outcome in EXCEPTIONS or (
+        outcome in ("listing_found", "possible_match") and not d.get("found")
+    ):
         _save(db, t, w, d, "attention")
     else:
         if admitted and not settings.demo:
-            # This is the owner's assertion of a manual submission only.
-            cases.advance(db, p, t.case_id, "marked_submitted", {}, at)
+            _submitted(db, p, t, d, at)
         _save(db, t, w, d, "done")
-        if purpose == "discovery" or (admitted and not settings.demo):
+        if (purpose == "discovery" and settings.demo) or (admitted and not settings.demo):
             ops.task(db, p.id, "recheck", t.broker_id, t.case_id, due=at + 7 * ops.DAY)
     if t.case_id and outcome not in EXCEPTIONS:
         # Never turn untrusted negative results into observations or verification.
@@ -724,7 +909,7 @@ def run(db, key, step, *, owner=None, session_id=None):
     minute = at // 60
     meta["calls"] = meta.get("calls", 0) + 1 if meta.get("minute") == minute else 1
     meta["minute"] = minute
-    require(meta["calls"] <= 60, "Wait a minute before continuing.")
+    require(meta["calls"] <= CALLS, "Wait a minute before continuing.")
     rows = _rows(db, p.id, g.id)
     require(all(t.id in meta["tasks"] for t, w in rows))
     if step.action == "claim":
@@ -737,7 +922,7 @@ def run(db, key, step, *, owner=None, session_id=None):
         t, w = found
         d = _read(t, w)
         require(
-            w.state in ("leased", "admitted")
+            w.state in ("leased", "admitted", "waiting")
             and w.lease_until > at
             and step.destination == d["destination"]
             and secrets.compare_digest(_digest(step.proof), d["proof"])
@@ -746,24 +931,34 @@ def run(db, key, step, *, owner=None, session_id=None):
             ops.guard(db, p, bid, lock=False)
         require(
             (step.field is not None) == (step.action == "field")
+            and (step.listing is not None) == (step.action == "candidate")
             and (step.outcome is not None) == (step.action == "result")
         )
         if step.action == "result":
             result = _record(db, p, t, w, d, step.outcome, at)
-        else:
+        elif step.action == "candidate":
             require(w.state == "leased")
+            _candidate(db, p, t, d, step.listing, at)
+            until = min(g.expires, at + LEASE)
+            result = _packet(db, g, t, w, d, "leased", until, noted=len(d["found"]))
+        else:
+            require(w.state == "leased" or (w.state == "waiting" and step.action == "admit"))
             fields = _current(db, p, meta, d)
             require(g.expires > now() and w.lease_until > now())
             if step.action == "field":
                 require(
-                    settings.demo
-                    and meta["method"] == "local"
+                    meta["method"] in AGENT
+                    and (
+                        "confined" in meta["capabilities"]
+                        or (settings.demo and meta["method"] == "local")
+                    )
                     and step.field in fields
                     and step.field not in d["released"]
                 )
                 d["released"].append(step.field)
                 audit(db, p.owner_id, p.id, "browser.disclosed", t.id)
-                result = _packet(db, g, t, w, d, "leased", w.lease_until, value=fields[step.field])
+                until = min(g.expires, at + LEASE)
+                result = _packet(db, g, t, w, d, "leased", until, value=fields[step.field])
             else:
                 result = _admit(db, g, p, meta, t, w, d, fields, at)
     g.encrypted = seal(meta, _context(g))
@@ -771,7 +966,7 @@ def run(db, key, step, *, owner=None, session_id=None):
 
 
 @router.post("/step")
-def manual(
+def step(
     body: Manual,
     request: Request,
     user: auth.User = Depends(auth.current_user),
@@ -800,8 +995,28 @@ def status(
             and meta["policy"] == p.policy_version
             and g.expires > now(),
         )
+    done = db.execute(
+        select(Task, BrowserWork)
+        .join(BrowserWork)
+        .where(Task.profile_id == p.id, BrowserWork.state == "done")
+        .order_by(Task.completed_at.desc())
+        .limit(40)
+    )
     return dict(
         agents=settings.agents,
+        forms=settings.agent_forms or settings.demo,
+        accepted=accepted(db, p.id),
+        graduate=GRADUATE,
+        unchecked=[
+            dict(id=t.id, broker_id=t.broker_id, at=t.completed_at)
+            for t, d in ((t, _read(t, w)) for t, w in done)
+            if not settings.demo
+            and d["method"] in AGENT
+            and d["purpose"] == "removal"
+            and d.get("result") == "submitted"
+            and d.get("evidence") == "agent_report"
+            and d.get("arrived") is None
+        ],
         destinations=destinations(),
         session=session,
         tasks=[
@@ -809,6 +1024,58 @@ def status(
             for t, w in _rows(db, p.id)
         ],
     )
+
+
+@router.get("/options")
+def options(
+    profile_id: str,
+    method: Literal["helper", "handoff", "local", "hosted"] = "helper",
+    user: auth.User = Depends(auth.current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """What is ready now, and one plain reason for what is not. Values are never included."""
+    p = _owner(db, user, profile_id)
+    capabilities = set().union(*REQUIRED.values()) | {"confined"}
+    rows = []
+    for route in destinations():
+        purpose = route["purpose"]
+        if method == "helper" and purpose not in ("research", "removal"):
+            continue
+        if method == "handoff" and purpose != "research":
+            continue
+        mode = "review" if purpose == "research" and method != "helper" else "supervised"
+        reason = None
+        try:
+            target = Target(broker_id=route["broker_id"], purpose=purpose)
+            _scope(db, p, target, method, mode, capabilities)
+        except HTTPException as exc:
+            reason = exc.detail
+        rows.append(
+            dict(broker_id=route["broker_id"], purpose=purpose, ready=not reason, reason=reason)
+        )
+    return {"options": rows}
+
+
+def _arrival(db, p, tid, arrived):
+    """The owner checked the site or their inbox. This is what earns a batch approval."""
+    t = db.scalar(select(Task).filter_by(id=tid, profile_id=p.id))
+    w = t and db.get(BrowserWork, t.id)
+    require(t and t.completed_at and w and w.state == "done")
+    d = _read(t, w)
+    require(
+        d["method"] in AGENT
+        and d["purpose"] == "removal"
+        and d["result"] == "submitted"
+        and d["evidence"] == "agent_report"
+        and d.get("arrived") is None
+    )
+    if not arrived:
+        row = store.find(db, p.id, t.case_id)
+        if row.progress == "submitted":
+            cases.advance(db, p, t.case_id, "marked_unanswered", {}, now())
+    d["arrived"] = arrived
+    w.encrypted = seal(d, _binding(t, w))
+    return w.state
 
 
 @router.post("/decision")
@@ -821,11 +1088,16 @@ def decide(
     p = _owner(db, user, body.profile_id)
     ops.lock_work(db)
     recover(db, now())
+    choice = body.decision
+    if choice in ("arrived", "not_received"):
+        p = ops.guard(db, p)
+        state = _arrival(db, p, body.task_id, choice == "arrived")
+        audit(db, user.id, p.id, "browser.owner_" + choice, body.task_id)
+        return {"state": state}
     found = next(((t, w) for t, w in _rows(db, p.id) if t.id == body.task_id), None)
     require(found)
     t, w = found
     d = _read(t, w)
-    choice = body.decision
     if choice == "cancel":
         require(w.state != "uncertain", "Reconcile this delivery before closing it.")
         if w.state == "admitted":
@@ -835,10 +1107,11 @@ def decide(
     elif choice in {"reconciled", "submitted"}:
         require(w.state in {"uncertain", "attention"})
         if choice == "submitted":
-            require(w.state == "uncertain" and d["purpose"] == "removal")
+            # After a CAPTCHA or an uncertain send, the owner may have finished it by hand.
+            require(d["purpose"] == "removal")
             if not settings.demo:
-                ops.guard(db, p, t.broker_id)
-                cases.advance(db, p, t.case_id, "marked_submitted", {}, now())
+                p = ops.guard(db, p, t.broker_id)
+                _submitted(db, p, t, d | {"method": "helper"}, now())
             ops.task(db, p.id, "recheck", t.broker_id, t.case_id, due=now() + 7 * ops.DAY)
         d.update(result=choice, evidence="owner_report")
         _save(db, t, w, d, "done")
@@ -857,7 +1130,7 @@ def decide(
         if choice == "allow":
             require(w.state == "waiting")
             d["allowed"] = True
-            _save(db, t, w, d, "leased", w.lease_until)
+            _save(db, t, w, d, "leased", min(g.expires, max(w.lease_until, now() + LEASE)))
         else:
             require(
                 w.state == "attention"

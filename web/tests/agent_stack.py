@@ -40,10 +40,10 @@ def run(origin):
         page.on("pageerror", lambda _: issues.append("Page error"))
         page.goto(origin + "/#action-center", wait_until="networkidle")
         page.get_by_text("Set up browser tasks", exact=True).click()
-        page.get_by_label("How to work").select_option("local")
+        page.get_by_label("Who does the work").select_option("agent")
         audience = "test-reviewer"
-        page.get_by_label("Provider or client name").fill(audience)
-        page.get_by_label("Session limits").select_option("review")
+        page.get_by_label("Name for this agent").fill(audience)
+        page.get_by_label("What to do").select_option("research")
         for label in ("Atlas Search", "Elm Pages"):
             page.get_by_label(label, exact=True).check()
 
@@ -53,8 +53,8 @@ def run(origin):
         click("Review session")
         page.get_by_label("I approve").check()
         click("Start session")
-        code = page.locator("pre.source").inner_text()
-        assert len(code) == 43
+        shown, code = page.locator("pre.source").inner_text().split(":")
+        assert shown == audience and len(code) == 43
         command = [
             "docker",
             "compose",

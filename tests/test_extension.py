@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ ROOT = Path(__file__).parent.parent / "extension"
 CORE = (ROOT / "core.js").read_text()
 # Page fixtures are served in memory. Nothing may leave the browser, favicons included.
 OFFLINE = ["--no-sandbox", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"]
+# Details an old bulk package could hold. Only the current format may load.
 PACKAGE = {
     "family_privacy_helper": 1,
     "fields": [
@@ -60,24 +62,25 @@ def test_permissions_stay_minimal():
     assert "storage.local" not in code and "storage.sync" not in code
 
 
-def test_package_and_site_checks(page):
+def package(**changes):
+    body = dict(
+        family_privacy_helper=2,
+        expires=int(time.time()) + 150,
+        sites=PACKAGE["sites"][:1],
+        fields=PACKAGE["fields"][2:3],
+    )
+    return json.dumps(body | changes)
+
+
+def test_only_current_scoped_packages_load(page):
     page.goto("https://atlas.test/")
-    page.evaluate(CORE + ";Object.assign(window, {parsePackage, matchSite})")
-    kit = page.evaluate("t => parsePackage(t)", json.dumps(PACKAGE))
-    assert [s["name"] for s in kit["sites"]] == ["Atlas"]
-    assert "never" not in json.dumps(kit)
-    match = "([u, s]) => matchSite(u, s)?.name || null"
-    for url, name in {
-        "https://atlas.test/x": "Atlas",
-        "https://remove.atlas.test/": "Atlas",
-        "http://atlas.test/": None,
-        "https://notatlas.test/": None,
-        "https://atlas.test.evil.test/": None,
-        "about:blank": None,
-    }.items():
-        assert page.evaluate(match, [url, kit["sites"]]) == name, url
-    for bad in ("", "{}", "null", '{"family_privacy_helper":1,"fields":[],"sites":[]}'):
-        assert page.evaluate("t => {try {parsePackage(t)} catch {return true}}", bad)
+    page.evaluate(CORE + ";Object.assign(window, {parsePackage})")
+    refused = "t => {try {parsePackage(t); return false} catch {return true}}"
+    # The bulk format could carry a whole vault to every subdomain. It no longer loads.
+    old = json.dumps(PACKAGE | {"sites": PACKAGE["sites"][:1]})
+    for bad in ("", "{}", "null", old, package(family_privacy_helper=1), "x" * 60001):
+        assert page.evaluate(refused, bad), bad[:40]
+    assert not page.evaluate(refused, package())
 
 
 def test_fills_only_visible_empty_expected_fields(page):
@@ -107,10 +110,10 @@ def test_fills_only_visible_empty_expected_fields(page):
     assert page.evaluate("window.sent === undefined")
 
 
-def test_popup_flow_starts_private_details_unticked(page):
+def test_popup_flow(page):
     # The browser's own toolbar click cannot be automated, so its API is stubbed.
     stub = """
-      const box = {}; window.calls = []; window.tab = {id: 7, url: 'https://atlas.test/optout'};
+      const box = {}; window.calls = []; window.tab = {id: 7, url: 'https://www.atlas.test/optout'};
       window.chrome = {
         storage: {session: {
           get: async () => ({...box}), set: async (v) => void Object.assign(box, v),
@@ -128,11 +131,10 @@ def test_popup_flow_starts_private_details_unticked(page):
     popup.get_by_label("Copied package").fill("nonsense")
     popup.get_by_role("button", name="Load").click()
     popup.get_by_text("not a package").wait_for()
-    popup.get_by_label("Copied package").fill(json.dumps(PACKAGE))
+    popup.get_by_label("Copied package").fill(package())
     popup.get_by_role("button", name="Load").click()
     popup.get_by_text("This page: Atlas").wait_for()
     assert popup.get_by_label("Email: avery@mail.test").is_checked()
-    assert not popup.get_by_label("Phone: 555-0100").is_checked()
     popup.get_by_role("button", name="Open approved page").click()
     popup.wait_for_function("calls.length === 1")
     assert popup.evaluate("calls[0]") == "https://www.atlas.test/optout"
@@ -143,17 +145,15 @@ def test_popup_flow_starts_private_details_unticked(page):
     popup.evaluate("window.tab = {id: 7, url: 'https://www.atlas.test/optout'}")
     popup.get_by_role("button", name="Fill this page").click()
     popup.get_by_text("Filled: email.").wait_for()
-    assert "phone" not in [f["kind"] for f in popup.evaluate("calls[1]")]
+    assert [f["kind"] for f in popup.evaluate("calls[1]")] == ["email"]
     popup.get_by_label("Copied package").wait_for()
-    popup.get_by_label("Copied package").fill(json.dumps(PACKAGE))
+    popup.get_by_label("Copied package").fill(package())
     popup.get_by_role("button", name="Load").click()
     popup.get_by_role("button", name="Forget my details").click()
     popup.get_by_label("Copied package").wait_for()
 
 
 def test_scoped_handoff_expires_and_refuses_drift(page):
-    import time
-
     page.goto("https://www.atlas.test/optout")
     page.evaluate(CORE + "; Object.assign(window, {parsePackage, matchSite, fillPage})")
     expires = int(time.time()) + 150

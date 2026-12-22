@@ -16,6 +16,7 @@ os.environ.update(
 )
 for var in (
     "AGENTS",
+    "AGENT_FORMS",
     "DB_PASSWORD_FILE",
     "MAIL_FILE",
     "KEY_FILE",

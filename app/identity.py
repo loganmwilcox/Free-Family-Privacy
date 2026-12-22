@@ -213,6 +213,29 @@ def identifiers(profile: Profile) -> list[dict]:
     return unseal(profile.vault, profile.context)["identifiers"]
 
 
+def require_adult(fields: list[dict]) -> None:
+    """Stop when saved birth details show, or cannot rule out, a person under 18.
+
+    A guardian could type a child's details into an adult account. Bulk mail and
+    browser work must not follow. No birth details means nothing is known here.
+    """
+    today = date.today()
+    dates = [date.fromisoformat(f["value"]) for f in fields if f["kind"] == "birth_date"]
+    if dates:
+        minor = any(
+            today.year - d.year - ((today.month, today.day) < (d.month, d.day)) < 18 for d in dates
+        )
+    else:
+        years = [int(f["value"]) for f in fields if f["kind"] == "birth_year"]
+        minor = any(today.year - year <= 18 for year in years)
+    if minor:
+        raise HTTPException(
+            409,
+            "These birth details may belong to someone under 18. Requests stay off. "
+            "An adult can save their full birth date in Family.",
+        )
+
+
 def discovery_fields(profile: Profile) -> list[dict]:
     """Opaque matching references are private to the vault and the encrypted case."""
     vault = unseal(profile.vault, profile.context)

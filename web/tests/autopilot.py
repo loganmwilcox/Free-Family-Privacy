@@ -185,7 +185,7 @@ def journey(origin, password, server, out):
         browser.close()
 
 
-def run(out, scenario=journey):
+def run(out, scenario=journey, **extra):
     if not (ROOT / "web/dist/index.html").exists():
         raise ValueError("Run npm ci and npm run build in web first")
     url = os.environ.pop("FP_TEST_DATABASE_URL", "")
@@ -203,6 +203,7 @@ def run(out, scenario=journey):
             FP_DATABASE_URL=url or "sqlite:///" + str(directory / "synthetic.sqlite3"),
             FP_KEY_FILE=str(directory / "keys/vault.key"),
             FP_CATALOG_FILE=str(directory / "none"),
+            **extra,
         )
         for command in (
             ("app.bootstrap", "--directory", str(directory / "keys")),
@@ -231,7 +232,7 @@ def run(out, scenario=journey):
             else resolve(host, port, *a, **k)
         )
         socket.create_connection = lambda address, timeout=None, **k: dial(
-            ("127.0.0.1", mailbox.ports[address[1]]), timeout=timeout
+            ("127.0.0.1", mailbox.ports.get(address[1], address[1])), timeout=timeout
         )
         mail._public_address = lambda value: True
         ssl.create_default_context = lambda: trust(cafile=str(cert))

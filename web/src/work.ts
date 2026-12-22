@@ -31,6 +31,7 @@ export const actionNames: Record<string, string> = {
   marked_no_record: "Record no-record claim",
   marked_submitted: "Record manual submission",
   marked_confirmed: "Record broker reply",
+  marked_unanswered: "No answer. Ask again",
 };
 type WorkItem = { label: string; icon: LucideIcon; color: string; rank: number };
 export function caseWork(c: Case): WorkItem | null {
@@ -112,12 +113,17 @@ export function queue(data: State): Work[] {
     if (task.kind === "recheck" && task.due_at && task.due_at > Date.now() / 1000) continue;
     output.push({
       label: task.browser
-        ? "Browser · " + title(task.browser.result || task.browser.state)
-        : title(task.kind),
+        ? task.browser.state === "waiting"
+          ? "Approve agent request"
+          : "Browser · " + title(task.browser.result || task.browser.state)
+        : task.kind === "confirm"
+          ? "Open the emailed confirmation link"
+          : title(task.kind),
       icon: task.due_at ? Clock : FileQuestion,
       color: task.due_at ? "gold" : "blue",
       rank:
-        task.browser?.state === "uncertain" || (task.due_at && task.due_at <= Date.now() / 1000)
+        ["uncertain", "waiting"].includes(task.browser?.state || "") ||
+        (task.due_at && task.due_at <= Date.now() / 1000)
           ? 0
           : ["check_review", "additional_exposure"].includes(task.kind)
             ? 1

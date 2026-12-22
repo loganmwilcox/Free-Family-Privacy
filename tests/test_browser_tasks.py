@@ -623,7 +623,15 @@ def test_negotiation_only_narrows_the_owner_plan(client, db, owner):
     issued = start(client, mixed)
     with database.Sessions.begin() as session:
         key = work.pair(session, issued["token"], "local-fixture", ["navigate", "report"])
-        assert {t["name"] for t in agent.tools(session, key)} == {"browser_claim", "browser_result"}
+        assert {
+            t["name"]
+            for t in agent.tools(
+                work.unseal(
+                    session.get(work.BrowserGrant, owner.id).encrypted,
+                    work._context(session.get(work.BrowserGrant, owner.id)),
+                )
+            )
+        } == {"browser_claim", "browser_result"}
         claimed = work.run(session, key, work.Step(action="claim"))
         assert claimed["purpose"] == "research"
     assert {t["browser"]["state"] for t in ops.tasks(db, owner.id)} == {"leased", "attention"}

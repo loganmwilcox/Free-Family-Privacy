@@ -48,14 +48,14 @@ python -m app.registry --matrix
 | Contact validated · `contact_validated` | 0 | Requires current destination, ownership and product confirmation |
 | Email request route · `mail_route` | 1,110 | 977 distinct mailboxes. Dispatch needs independent approval |
 | Guided web route · `guided_route` | 257 | 246 sites. Includes associated brands, without asserting shared suppression |
-| Browser research · `browser_research` | 12 | Explicit priority destinations eligible for review without identity disclosure |
-| Assisted form handoff · `manual_helper` | 7 | Eligible for supervised owner help after corroboration and consent. The owner submits |
+| Browser research · `browser_research` | 12 | Explicit priority destinations eligible for review without identity disclosure. An agent can also search 11 of them for the adult when the operator enables form work. Synthetic tests only |
+| Assisted form handoff · `manual_helper` | 7 | Eligible after corroboration and consent. The owner submits, or a [confined agent](../operations/browser-tasks.md) when the operator enables form work. Synthetic tests only |
 | Local discovery · `local_discovery` | 16 | Owner-authorized CSV or JSON-LD analysis of public listing evidence |
 | Synthetic tests · `synthetic_tested` | 16 | Each supported product domain exercised offline with invented data. No real format or website tested |
 | Live discovery · `discoverable` | 0 | Requires permitted, repeatable discovery with recognized error states |
 | Qualified removal · `removal_supported` | 0 | Requires an authorized route reaching a defined outcome |
 | Qualified assisted removal · `assisted` | 0 | Requires live broker-specific handoff and return evidence |
-| Agent-assisted removal · `agent_assisted` | 0 | No real broker permits submission by an agent through this release |
+| Agent-assisted removal · `agent_assisted` | 0 | Requires a permitted, observed live run. None has happened. The seven form destinations above stay unqualified |
 | Qualified automatic removal · `automated` | 0 | Requires tested dispatch and observed results for a live product |
 | Independent verification · `verifiable` | 0 | Requires repeatable checks with completeness and freshness evidence |
 | Broker confirmation only · `broker_confirmation_only` | 0 | Requires authenticated, correlated response and scope handling |
@@ -66,6 +66,22 @@ python -m app.registry --matrix
 | Retired · `retired` | 0 | Requires authoritative evidence of retirement |
 
 The categories overlap. The `route_channels` totals describe available workflows. The `capabilities` totals separate local analysis and tests from live qualification. No field grants authority. Each matrix row includes product domains, aliases, the recorded parent, shared-filing leads and possible shared routes. An absent relationship means unknown. A common portal or filing never enrolls another brand or transfers a finding. For example, Intelius can have a research handoff while a related TruthFinder record lacks its own browser handoff. Synthetic fixtures and private custom targets stay outside these counts.
+
+### Web forms an agent can attempt
+
+Field names come from archived copies of each form, read in 2026. A live page can differ, and then the task returns to the owner. A CAPTCHA always returns to the owner. Check current terms before a trial.
+
+| Site | Search | Removal form asks for | Expected handover to the owner |
+| --- | --- | --- | --- |
+| FastPeopleSearch | Yes | Name, email | Challenge, emailed link within 24 hours |
+| USPhoneBook | Yes | Name, email | Challenge, emailed link within 24 hours |
+| CyberBackgroundChecks | Yes | Name, email | Challenge, emailed link within 24 hours |
+| PeopleFinders | Yes | Listing address, email | Emailed link |
+| SmartBackgroundChecks | Yes | Email | Record selection on a later page |
+| ClustrMaps | Yes | Email | Later steps |
+| ThatsThem | Yes | Street address and phone as well | Always. The app never gives an agent those details |
+| Whitepages, Intelius, BeenVerified, MyLife | Yes | No reviewed form | Removal by the owner |
+| Spokeo, TruePeopleSearch, FamilyTreeNow and all others | No | None for an agent | Email route or the owner |
 
 See [comparing a saved file](adapter-development.md#compare-a-saved-file) for supported structures, identity requirements and the limits of a positive or empty result.
 

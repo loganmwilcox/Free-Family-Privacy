@@ -13,58 +13,41 @@ const KINDS = {
   state: "State",
   birth_date: "Birth date",
 };
-// The more a detail reveals, the less it should be sent by default.
-const OPTIONAL = ["phone", "address", "birth_date"];
 
 /** Accept only the exact shape the app copies. */
 function parsePackage(text) {
   if (typeof text !== "string" || text.length > 60000) throw new Error("size");
   const data = JSON.parse(text);
-  if (data?.family_privacy_helper === 2) {
-    const expires = data.expires;
-    const now = Date.now() / 1000;
-    const site = data.sites?.[0],
-      field = data.fields?.[0];
-    if (
-      !Number.isSafeInteger(expires) ||
-      expires <= now ||
-      expires > now + 180 ||
-      !Array.isArray(data.sites) ||
-      data.sites.length !== 1 ||
-      !siteHost(site?.url) ||
-      typeof site.name !== "string" ||
-      typeof site.url !== "string" ||
-      site.url.length > 256 ||
-      /[?#\\]/.test(site.url) ||
-      new URL(site.url).href !== site.url ||
-      !Array.isArray(data.fields) ||
-      data.fields.length !== 1 ||
-      field?.kind !== "email" ||
-      typeof field.value !== "string" ||
-      field.value.length > 200 ||
-      !/^[^@\s]+@[^@\s]+$/.test(field.value)
-    )
-      throw new Error("Check the handoff");
-    return {
-      expires,
-      sites: [{ name: site.name.slice(0, 100), url: site.url, expires }],
-      fields: [{ kind: "email", value: field.value }],
-    };
-  }
-  if (data?.family_privacy_helper !== 1) throw new Error("format");
-  if (!Array.isArray(data.fields) || !Array.isArray(data.sites))
-    throw new Error("format");
-  const fields = data.fields
-    .filter((f) => Object.hasOwn(KINDS, f?.kind) && typeof f.value === "string")
-    .map((f) => ({ kind: f.kind, value: f.value.slice(0, 200) }))
-    .filter((f) => f.value)
-    .slice(0, 40);
-  const sites = data.sites
-    .filter((s) => typeof s?.name === "string" && siteHost(s.url))
-    .map((s) => ({ name: s.name.slice(0, 100), url: s.url }))
-    .slice(0, 400);
-  if (!fields.length || sites.length !== 1) throw new Error("empty");
-  return { fields, sites };
+  if (data?.family_privacy_helper !== 2) throw new Error("format");
+  const expires = data.expires;
+  const now = Date.now() / 1000;
+  const site = data.sites?.[0],
+    field = data.fields?.[0];
+  if (
+    !Number.isSafeInteger(expires) ||
+    expires <= now ||
+    expires > now + 180 ||
+    !Array.isArray(data.sites) ||
+    data.sites.length !== 1 ||
+    !siteHost(site?.url) ||
+    typeof site.name !== "string" ||
+    typeof site.url !== "string" ||
+    site.url.length > 256 ||
+    /[?#\\]/.test(site.url) ||
+    new URL(site.url).href !== site.url ||
+    !Array.isArray(data.fields) ||
+    data.fields.length !== 1 ||
+    field?.kind !== "email" ||
+    typeof field.value !== "string" ||
+    field.value.length > 200 ||
+    !/^[^@\s]+@[^@\s]+$/.test(field.value)
+  )
+    throw new Error("Check the handoff");
+  return {
+    expires,
+    sites: [{ name: site.name.slice(0, 100), url: site.url, expires }],
+    fields: [{ kind: "email", value: field.value }],
+  };
 }
 
 function siteHost(url) {
@@ -88,9 +71,7 @@ function matchSite(url, sites) {
   const host = siteHost(url);
   return host
     ? sites.find((s) => {
-        if (s.expires) return Date.now() < s.expires * 1000 && s.url === url;
-        const listed = siteHost(s.url);
-        return host === listed || host.endsWith("." + listed);
+        return Date.now() < s.expires * 1000 && s.url === url;
       })
     : undefined;
 }

@@ -22,7 +22,7 @@ from app.auth import User, current_user
 from app.config import settings
 from app.crypto import seal, unseal
 from app.db import Base, audit, get_db, now, uid
-from app.identity import Profile, access, identifiers
+from app.identity import Profile, access, identifiers, require_adult
 from app.models import Task
 from app.operations import DAY
 
@@ -209,6 +209,7 @@ class Done(Subject):
 def _values(profile: Profile, ids: list[str]) -> list[dict]:
     """Resolve chosen identifiers now, from the vault. Never trust stored copies."""
     vault = {f["id"]: f for f in identifiers(profile)}
+    require_adult(list(vault.values()))
     if len(set(ids)) != len(ids) or any(
         i not in vault or vault[i]["kind"] not in SHAREABLE for i in ids
     ):

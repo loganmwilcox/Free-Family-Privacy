@@ -184,3 +184,58 @@ def test_drop_exclusion_prevents_primary_fallback_on_block(db, joint, adult, pro
     assert row.state != "email_fallback"
     assert not db.scalar(select(autopilot.Outreach))
     assert courier.claim(profile.id, now()) is None
+
+
+def test_agent_recipe_requires_specific_review_and_stop_fences_open_visit(
+    db, joint, profile, adult, monkeypatch
+):
+    import secrets
+
+    from fastapi import HTTPException
+
+    from app import auth, mandates, sending
+
+    row, key, _ = joint
+    monkeypatch.setattr(sending, "reauthenticate", lambda *_: None)
+    monkeypatch.setattr(routes, "book", lambda: {PRIMARY.id: PRIMARY})
+    adult.totp = seal("synthetic", f"totp:{adult.id}")
+    agent = auth.create_user(db, "helper", secrets.token_urlsafe(24))
+    agent.totp = seal("synthetic", f"totp:{agent.id}")
+    db.scalar(select(identity.Profile).filter_by(owner_id=agent.id)).authorized = True
+    db.commit()
+    body = mail.body(
+        profile, ("name",), manager="helper", agent_name="Test Agent", web_sites=[row.site]
+    )
+    with pytest.raises(HTTPException):
+        sending.preview(sending.Offer(**body), adult, db)
+    monkeypatch.setitem(sending.AGENT_RECIPES, row.site, visits.PROGRAMS[row.site].digest)
+    preview = sending.preview(sending.Offer(**body), adult, db)
+    verification = auth.Credentials.model_construct()
+    receipt = sending.authorize(
+        sending.Consent(
+            **body, token=preview["token"], verification=verification, authorize_agent=True
+        ),
+        adult,
+        db,
+    )
+    db.commit()
+    target = dict(profile_id=profile.id, mandate_id=receipt["id"])
+    reviewed = sending.review(sending.Target(**target), agent, db)
+    sending.accept(
+        sending.Accept(
+            **target, token=reviewed["token"], confirm_identity=True, verification=verification
+        ),
+        agent,
+        db,
+    )
+    db.commit()
+    proof, _ = visits.claim(db, key)
+    db.commit()
+    visits.current(db, key, proof)
+    db.commit()
+    mandates.revoke_by_code(mandates.Stop(code=receipt["code"]), db)
+    db.commit()
+    assert not db.get(autopilot.Grant, profile.id).enabled
+    assert row.state == "stopped"
+    with pytest.raises(HTTPException):
+        visits.handle(db, key, proof, dict(op="step", index=0, url="about:blank"))

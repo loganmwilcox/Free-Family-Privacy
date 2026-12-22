@@ -199,3 +199,18 @@ class DropFiling(Base):
     )
     revision: Mapped[str]
     encrypted: Mapped[str]
+
+
+class MailMandate(Base):
+    """One exact permission from an adult to another enrolled household member."""
+
+    __tablename__ = "mail_mandates"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), unique=True
+    )
+    manager_profile_id: Mapped[str] = subject_key()
+    revocation_digest: Mapped[str] = mapped_column(unique=True)
+    granted_at: Mapped[int] = mapped_column(BigInteger)
+    accepted_at: Mapped[int | None] = mapped_column(BigInteger)
+    encrypted: Mapped[str]

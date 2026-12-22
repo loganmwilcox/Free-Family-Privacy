@@ -354,6 +354,9 @@ export type AutopilotPlan = {
   warmup?: boolean;
 };
 export type AutopilotState = AutopilotSummary & {
+  agent_web_sites?: string[];
+  shared_inbox?: boolean;
+  acting_as_agent?: boolean;
   web_sites?: string[];
   draft: AutopilotPlan | null;
   pilot_contacts: { id: string; names: string[]; mailbox: string }[];
@@ -382,9 +385,15 @@ export type AutopilotState = AutopilotSummary & {
     can_review: boolean;
   } | null;
 };
+export type SendPermission = Mandate & { accepted: boolean };
 export type Mandate = { id: string; profile_id: string; username: string; expires_at: number };
 export type State = {
-  mandates: { given: Mandate[]; received: Mandate[] } | null;
+  mandates: {
+    given: Mandate[];
+    received: Mandate[];
+    outgoing?: SendPermission[];
+    incoming?: SendPermission[];
+  } | null;
   assistant_available: boolean;
   household: { id: string; active: number; verified: number; reappeared: number }[];
   jurisdictions: Jurisdiction[];

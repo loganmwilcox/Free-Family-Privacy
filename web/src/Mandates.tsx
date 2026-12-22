@@ -11,7 +11,7 @@ export function StopCode() {
   const [busy, setBusy] = useState(false);
   return (
     <details>
-      <summary>Stop checklist sharing with a code</summary>
+      <summary>Stop checklist sharing with a code or revoke sending</summary>
       <form
         className="stack"
         onSubmit={async (event) => {
@@ -33,8 +33,8 @@ export function StopCode() {
         }}
       >
         <p>
-          This ends a single checklist permission. Your own approvals and any separate read-only
-          sharing stay unchanged.
+          This ends the sending or checklist permission linked to this code. Other permissions stay
+          unchanged. Delivery that has already happened cannot be recalled.
         </p>
         <label>
           Private stop code

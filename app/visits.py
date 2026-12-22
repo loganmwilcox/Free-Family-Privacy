@@ -149,6 +149,10 @@ def check(db, row, d):
     require(p and p.owner_id == d["owner"] and scope(db, p, rule) == d["values"])
     if d["mode"] == "standing":
         require(rule.qualified())
+    if d.get("mandate_id"):
+        from app import sending
+
+        sending.check_visit(db, p, row.site, d)
     if d.get("phase") == "confirm":
         from app.visit_mail import binding
 
@@ -163,7 +167,9 @@ def available(db, row):
     require(not holds.intersection(group(row.site)))
 
 
-def approve(db, p, rule, details, *, mode="qualification", days=1, interval=90, model=None):
+def approve(
+    db, p, rule, details, *, mode="qualification", days=1, interval=90, model=None, mandate_id=None
+):
     ops.lock_work(db)
     require(scope(db, p, rule) == details and (mode == "qualification" or rule.qualified()))
     row = db.get(WebVisit, (p.id, rule.site), populate_existing=True)
@@ -190,6 +196,7 @@ def approve(db, p, rule, details, *, mode="qualification", days=1, interval=90, 
             id=uid(),
             owner=p.owner_id,
             mode=mode,
+            mandate_id=mandate_id,
             digest=rule.digest,
             values=details,
             expires=now() + days * ops.DAY,

@@ -13,6 +13,23 @@ What works today, how it was shown, and what is missing. The 0.5.0 baseline is p
 
 ## Development since 0.5.0
 
+### Authorized agents and prebuilt images
+
+| Capability | Local evidence | Limits |
+| --- | --- | --- |
+| Owner and named adult approve one mail plan | `test_delegated_sending.py`, PostgreSQL browser handoff and printable slip in `web/tests/household_sharing.py` | Both adults need accounts and fresh MFA. A broker may require separate proof. |
+| Recheck permission for queued mail, reminders and visits | Local SMTP, signed-out revocation, agent changes, stale credentials and synthetic visit interruption in `test_web_fallback.py` | Cannot recall mail. No live recipe qualifies for delegated web access. |
+| Separate addresses for a shared inbox | Exact alias and request reference tests, including the wrong recipient | Anyone with mailbox access can read both adults' mail. Provider alias delivery remains untested. |
+| Linux amd64 and arm64 application, renderer and relay | Buildx outputs, checksum and binary inspections, `test_package_images.py`, native amd64 Compose installation, emulated Arm application import | Arm hardware, DSM and Pi deployment remain untested. Local archives are unsigned. |
+| Signed release workflow | Workflow lint and simulated signature, missing digest, stale bundle and checksum failures in `test_scripts.py` | No public tag, registry push, live signing or signed pull was performed for this build. |
+
+Migration `f506c0de0004` adds one revocable sending permission per owner.
+It is excluded from encrypted exports. Downgrade disables affected grants
+and stops or holds linked visits for review. See [delegation and mailbox
+setup](operations/household.md#authorize-an-adult-to-send-a-plan),
+[prebuilt installations](deployment/install.md#prebuilt-images) and
+[recovery](operations/recovery.md).
+
 ### Household setup, checklist sharing and California DROP
 
 | Capability | Local evidence | Limits |

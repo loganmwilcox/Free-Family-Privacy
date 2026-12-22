@@ -48,6 +48,7 @@ def tables():
             "dependents",
             "household_invites",
             "household_mandates",
+            "mail_mandates",
         }
     ]
 

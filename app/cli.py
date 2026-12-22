@@ -88,10 +88,13 @@ def main():
                 account.last_step = -1
                 account.blocked_until = account.failures = 0
                 db.execute(delete(auth.WebSession).filter_by(user_id=account.id))
+                from app import sending
                 from app.identity import Profile
                 from app.models import HouseholdInvite, HouseholdMandate
 
                 pid = select(Profile.id).filter_by(owner_id=account.id)
+                ops.lock_work(db)
+                sending.withdraw(db, db.scalar(pid), account.id)
                 db.execute(delete(HouseholdInvite).filter_by(issuer_id=account.id))
                 db.execute(
                     delete(HouseholdMandate).where(

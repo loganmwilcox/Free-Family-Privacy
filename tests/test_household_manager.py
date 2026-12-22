@@ -130,8 +130,9 @@ def test_invite_check_repeated_at_redemption(adults, monkeypatch, action):
                 == 200
             )
         else:
-            offset = 86400 if action == "expire" else 300
-            monkeypatch.setattr(invites, "now", lambda: auth.now() + offset + 1)
+            # Auth time is frozen before enrollment. Expiry starts at issue or pairing.
+            expired = invitation["expires_at"] if action == "expire" else invites.now() + 300
+            monkeypatch.setattr(invites, "now", lambda: expired)
         response = guest.post("/api/auth/invites/redeem", json=data)
         assert response.status_code == (409 if action == "timeout" else 404)
         assert not guest.get("/api/session").json()["user"]

@@ -165,6 +165,7 @@ class Connect(Subject):
     imap_host: Host | None = None
     smtp_host: Host | None = None
     smtp_port: Literal[465, 587] = 465
+    shared_inbox: bool = False
 
 
 class Plan(Subject):
@@ -265,6 +266,8 @@ def digest(fields: list[dict], sender: str, plan: dict) -> str:
             "web",
             "skip_drop_filed",
             "drop_revision",
+            "agent",
+            "mandate_id",
         )
         if k in plan
     }
@@ -275,7 +278,9 @@ def digest(fields: list[dict], sender: str, plan: dict) -> str:
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
 
 
-def subject_line(reference: str) -> str:
+def subject_line(reference: str, agent=None) -> str:
+    if agent:
+        return f"Authorized agent privacy request [FP-{reference}]"
     return f"Privacy request: delete my data and opt me out [FP-{reference}]"
 
 
@@ -286,6 +291,7 @@ def letter(
     *,
     reminder: str | None = None,
     jurisdiction: str = "voluntary",
+    agent: dict | None = None,
 ) -> str:
     person = full_name(fields)
     lines = [f"Name: {person}", f"Email: {sender}"]
@@ -296,6 +302,36 @@ def letter(
         seen.add(f["value"].lower())
         lines.append(f"{LABELS[f['kind']]}: {f['value']}")
     brands = ", ".join(names[:6]) + (" and affiliated brands" if len(names) > 6 else "")
+    if agent:
+        rule = jurisdictions.get(jurisdiction)
+        basis = (
+            f"The person I represent has confirmed eligibility under {rule.law} ({rule.citation})."
+            if rule.code != "voluntary"
+            else "Please honor this request voluntarily wherever no law applies."
+        )
+        return "\n".join(
+            [
+                "Hello,",
+                "",
+                *([f"This follows our request of {reminder}."] if reminder else []),
+                f"I am {agent['name']}, the authorized household agent for {person}.",
+                f"{person} gave me documented permission on {agent['date']} to submit this request.",
+                f"For {brands}, please delete their personal information, stop selling or sharing it,",
+                "and opt them out of future collection. Keep only what is needed to honor this request.",
+                basis,
+                "",
+                "Details to locate their record:",
+                *lines,
+                "",
+                "Use these details only for this request. Reply to this address with the outcome",
+                "or instructions for providing any required proof securely.",
+                "",
+                "Thank you,",
+                agent["name"],
+                f"Authorized agent for {person}",
+                "",
+            ]
+        )
     opening = (
         f"I wrote to you on {reminder} and have not received an outcome. My request is below."
         if reminder
@@ -375,13 +411,13 @@ def standing(db: Session, profile: Profile) -> tuple[dict, list[dict], str]:
         raise HTTPException(409, "Your year of approval has ended. Review your plan again.")
     plan = terms(grant)
     fields = _values(profile, plan["fields"])
-    sender = mailbox_settings(box)["address"]
     if "scope" not in plan or "existing" not in plan:
         raise HTTPException(
             409, "Review the updated destination controls and approve the letter again."
         )
     if plan.get("mailbox_revision") != box.revision:
         raise HTTPException(409, "Review this mailbox connection and approve the letter again.")
+    sender = mailbox_settings(box)["address"]
     if digest(fields, sender, plan) != plan["digest"]:
         raise HTTPException(409, "Your details changed. Review Autopilot before it continues.")
     if plan.get("skip_drop_filed") and (
@@ -390,6 +426,10 @@ def standing(db: Session, profile: Profile) -> tuple[dict, list[dict], str]:
         or drop.revision(db, profile.id) != plan.get("drop_revision")
     ):
         raise HTTPException(409, "Your DROP filing changed. Review your mail plan again.")
+    if "agent" in plan or "mandate_id" in plan:
+        from app import sending
+
+        sending.validate(db, profile, plan)
     if plan.get("fallback_active"):
         # An approved mail plan can outlive an individual visit (e.g. a budget edit).
         plan["fallback_active"] = [
@@ -818,11 +858,19 @@ def state(
         )
     states = [f["value"] for f in fields if f["kind"] == "state"]
     suggested = jurisdictions.suggest(states)
+    from app.sending import AGENT_RECIPES
     from app.visits import PROGRAMS
 
     return overview(db, profile) | {
+        "agent_web_sites": [
+            r.site
+            for r in PROGRAMS.values()
+            if r.qualified() and AGENT_RECIPES.get(r.site) == r.digest
+        ],
+        "acting_as_agent": bool(plan and plan.get("agent")),
         "web_sites": [r.site for r in PROGRAMS.values() if r.qualified()],
         "address": mailbox_settings(box)["address"] if box else None,
+        "shared_inbox": bool(box and mailbox_settings(box).get("shared_login")),
         "mailbox_error": box.error if box else None,
         "checked_at": box.checked_at if box else None,
         "has_identifiers": bool(vault["identifiers"]),
@@ -893,8 +941,20 @@ def connect(
         if not match:
             raise HTTPException(422, "Choose your mail provider or enter its server names")
         server = PROVIDERS[match][:3]
+    login = body.address
+    if body.shared_inbox:
+        base, _, suffix = body.address.partition("@")[0].partition("+")
+        if not base or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", suffix):
+            raise HTTPException(422, "Choose a unique plus address for a shared inbox.")
+        login = base + "@" + host
     for other in db.scalars(select(Mailbox).where(Mailbox.profile_id != profile.id)):
-        if mailbox_settings(other)["address"].lower() == body.address.lower():
+        config = mailbox_settings(other)
+        shared = config.get("shared_login")
+        if (shared or config["address"]).lower() == login.lower() and not (
+            shared and body.shared_inbox
+        ):
+            raise HTTPException(409, "Use a separate address for each adult")
+        if config["address"].lower() == body.address.lower():
             raise HTTPException(409, "Use a separate address for each adult")
     row = db.get(Mailbox, profile.id)
     if row:
@@ -909,6 +969,7 @@ def connect(
     row.encrypted = seal(
         {
             "address": body.address,
+            **({"shared_login": login} if body.shared_inbox else {}),
             "password": password,
             "imap": server[0],
             "smtp": server[1],
@@ -943,7 +1004,9 @@ def disconnect(
     return {"ok": True}
 
 
-def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dict], str]:
+def _proposal(
+    db: Session, profile: Profile, body: Plan, *, agent=None, mandate_id=None
+) -> tuple[dict, list[dict], str]:
     box = db.get(Mailbox, profile.id)
     if not box or box.status != "ok":
         raise HTTPException(409, "Connect your mailbox first")
@@ -1040,6 +1103,10 @@ def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dic
     fields = _values(profile, plan["fields"])
     full_name(fields)
     sender = mailbox_settings(box)["address"]
+    if agent is not None:
+        plan["agent"] = agent
+        if mandate_id is not None:
+            plan["mandate_id"] = mandate_id
     plan["digest"] = digest(fields, sender, plan)
     return plan, fields, sender
 
@@ -1115,6 +1182,11 @@ def preview(
     _available()
     profile = ops.guard(db, _owner(db, user, body.profile_id))
     plan, fields, sender = _proposal(db, profile, body)
+    return preview_data(db, profile, plan, fields, sender)
+
+
+def preview_data(db, profile, plan, fields, sender):
+    agent = plan.get("agent")
     rule = jurisdictions.get(plan["jurisdiction"])
     started = _warm_start(db, profile, sender)
     return {
@@ -1122,20 +1194,24 @@ def preview(
         "recipients": len(plan["routes"]),
         "web": plan.get("web", {}),
         "days": sending_days(len(plan["routes"]), plan, started, now()),
-        "reminder_days": None if body.pilot else rule.response_days,
+        "reminder_days": None if plan.get("pilot") else rule.response_days,
         "sender": sender,
         "destinations": [
             {
                 "mailbox": route.mailbox,
                 "names": route.names,
-                "letter": letter(route.names, fields, sender, jurisdiction=plan["jurisdiction"])
-                if body.pilot
+                "letter": letter(
+                    route.names, fields, sender, jurisdiction=plan["jurisdiction"], agent=agent
+                )
+                if plan.get("pilot")
                 else None,
             }
             for route in (routes.book()[key] for key in plan["routes"])
         ],
-        "subject": subject_line("your-reference"),
-        "letter": letter(("Example Broker",), fields, sender, jurisdiction=plan["jurisdiction"]),
+        "subject": subject_line("your-reference", agent),
+        "letter": letter(
+            ("Example Broker",), fields, sender, jurisdiction=plan["jurisdiction"], agent=agent
+        ),
     }
 
 
@@ -1183,6 +1259,15 @@ def enable(
     if plan.get("web"):
         visits.require(body.verification and user.mfa_enabled)
         reauthenticate(db, user, body.verification)
+    from app import sending
+
+    sending.replace(db, profile.id, user.id)
+    return activate(db, user, profile, plan, sender)
+
+
+def activate(db, user, profile, plan, sender):
+    from app import visits
+
     plan |= {"sender": sender, "warm_from": _warm_start(db, profile, sender)}
     retained = set()
     grant = db.get(Grant, profile.id)
@@ -1191,7 +1276,11 @@ def enable(
         db.add(grant)
     elif grant.encrypted:
         previous = terms(grant)
-        retained = _retained_web(db, profile, previous, plan)
+        if not (previous.get("mandate_id") or plan.get("mandate_id")):
+            retained = _retained_web(db, profile, previous, plan)
+        else:
+            for site in previous.get("web", {}):
+                visits.stop(db, site, profile.id)
         active = retained.intersection(previous.get("fallback_active", []))
         if active:
             plan["fallback_active"] = sorted(active)
@@ -1221,6 +1310,7 @@ def enable(
             days=365,
             interval=plan["repeat_days"],
             model=entry["model"],
+            mandate_id=plan.get("mandate_id"),
         )
     enqueue(db, profile, plan, now())
     audit(db, user.id, profile.id, "autopilot.approved")

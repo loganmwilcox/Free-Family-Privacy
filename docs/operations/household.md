@@ -1,4 +1,4 @@
-# Add an adult and share checklist progress
+# Invite an adult, share a checklist or authorize sending
 
 ## Invite someone
 
@@ -40,7 +40,7 @@ Read-only case sharing is controlled separately. Each adult approves their own
 requests. The installation administrator receives no automatic access.
 
 * Choose **Revoke checklist access** in Family or **Stop checklist sharing
-  with a code** on the sign-in page. The signed-out form never confirms which
+  with a code or revoke sending** on the sign-in page. The signed-out form never confirms which
   codes exist. Check Family to confirm revocation. The next server request
   from an already-open tab is checked again. Previously displayed information
   cannot be recalled.
@@ -53,6 +53,58 @@ requests. The installation administrator receives no automatic access.
 
 For a minor's confirmed public listing, use the separate
 [guardian review](../privacy/dependents.md). No bulk requests are available.
+
+## Authorize an adult to send a plan
+
+Both adults need their own active profile and authenticator. Choose someone
+you trust with the contents of the letter, your sending address and the list
+of recipients. Check whether each recipient accepts an agent and what proof
+it needs. A printable permission slip is available for you to sign and share
+yourself if needed. The app does not verify legal authority or attach the slip.
+
+1. **As the owner**, connect your mailbox and pause any active mail plan.
+   In **Autopilot**, select **Authorize another adult to send this plan**.
+   Enter the other adult's exact local username and their name for the letter.
+   Choose a pilot or recurring plan. Review the wording, your jurisdiction,
+   personal details, recipients and timing. A delegated plan cannot add future
+   recipients or use automated challenge assistance.
+2. Confirm with your own password and a fresh authenticator code. **Grant
+   sending permission** replaces any previous offer. Save the private stop
+   code now. It appears only once and stays off the printed slip. The named
+   adult can now read the plan. Delivery waits for their acceptance.
+3. **As the named adult**, open **Family → Authorized agents → Review sending
+   plan** in your own account. Check the letter, recipients and your name.
+   If anything is wrong, have the owner revoke and replace the plan. To accept,
+   confirm your identity with your password and a fresh authenticator code,
+   then choose **Accept and start sending**. The courier can now deliver
+   through the owner's mailbox while both adults are signed out.
+
+This permission lasts up to 365 days from the owner's grant. It gives no
+access to the vault, mailbox credentials, reply history, dependent records
+or California filings. The owner handles replies. Each letter identifies
+the agent and consent date. Changing approved details or reconnecting a
+mailbox can require both adults to review again. No live web form is
+currently qualified for an authorized agent.
+
+**To stop sending**, the owner can use **Family → Authorized agents → Revoke
+sending**, even for a pending offer. Without signing in, open **Stop checklist
+sharing with a code or revoke sending** and use the sending code. Check Family
+after signing in to verify the result. The checklist has its own stop code.
+The courier checks authority before delivery. Mail already handed to the
+server cannot be recalled. Reconcile any uncertain attempt before retrying.
+
+### Share an inbox with distinct addresses
+
+Separate mailboxes give each adult more privacy. Anyone with access to a
+shared mailbox can read all its mail outside the app. Only use this option
+if your provider accepts plus addresses for both sending and receiving.
+
+Each adult selects **Use a shared household inbox** when connecting mail.
+Use a different alias for each person, such as `house+one@example.org` and
+`house+two@example.org`. Both log in to the provider as `house@example.org`.
+Each profile stores its connection separately. A reply needs the exact
+recipient alias and the matching request reference. Check the inbox manually
+for replies that omit either one. Shared inboxes cannot confirm web visits.
 
 ## Record a California DROP filing
 

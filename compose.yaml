@@ -1,6 +1,6 @@
 name: family-privacy
 x-runtime: &runtime
-  image: family-privacy:${FP_TAG:-local}
+  image: ${FP_API_IMAGE:-family-privacy:${FP_TAG:-local}}
   build:
     context: .
   user: "${FP_UID:-1000}:${FP_GID:-1000}"
@@ -47,7 +47,7 @@ x-isolated: &isolated
 services:
   renderer:
     <<: *isolated
-    image: family-privacy-renderer:${FP_TAG:-local}
+    image: ${FP_RENDERER_IMAGE:-family-privacy-renderer:${FP_TAG:-local}}
     build: {context: ., target: renderer}
     network_mode: none
     security_opt: ["no-new-privileges:true", "seccomp=./deploy/chromium-seccomp.json"]
@@ -62,7 +62,7 @@ services:
       start_period: 15s
   relay:
     <<: *isolated
-    image: family-privacy-relay:${FP_TAG:-local}
+    image: ${FP_RELAY_IMAGE:-family-privacy-relay:${FP_TAG:-local}}
     build: {context: ., target: relay}
     networks: [reviewed_egress]
     volumes: [relay_socket:/run/relay]

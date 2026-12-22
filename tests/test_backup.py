@@ -264,7 +264,9 @@ def test_household_upgrade_rollback_and_recovery(
     with database.Sessions.begin() as source:
         backup.snapshot(source, archive)
     payload = json.loads(backup._box().decrypt(archive.read_bytes()))
-    assert {"household_mandates", "household_invites"}.isdisjoint(payload["tables"])
+    assert {"household_mandates", "household_invites", "mail_mandates"}.isdisjoint(
+        payload["tables"]
+    )
     assert "private" not in str(payload["tables"]["drop_filings"])
     engine = fresh.kw["bind"]
     monkeypatch.setattr(database, "engine", engine)

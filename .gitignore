@@ -32,3 +32,6 @@ data/
 /*.csv
 /*.xlsx
 /*-Plan.md
+
+# A tagged release supplies an authenticated image index lock.
+/deploy/images.lock

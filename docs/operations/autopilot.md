@@ -13,6 +13,18 @@ COMPOSE_PROFILES=autopilot,backup
 
 Sending a broker request requires an adult to connect a mailbox and approve a letter in the app.
 
+An owner can [authorize another adult](household.md#authorize-an-adult-to-send-a-plan)
+to start that exact plan. Each adult confirms with their own password and
+authenticator. The owner chooses the jurisdiction, mailbox, wording, schedule
+and contacts. Only the named agent can accept. The courier rechecks both
+accounts, the grant, expiry and the approved plan when claiming work and
+again before delivery. A reminder keeps the original sender's authority.
+If a send is uncertain, check the sent folder before taking any further action.
+
+[Shared inboxes](household.md#share-an-inbox-with-distinct-addresses) require
+a unique plus address for each adult. Check for unrecognized replies yourself.
+An agent permission never authorizes future contacts or unreviewed forms.
+
 **After upgrading**, review older grants that lack a mailbox connection revision. Those grants and replacement connections need new approval, even with the same email address. Unchanged current grants keep their authority. For recurring requests the review shows the repeat interval and whether future contacts can join. Future additions default to off. Even with that permission, changed contacts for known brands and changed membership are held. An unsent legacy retry requires a current approval for the same destination and brands.
 
 The courier records intent, checks the current approval again after SMTP login and checks before sending message data. A lost acknowledgment, crash after intent or unexpected acceptance code blocks automatic repeats, including overlapping addresses. Check older cycles in **Needs you** and reconcile the original with your sent mailbox before marking it handled. Attempted, resolved and broker-reported counts never establish public absence. Discovery and monitoring tasks cannot enroll an adult in email. See [privacy operations](privacy-operations.md).

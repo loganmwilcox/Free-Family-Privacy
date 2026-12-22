@@ -29,7 +29,13 @@ BROWSER_PLAN = {
     "minutes": 5,
     "targets": [{"broker_id": "spokeo", "purpose": "research"}],
 }
+OFFER = dict(fields=["x"], groups=["filed"], manager="another", agent_name="Test Agent")
+PROOF = dict(token="a" * 64, verification={"password": "fake"})
 ROUTES = {
+    "POST /api/mandates/mail/preview": OFFER,
+    "POST /api/mandates/mail": OFFER | PROOF | {"authorize_agent": True},
+    "POST /api/mandates/mail/review": {"mandate_id": "x"},
+    "POST /api/mandates/mail/accept": PROOF | {"mandate_id": "x", "confirm_identity": True},
     "GET /api/mandates/guided": {},
     "POST /api/mandates/guided": {"mandate_id": "x", "broker_id": "spokeo", "done": True},
     "POST /api/mandates": {

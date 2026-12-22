@@ -127,6 +127,11 @@ If your Mac offers to install *command line developer tools*, accept, wait for i
 
 ### Step 2 · Install Family Privacy
 
+If you downloaded a source archive and its matching prebuilt images, unpack
+the source and follow the [archive instructions](docs/deployment/install.md#prebuilt-images).
+The [Synology and Raspberry Pi guide](docs/deployment/nas-and-pi.md) covers
+both processor families. For a source checkout, use the commands below.
+
 Copy these lines one at a time, paste each into the window and press Enter.
 
 ```sh
@@ -224,6 +229,7 @@ Open the same window as during setup and type `cd Free-Family-Privacy` first.
 | --- | --- |
 | Update (makes a backup first) | `./update.sh` |
 | Add another adult | [Invite an adult from Settings](docs/operations/household.md) |
+| Let someone send an approved plan | [Authorize an adult and save a private stop code](docs/operations/household.md#authorize-an-adult-to-send-a-plan) |
 | Check service health and backups | `./tools/doctor.sh` |
 | Check the app from inside the container | `docker compose exec api python -m app.cli check` |
 | Stop, keeping your data | `docker compose down` |
@@ -328,7 +334,7 @@ No. It picks up where it left off. Requests only go out and replies are only rea
 <details>
 <summary><b>Can I use it for my children or parents?</b></summary>
 <br>
-Each adult has a separate account and approves their own requests. They can [share a checklist](docs/operations/household.md) with another adult for up to a year. Parents and legal guardians can prepare a [local draft](docs/privacy/dependents.md) for a confirmed public listing about a minor. The app sends nothing on a dependent’s behalf.
+Each adult keeps a separate account. They can [share a checklist](docs/operations/household.md) or [authorize someone to send one exact plan](docs/operations/household.md#authorize-an-adult-to-send-a-plan) for up to a year. Both adults must confirm the sending plan. The owner can revoke either permission without signing in. Parents and legal guardians can prepare a [local draft](docs/privacy/dependents.md) for a confirmed public listing about a minor. The app sends nothing on a dependent’s behalf.
 </details>
 
 ## Documentation

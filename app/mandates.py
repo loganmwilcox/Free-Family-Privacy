@@ -9,13 +9,13 @@ from pydantic import Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app import autopilot, routes
+from app import autopilot, routes, sending
 from app import operations as ops
 from app.auth import Credentials, User, current_user, reauthenticate
 from app.config import settings
 from app.db import audit, get_db, now
 from app.identity import Input, Profile, access, identifiers, require_adult
-from app.models import HouseholdMandate
+from app.models import HouseholdMandate, MailMandate
 
 router = APIRouter(prefix="/api/mandates")
 SCOPE = "guided_checks"
@@ -82,6 +82,7 @@ def permissions(db: Session, profile: Profile) -> dict:
         ]
 
     return {
+        **sending.permissions(db, profile),
         "given": describe(db.execute(given)),
         "received": [] if ops.installation(db).stopped else describe(db.execute(received)),
     }
@@ -141,6 +142,12 @@ def revoke(
     db: Session = Depends(get_db, scope="function"),
 ):
     owner = access(db, user, body.profile_id, owner_only=True)
+    ops.lock_work(db)
+    sending.revoke(
+        db,
+        db.scalar(select(MailMandate).filter_by(id=body.mandate_id, profile_id=owner.id)),
+        user.id,
+    )
     return _remove(
         db, user.id, HouseholdMandate.profile_id == owner.id, HouseholdMandate.id == body.mandate_id
     )
@@ -149,10 +156,13 @@ def revoke(
 @router.post("/revoke-by-code")
 def revoke_by_code(body: Stop, db: Session = Depends(get_db, scope="function")):
     # No login, profile ID, account lookup or indication of which grant existed.
+    ops.lock_work(db)
+    digest = hashlib.sha256(body.code.encode()).hexdigest()
+    sending.revoke(db, db.scalar(select(MailMandate).filter_by(revocation_digest=digest)), None)
     return _remove(
         db,
         None,
-        HouseholdMandate.revocation_digest == hashlib.sha256(body.code.encode()).hexdigest(),
+        HouseholdMandate.revocation_digest == digest,
     )
 
 

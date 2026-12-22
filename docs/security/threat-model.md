@@ -40,6 +40,52 @@ filing revision to the preview and recheck them at dispatch, including new
 contacts, reminders and fallback mail. Losing a filing must never widen a
 previous approval. Separate owner-approved web work remains independent.
 
+### Delegated delivery
+
+An enrolled adult may authorize one other enrolled adult to activate an
+exact pilot or recurring plan. This is independent of checklist access.
+Both parties use fresh MFA. The owner chooses the agent's public name,
+recipients, existing personal mailbox, shared fields, jurisdiction, timing
+and any DROP exclusion. The manager can see that preview and sign off once.
+Do not disclose credentials, other identifiers, inbox contents or unrelated
+requests. Never let a manager substitute their own address or append contacts.
+Offer a printable statement of the permission. It cannot establish identity,
+legal sufficiency or provider acceptance.
+
+Bind the named parties, policy, grant ID, date, selected scope and letter
+revision into approval. Preserve per-profile references, holds and routing.
+An agent letter must identify the representative, avoid personal attestations
+by them and use the owner's jurisdiction. Only separately reviewed recipe
+revisions allowing representatives may run under a mandate. Check active
+consent, stops, expiry and the exact grant again before SMTP DATA and each
+browser step. Revocation must disable the linked approval and stop only its
+own visits. Preserve uncertain deliveries. Already transmitted data cannot
+be recalled. Delete authority on recovery, reset or withdrawal. Never make
+a checklist, administrator role or dependent record confer sending power.
+
+### Shared inboxes
+
+A shared inbox exposes mail to everyone with access to it. Each adult must
+choose a distinct plus address and opt in separately. Only derive the login
+by removing that address's plus suffix. Never take an arbitrary alternate
+sender. Reject mixed private and shared use of the same login. Require
+both the exact recipient and one known per-person reference on the header
+and before parsing a body. Do not infer a match by sender domain, run web
+confirmations or forward uncorrelated text to a model. Keep credentials and
+authorization separate for each profile. Providers may reject or rewrite
+aliases. Treat missing references as unmatched.
+
+### Release images
+
+Build the application, isolated renderer and relay from an allowlisted build
+context. Keep credentials, household data and build trust roots outside the
+resulting images. Publish only through a trusted versioned release workflow,
+using immutable multi-platform indexes, signed build provenance and software
+bills of materials. Pin all three indexes as a unit and reject stale, partial
+or untrusted selections before starting migration. Keep rollback and source
+builds available. Never give the renderer network access or mount the Docker
+socket into the application.
+
 ### Guardian drafts
 
 A parent or legal guardian can prepare a local template for a minor only after

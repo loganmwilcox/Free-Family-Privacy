@@ -1935,3 +1935,26 @@ pre.letter {
   white-space: pre-wrap;
   user-select: all;
 }
+
+@media print {
+  body:has(.permission-slip) * {
+    visibility: hidden !important;
+  }
+  body:has(.permission-slip) dialog:has(.permission-slip) {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    border: 0;
+  }
+  body:has(.permission-slip) .permission-slip {
+    visibility: visible !important;
+    position: fixed;
+    inset: 0;
+    max-height: none;
+    white-space: pre-wrap;
+    overflow: visible;
+    color: black;
+    background: white;
+    font: 12pt/1.6 serif;
+  }
+}

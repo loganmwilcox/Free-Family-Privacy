@@ -179,11 +179,7 @@ def destinations():
         if settings.agent_forms and ops.broker(key).get("local_discovery"):
             host = ops.broker(key)["domains"][0]
             rows.append(dict(base, purpose="discovery", destination=f"https://{host}/"))
-        if (
-            spec["health"] == "archived_form"
-            and "email" in spec["fields"]
-            and not site["covers"]
-        ):
+        if spec["health"] == "archived_form" and "email" in spec["fields"] and not site["covers"]:
             needs = [FORM_FIELDS.get(f) for f in spec["fields"]]
             rows.append(dict(base, purpose="removal", needs=needs))
     return rows

@@ -47,6 +47,7 @@ jobs:
       - run: pytest -q
       - run: python web/tests/enrollment.py
       - run: python web/tests/onboarding.py
+      - run: python web/tests/planner.py
       - run: python web/tests/notification_digests.py
       - name: An agent completes the browser journey on fictional sites
         run: python web/tests/agent_journey.py

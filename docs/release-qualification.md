@@ -4,7 +4,7 @@ Reviewed 2026-12-22. Every test used invented people and local servers. No broke
 
 ## Decision
 
-**Ready for the owner's final review, on condition that CI passes on the release commit.** After merging it is suitable for a supervised trial by one household.
+**Ready for the owner's final review, if CI is green on the commit being merged.** After merging it is suitable for a supervised trial by one household.
 
 It is **not** proven to remove anything from a real broker. It makes no claim to match a commercial removal service. Keep any service you pay for until you have compared results side by side.
 
@@ -47,9 +47,9 @@ The first three were already corrected on a separate, unmerged branch. That bran
 | Downgrade to 0.3.0 and opening it with 0.3.0 code | Passed |
 | Restore of each older archive | Passed. Processing starts stopped |
 | Scheduler: expired leases, retries, duplicate and crashed work | Covered in `tests/test_scheduler.py` |
-| Docker Compose: clean install, upgrade, rollback, worker recovery, two adults over HTTPS, only the courier has internet | Runs in CI. Container images could not be downloaded where this review ran, so **the CI result is the only evidence** |
+| Docker Compose: clean install, upgrade, rollback, worker recovery, two adults over HTTPS, only the courier has internet | Passed in CI on 2026-12-22, commit `abadc3c`. Not repeated by hand, because container images could not be downloaded where this review ran |
 
-The PostgreSQL drills ran on version 16. CI and production use 17.
+The PostgreSQL drills above ran on version 16. The CI container upgrade ran on 17, the production version.
 
 ## Broker coverage by evidence
 

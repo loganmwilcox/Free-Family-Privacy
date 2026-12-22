@@ -46,6 +46,10 @@ jobs:
           echo "$HOME/bin" >> "$GITHUB_PATH"
       - run: pytest -q
       - run: python web/tests/enrollment.py
+      - run: python web/tests/onboarding.py
+      - run: python web/tests/notification_digests.py
+      - name: An agent completes the browser journey on fictional sites
+        run: python web/tests/agent_journey.py
       - run: python -m app.registry
       - name: New user journey on PostgreSQL
         run: python web/tests/autopilot.py
@@ -76,8 +80,10 @@ jobs:
               echo "$service has internet access" >&2; exit 1
             fi
           done
-      - name: Two adults over private HTTPS
+      - name: Two adults over private HTTPS, one with an agent
         run: |
+          mkdir -p "$HOME/bin" && ln -s "$(command -v google-chrome)" "$HOME/bin/chromium"
+          export PATH="$HOME/bin:$PATH"
           python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q --require-hashes -r requirements-dev.txt
           FP_TAG=$(sed -n 's/^FP_TAG=//p' .env) /tmp/venv/bin/python web/tests/household_stack.py
       - name: Running setup again changes nothing
@@ -92,11 +98,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # Synthetic household only. The released 0.3.0 commit.
-      PREVIOUS: 56df23e9fd35a54efa4f459b19a31bed77256a27
+      # Synthetic household only. The released 0.4.0 commit.
+      PREVIOUS: df3240b3be3ef529ba3a703d8676b56a5dfdc33c
       COMPOSE_FILE: compose.yaml:compose.demo.yaml
       COMPOSE_PROJECT_NAME: fp-test-upgrade
       FP_DEMO_TAG: new
+      FP_DEMO_AGENTS: "true"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -147,7 +154,7 @@ jobs:
           docker compose exec -T api python -m app.cli check
       - name: Browser journeys on the upgraded installation
         run: |
-          for suite in accessibility removal browser_flows privacy_operations; do
+          for suite in accessibility removal browser_flows privacy_operations listing_import browser_tasks agent_stack; do
             python "web/tests/$suite.py" http://127.0.0.1:3101
           done
       - name: Recover from a dead worker and a database restart

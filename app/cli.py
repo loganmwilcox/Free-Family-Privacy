@@ -47,6 +47,9 @@ def main():
         system = ops.installation(db, create=args.cmd == "commission")
         if args.cmd == "stop":
             ops.installation(db, lock=True).stopped = True
+            from app import browser_tasks
+
+            browser_tasks.stop(db)
             database.audit(db, None, None, "operator.stopped")
             print("Emergency stop active. Only an authenticated administrator can resume.")
             return
@@ -101,7 +104,7 @@ def main():
             print(
                 json.dumps(
                     dict(
-                        version="0.4.0",
+                        version="0.5.0",
                         demo=settings.demo,
                         engine=db.get_bind().dialect.name,
                         controls=settings.controls,

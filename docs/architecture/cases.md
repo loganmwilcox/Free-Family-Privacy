@@ -26,7 +26,21 @@ An adult can mark a finding as a false positive, report a missed finding, and re
 
 Only fields with discovery consent participate. Unicode normalization, whitespace and case folding, common phone punctuation and numbers with a US country prefix are supported. Full aliases and previous full names can provide a direct name match. Inferred names from a former surname and approximate names are review hints only. Source years constrain the periods of applicable identifiers. A conflicting recognized identifier vetoes the match. Ambiguous, contradictory or malformed rows cannot establish absence.
 
-A strong match requires an exact complete name and at least two other matching signal types among email, phone, address and birth year. One must be a contact. If the listing shows a birth year that your details cannot check, only an email match is strong enough, because relatives often share a name, address and landline. A name and shared address alone fail this test. City and state aid review without counting as independent authorization evidence. Scores sort results and have no calibrated probability meaning. The matcher cannot determine who exclusively controls a household contact. For that reason strong matches still require a separate approval, and real-world automation remains unavailable.
+A strong match requires an exact complete name with an email plus a phone, address or birth year, or a phone plus a birth year. A shared home and phone together cannot establish a match. Dated details must overlap. If the listing shows a birth year that your details cannot check, only an email match is strong enough, because relatives often share a name, address and landline. A name and shared address alone fail this test. City and state aid review without counting as independent authorization evidence. Scores sort results and have no calibrated probability meaning. The matcher cannot determine who exclusively controls a household contact. For that reason strong matches still require a separate approval, and real-world automation remains unavailable.
+
+## Common operation lifecycle
+
+The authenticated adult and profile policy govern every method. A catalog reference, imported lead, delegate or agent can never supply permission. Work for one product progresses through selection, scope checks, assignment, execution, an evidence-specific outcome and the next due check. Owner work uses the task ID, broker and case reference. Manual research and custom targets need no external execution lease. The server serializes mutations and keeps a single open key per operation.
+
+| Execution | Durable authority and claim | Outcome and next action |
+| --- | --- | --- |
+| Scheduled discovery, monitoring and verification | Profile, approved fields and per-product schedule. A job ID, expiring lease and domain lock fence retries | Record a separate observation or queue one owner check. Preserve earlier evidence on failure |
+| Native fixture removal | Reviewed case generation, controller scope and approval token | One receipt per controller and generation. Confirmation starts separate verification |
+| Mail | Signed-off letter, mailbox revision, destination scope and outreach ID per cycle. Commit sending intent before SMTP | Recheck before DATA. Preserve uncertain delivery across cycles. Replies requiring action use the shared task queue |
+| Agent, extension and direct browser | A browser work row extends one existing task. The sealed grant binds the session, methods, scope, allowed fields, case revision, limits and expiry | Queue, lease, optional approval wait, admission and reported result. A lost admission becomes uncertain. Hold overlapping mail and require explicit reconciliation |
+| Manual and restricted workflows | The owner records a claim, reviews a private target or follows a deadline. No remote access implied | One active review key and a dated next action. A manual closure creates no verified observation |
+
+The courier and scheduler keep their own transactional claims. Copying those claims into another writable queue would give a retry two sources of authority. Shared delivery checks run before queuing, claiming and admitting mail and before releasing manual form details. Browser work cannot be completed through a generic task endpoint. A scheduled reminder cannot resolve it. Indeterminate delivery always takes precedence over retry. See [browser protocol and recovery](../operations/browser-tasks.md).
 
 ## Model and integrity
 

@@ -23,7 +23,10 @@ def navigate(page: Page, name: str):
 
 
 def review_guidance(page: Page):
-    page.locator(".actions .row").first.click()
+    # Mail and browser exceptions can legitimately precede the case actions.
+    page.locator(".actions .row").filter(
+        has_text=re.compile("Process confirmation|Approve removal")
+    ).first.click()
     button(page, "Review guidance").click()
     expect(
         page.get_by_text(re.compile("Rule-based guidance|Local model suggestion"))

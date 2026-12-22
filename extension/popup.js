@@ -10,13 +10,18 @@ async function currentTab() {
 
 async function show() {
   const { kit } = await session.get("kit");
+  if (kit && kit.expires <= Date.now() / 1000) {
+    await session.clear();
+    say("This handoff expired. Return to Action Center.");
+    return show();
+  }
   el("setup").hidden = !!kit;
   el("work").hidden = !kit;
   if (!kit) return;
   const site = matchSite((await currentTab())?.url, kit.sites);
   el("site").textContent = site
     ? "This page: " + site.name
-    : "This page is not on your opt-out list. Choose Next site.";
+    : "This is not the approved address. Choose Open approved page.";
   el("fill").disabled = !site;
   const chosen = new Set();
   el("fields").replaceChildren(
@@ -26,7 +31,7 @@ async function show() {
       box.type = "checkbox";
       box.value = index;
       // One value per kind. The first saved one is suggested.
-      box.checked = !OPTIONAL.includes(field.kind) && !chosen.has(field.kind);
+      box.checked = !chosen.has(field.kind);
       chosen.add(field.kind);
       label.append(box, ` ${KINDS[field.kind]}: ${field.value}`);
       return label;
@@ -39,7 +44,7 @@ el("load").addEventListener("click", async () => {
     const kit = parsePackage(el("package").value);
     await session.set({ kit, at: -1 });
     el("package").value = "";
-    say("Loaded until you close the browser. Copy something else to clear your clipboard.");
+    say("Loaded for up to three minutes. Clear your clipboard.");
     await show();
   } catch {
     say("That is not a package from Family Privacy. Copy it again.");
@@ -49,7 +54,12 @@ el("load").addEventListener("click", async () => {
 el("fill").addEventListener("click", async () => {
   const { kit } = await session.get("kit");
   const tab = await currentTab();
-  if (!kit || !matchSite(tab?.url, kit.sites)) return say("This page is not on your list.");
+  if (
+    !kit ||
+    !matchSite(tab?.url, kit.sites) ||
+    kit.expires <= Date.now() / 1000
+  )
+    return say("This page is not on your list.");
   const details = [...el("fields").querySelectorAll("input:checked")].map(
     (box) => kit.fields[Number(box.value)],
   );
@@ -57,10 +67,22 @@ el("fill").addEventListener("click", async () => {
     const [run] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: fillPage,
-      args: [details],
+      args: [details, kit.sites[0].url, kit.expires],
     });
-    const done = [...new Set(run?.result || [])].map((kind) => KINDS[kind].toLowerCase());
-    say(done.length ? "Filled: " + done.join(", ") + "." : "No matching empty fields here.");
+    const done = [...new Set(run?.result || [])].map((kind) =>
+      KINDS[kind].toLowerCase(),
+    );
+    say(
+      done.length
+        ? "Filled: " +
+            done.join(", ") +
+            ". Review outlined fields and handle challenges yourself."
+        : "No approved empty fields here. Check the exact address, form and required fields.",
+    );
+    if (done.length) {
+      await session.clear();
+      await show();
+    }
   } catch {
     say("The browser did not allow this page to be filled.");
   }
@@ -68,7 +90,7 @@ el("fill").addEventListener("click", async () => {
 
 el("next").addEventListener("click", async () => {
   const { kit, at = -1 } = await session.get(["kit", "at"]);
-  if (!kit) return;
+  if (!kit || kit.expires <= Date.now() / 1000) return show();
   if (at + 1 >= kit.sites.length) return say("That was the last site.");
   await session.set({ at: at + 1 });
   await chrome.tabs.create({ url: kit.sites[at + 1].url });

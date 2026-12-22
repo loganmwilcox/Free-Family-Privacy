@@ -7,12 +7,13 @@ from sqlalchemy import func, select
 from app import operations as ops
 from app.config import settings
 from app.db import now
-from app.models import Task
+from app.models import BrowserWork, Task
 from app.workflows.assisted import ADAPTERS
 
 
 def summary(db, profile, rows, days: int):
     from app.autopilot import counts
+    from app.browser_tasks import work_summary
     from app.targets import Target
 
     at = now()
@@ -41,6 +42,13 @@ def summary(db, profile, rows, days: int):
     due = list(db.scalars(open_tasks.with_only_columns(Task.due_at)))
     targets = [t.contents() for t in db.scalars(select(Target).filter_by(profile_id=profile.id))]
     mail = counts(db, profile.id)
+    browser = select(Task, BrowserWork).join(BrowserWork).where(Task.profile_id == profile.id)
+    reports = db.execute(browser.where(Task.completed_at.between(start, at)))
+    uncertain = db.scalar(
+        browser.with_only_columns(func.count())
+        .select_from(Task)
+        .where(Task.completed_at.is_(None), BrowserWork.state == "uncertain")
+    )
     catalog = [b for b in ops.inventory()[1] if b["tier"] != "Synthetic"]
     verified = [r for r in rows if r["verification"] == "verified" and r["exposure"] == "absent"]
     trajectory = ops.trend(rows, days)
@@ -66,6 +74,8 @@ def summary(db, profile, rows, days: int):
         "broker_claims": sum(
             r["response"] in {"suppression_confirmed", "no_record_claimed"} for r in rows
         ),
+        "agent_reports": sum(work_summary(t, w)["evidence"] == "agent_report" for t, w in reports),
+        "browser_uncertain": uncertain,
         "tasks": len(due),
         "overdue": sum(t is not None and t <= at for t in due),
         "upcoming": sum(t is not None and at < t <= at + 7 * ops.DAY for t in due),
@@ -199,6 +209,7 @@ def pdf(s: dict):
                 ("High risk", "high_risk"),
                 ("Due or overdue", "overdue"),
                 ("Due in the next week", "upcoming"),
+                ("Uncertain browser deliveries", "browser_uncertain"),
             ],
         ),
         (
@@ -223,6 +234,11 @@ def pdf(s: dict):
         44,
         161,
         f"{number('catalog')} catalog entries    /    {number('assisted_guides')} local guides    /    {number('held_guides')} restricted or held    /    {number('commissioned')} live-tested adapters",
+    )
+    label(
+        44,
+        145,
+        f"Agent reports this period   {number('agent_reports')}    /    Unverified statements only",
     )
     label(44, 124, "How to read this report", 12, True)
     label(

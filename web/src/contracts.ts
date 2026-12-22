@@ -45,6 +45,7 @@ export type Broker = {
   tested: boolean;
   contact_validated: boolean;
   discoverable: boolean;
+  local_discovery?: boolean;
   automated: boolean;
   assisted: boolean;
   verifiable: boolean;
@@ -139,6 +140,7 @@ export type Case = {
   } | null;
 };
 export type Task = {
+  browser?: { state: string; result?: string; method: string; purpose: string; evidence?: string };
   id: string;
   kind: string;
   broker_id: string | null;
@@ -224,6 +226,8 @@ export type Job = {
   interval: number;
 };
 export type AutopilotSummary = {
+  pilot: boolean;
+  local_only: boolean;
   available: boolean;
   simulated: boolean;
   enabled: boolean;
@@ -325,11 +329,18 @@ export type NotificationState = {
   error: string | null;
   on_attention: boolean;
   on_error: boolean;
+  digest: "off" | "daily" | "weekly";
+  next_digest_at: number | null;
+  urgent_alerts: boolean;
+  quiet_start: string | null;
+  quiet_end: string | null;
+  quiet_zone: string;
   topic: string;
   email_id: string;
   has_secret: boolean;
 };
 export type AutopilotPlan = {
+  pilot?: string[] | null;
   fields: string[];
   groups: string[];
   include_new: boolean;
@@ -340,6 +351,10 @@ export type AutopilotPlan = {
   warmup?: boolean;
 };
 export type AutopilotState = AutopilotSummary & {
+  draft: AutopilotPlan | null;
+  pilot_contacts: { id: string; names: string[]; mailbox: string }[];
+  has_identifiers: boolean;
+  policy_version: number;
   address: string | null;
   mailbox_error: string | null;
   checked_at: number | null;

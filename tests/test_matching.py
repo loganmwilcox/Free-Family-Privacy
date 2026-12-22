@@ -31,6 +31,10 @@ PERSON = {"name": "Avery Bennett", "email": "avery@example.test", "birth_year": 
         ({**PERSON, "name": "  AVERY   lake "}, "confirmed"),
         (
             {"name": "Avery Bennett", "phone": "2025550173", "address": "100 example lane"},
+            "possible",
+        ),
+        (
+            {"name": "Avery Bennett", "phone": "2025550173", "birth_year": "1985"},
             "confirmed",
         ),
         ({**PERSON, "name": "Avery Bennet"}, "possible"),
@@ -100,4 +104,17 @@ def test_listed_birth_year_the_vault_cannot_check_never_confirms(fields):
     known = {**relative, "email": "avery@example.test"}
     assert match(unknown, known).status == "confirmed"  # An email address is personal.
     del relative["birth_year"]
-    assert match(unknown, relative).status == "confirmed"
+    assert match(unknown, relative).status == "possible"
+
+
+def test_no_year_does_not_join_incompatible_eras(fields):
+    fields.extend(
+        [
+            dict(kind="previous_name", value="Avery Rivers", discover=True, to_year=2011),
+            dict(kind="address", value="2 New Street", discover=True, from_year=2020),
+        ]
+    )
+    row = dict(PERSON, name="Avery Rivers", address="2 New Street")
+    assert match(fields, row).status != "confirmed"
+    fields[-1]["from_year"] = 2011
+    assert match(fields, row).status == "confirmed"

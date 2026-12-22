@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.orm import Session
 
 from app import migration
@@ -14,9 +14,9 @@ from app.auth import User, current_user
 from app.crypto import seal, unseal
 from app.db import audit, get_db, now
 from app.identity import access, discovery_fields, identifiers
-from app.models import Capture, CatalogBaseline, Task
-from app.workflows import assisted, manual
-from app.workflows.store import Case, by_broker, find
+from app.models import BrowserWork, Capture, CatalogBaseline, Task
+from app.workflows import assisted, exports, manual
+from app.workflows.store import Case, File, by_broker, find
 
 router = APIRouter(prefix="/api/discovery")
 DB = Depends(get_db, scope="function")
@@ -38,6 +38,20 @@ class Preview(Search):
 class Check(Search):
     reading: assisted.Reading
     policy_version: int
+
+
+class Confirm(Search):
+    policy_version: int
+    url: str = Field(min_length=1, max_length=1024, repr=False)
+    shown: list[str] = Field(min_length=1, max_length=8)
+    checked: Literal[True]
+
+
+class Export(Search):
+    policy_version: int
+    authorized: bool
+    format: Literal["csv", "jsonld"]
+    evidence: str = Field(max_length=exports.MAX_BYTES, repr=False)
 
 
 class Watch(Search):
@@ -93,19 +107,93 @@ def watch(body: Watch, user: User = ACTOR, db: Session = DB):
     return {"frequency": body.frequency}
 
 
-def _finish_reviews(db, profile_id, bid, at):
-    for task in db.scalars(
+def _reviews(profile_id, bid):
+    return (
         select(Task)
         .where(
             Task.profile_id == profile_id,
             Task.broker_id == bid,
             Task.completed_at.is_(None),
             Task.kind.in_(("manual_discovery", "check_review", "recheck")),
+            ~exists().where(BrowserWork.task_id == Task.id),
         )
         .with_for_update()
-    ):
+    )
+
+
+def _finish_reviews(db, profile_id, bid, at):
+    for task in db.scalars(_reviews(profile_id, bid)):
         task.completed_at = at
         task.active_key = None
+
+
+def queue_review(db, profile, case, at, *, inconclusive=False):
+    """One owner reminder per product. Callers guard consent and stops under lock."""
+    if case.profile_id != profile.id or case.progress == "dismissed":
+        return
+    data = File.load(case).data
+    if not inconclusive and data.get("monitor") == "off":
+        return
+    pending = db.scalar(_reviews(profile.id, case.broker_id))
+    if pending:
+        if inconclusive and pending.due_at and pending.due_at > at:
+            pending.due_at = at
+        return
+    if inconclusive:
+        kind = "check_review"
+    elif case.exposure in {"confirmed", "reappeared"} and data["urls"]:
+        kind = "recheck"
+    else:
+        kind = "manual_discovery"
+    ops.task(db, profile.id, kind, case.broker_id, case.id, due=at)
+
+
+@router.post("/import")
+def import_evidence(body: Export, user: User = ACTOR, db: Session = DB):
+    """Discover leads only. An old export is neither a fresh sighting nor an absence."""
+    from app.scheduler import schedule
+
+    profile, broker = owner(db, user, body)
+    if not body.authorized or profile.policy_version != body.policy_version:
+        raise HTTPException(409, "Review your discovery permissions before importing")
+    result = exports.analyze(body.format, body.evidence, discovery_fields(profile), broker)
+    at = now()
+    file = by_broker(db, profile.id, body.broker_id, at)
+    c, d = file.case, file.data
+    if c.progress == "dismissed":
+        raise HTTPException(409, "Review the dismissed case before tracking again")
+    if not c.sequence:
+        c.progress, c.verification = "review", "limited"
+        d["source"] = "import"
+        d["limitation"] = "Local file analysis only. Check the public listing before acting."
+    # A successful file read cannot restore health after a restricted site check.
+    if d.get("source") == "import":
+        c.health = result["health"]
+    if result["candidates"]:
+        if "cleared" in d:
+            result["outcome"] = "possible_return"
+        if c.exposure == "unknown":
+            c.exposure = "possible"
+    # Retain the last actual observation, originals, deadlines and broker response.
+    # Do not combine owner checks across a new, untrusted result.
+    d.pop("checks", None)
+    d.pop("observation_policy", None)
+    method = "offline_" + body.format
+    d["assessment"] = {**result, "method": method, "at": at}
+    file.save(
+        db,
+        "export_analyzed",
+        at,
+        method=method,
+        version=exports.VERSION,
+        result=result["outcome"],
+        confidence=result["confidence"],
+        matches=len(result["candidates"]),
+    )
+    queue_review(db, profile, c, at, inconclusive=True)
+    schedule(db, profile, at)
+    audit(db, user.id, profile.id, "discovery.imported", c.id)
+    return {"case_id": c.id, "outcome": result["outcome"], "confidence": result["confidence"]}
 
 
 @router.post("/check")
@@ -143,8 +231,10 @@ def check(body: Check, user: User = ACTOR, db: Session = DB):
                 )
     c, d = file.case, file.data
     c.health = result.health
-    d.setdefault("source", "owner")
+    d["source"] = "owner"
     d["assessment"] = {**asdict(result), "at": at, "method": reading.method}
+    if result.outcome != "confirmed":
+        d.pop("observation_policy", None)
     if result.outcome == "not_observed":
         # Only previously corroborated URLs can contribute to a pair.
         if c.exposure in {"confirmed", "reappeared"} and d["urls"]:
@@ -171,8 +261,6 @@ def check(body: Check, user: User = ACTOR, db: Session = DB):
             db.flush()
             due = checks["first"] + assisted.GAP_DAYS * ops.DAY if checks.get("first") else at
             ops.task(db, profile.id, "recheck", c.broker_id, c.id, due=due)
-    else:
-        ops.task(db, profile.id, "check_review", c.broker_id, c.id, due=at)
     file.save(
         db,
         "assisted_check",
@@ -183,8 +271,52 @@ def check(body: Check, user: User = ACTOR, db: Session = DB):
         reason=reading.outcome,
         original_checked=bool(reading.original),
     )
+    if result.outcome not in {"confirmed", "not_observed"}:
+        queue_review(db, profile, c, at, inconclusive=True)
     audit(db, user.id, profile.id, "discovery.assessed", c.id)
     return {"case_id": c.id, **asdict(result)}
+
+
+@router.post("/confirm")
+def confirm(body: Confirm, user: User = ACTOR, db: Session = DB):
+    """The owner points at saved details the page shows. The usual matcher still decides."""
+    profile, _ = owner(db, user, body)
+    vault = {f["id"]: f for f in identifiers(profile) if f["discover"]}
+    kinds = {"name", "first_name", "middle_name", "last_name", "email", "phone", "address"}
+    kinds |= {"city", "state", "birth_year", "birth_date"}
+    row, names = {"url": body.url}, []
+    for ref in body.shown:
+        field = vault.get(ref)
+        if not field or field["kind"] not in kinds or field.get("to_year"):
+            raise HTTPException(409, "Choose current details that you allow for discovery")
+        kind, value = field["kind"], field["value"]
+        if kind in {"name", "first_name", "middle_name", "last_name"}:
+            names.append(field)
+            continue
+        if kind == "birth_date":
+            kind, value = "birth_year", value[:4]
+        if row.setdefault(kind, value) != value:
+            raise HTTPException(409, "Choose one of each kind of detail")
+    from app.autopilot import full_name
+
+    row["name"] = full_name(names)
+    reading = assisted.Reading(
+        method="fresh_search", outcome="listings", complete=True, rows=[manual.Observation(**row)]
+    )
+    checked = Check(
+        profile_id=body.profile_id,
+        broker_id=body.broker_id,
+        policy_version=body.policy_version,
+        reading=reading,
+    )
+    result = check(checked, user, db)
+    if result["outcome"] != "confirmed":
+        raise HTTPException(
+            422,
+            "Those details could also fit someone else. Include an email and another detail, "
+            "or a phone and birth year, if the page shows them.",
+        )
+    return result
 
 
 def review_catalog(db, profile):

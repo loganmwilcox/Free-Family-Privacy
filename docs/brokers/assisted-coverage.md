@@ -2,7 +2,7 @@
 
 Reviewed 2026-12-22. These are public policy and form snapshots. A snapshot can be incomplete or out of date. No household data was used. Links below cite the evidence for the assessment. Never enter details into an archive.
 
-The [catalog matrix](coverage.md) counts commissioned capabilities separately. The [local rules](../../app/workflows/assisted.py) cover 20 catalog entries. They support owner-led public searches and known-listing checks, or a hold for changed ownership. The automated request rate and retry budget for **all** these web handoffs are zero. No entry permits automatic access or a real verified-absence decision. Independently approved [mail routes](../operations/autopilot.md) have their own consent and retry policy.
+The [catalog matrix](coverage.md) counts commissioned capabilities separately. The [local rules](../../app/workflows/assisted.py) cover 20 catalog entries. They support owner-led public searches and known-listing checks, or a hold for changed ownership. The discovery engine has zero web requests and retries. A separately approved browser handoff may direct an agent to research a reviewed route without releasing identity fields. No handoff establishes verified public absence. Independently approved [mail routes](../operations/autopilot.md) have their own consent and retry policy.
 
 | Provider and evidence | Maturity | What to check with the owner |
 | --- | --- | --- |
@@ -28,6 +28,20 @@ The [catalog matrix](coverage.md) counts commissioned capabilities separately. T
 | [Radaris](https://web.archive.org/web/20260929222104/https://radaris.com/control/privacy) | On hold | A court transfer notice raises a controller change. Suppress contact and monitoring until requalified. Keep historical case evidence subject to retention. |
 
 The [PeopleConnect policy](https://web.archive.org/web/20261214165403/https://peopleconnect.us/privacy-policy/) and [suppression center](https://web.archive.org/web/20261218121914/https://suppression.peopleconnect.us/) establish a reason to investigate shared administration. Email and birth date are possible portal checkpoints. Do not infer that a single request covers all products. A filing, parent name or shared domain cannot authorize a new recipient.
+
+## Local file support
+
+The 2026-12-22 review prioritizes the public people-search products in this table. The [offline adapter](adapter-development.md#compare-a-saved-file) compares owner-authorized evidence. It has no web access. A candidate gives the adult a reason to check that product. Each related site still requires its own observation and verification.
+
+| Product group | Products | Available work |
+| --- | --- | --- |
+| Public listings with an archived form | Spokeo, FastPeopleSearch, PeopleFinders, USPhoneBook, ThatsThem, CyberBackgroundChecks, SmartBackgroundChecks, ClustrMaps | Local evidence comparison for all eight. Supervised form help for seven. Spokeo needs separate review of each listing URL. |
+| Public listings needing route review | Whitepages, PeopleFinder.com, BeenVerified, TruthFinder, Intelius, InstantCheckmate, US Search, MyLife | Local comparison only for discovery. Any browser research is separately limited to unexpired priority destinations. |
+| Access restrictions | TruePeopleSearch, FamilyTreeNow | Stop at the challenge. No offline adapter or browser assignment. |
+| Changed controller | Radaris | Processing held until the controller and route are reviewed. |
+| Outside the people-search scope | Happierleads | Separate policy guidance. No listing adapter. |
+
+The local adapter accepts authorized CSV and a subset of schema.org JSON-LD. Neither format is asserted to be a broker's native export. Synthetic tests cover the exact catalog domains, hostile links, malformed lists and a restricted access result. No test contacted a broker. The archived pages above are historical research, and do not establish current access rights. No real browser search, automated web submission, agent submission or independent web verification is commissioned.
 
 ## Promotion criteria
 

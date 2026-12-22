@@ -27,7 +27,7 @@ flowchart LR
 
 The gateway alone publishes a port, on loopback. It has no database network, credentials, access logs or application assets. The API, migration, scheduler and backup containers lack ordinary public egress. The courier has egress, and its code dials only the mail hosts each adult configured. It runs only under the `autopilot` Compose profile. Runtime services drop capabilities and use read-only roots. PostgreSQL has no published port. The DB bootstrap uses distinct superuser, schema-owner and runtime passwords. The schema owner runs migrations. Runtime credentials have table DML and sequence access, no schema creation or database superuser rights. A compromised API or scheduler can still decrypt household data. This is a trusted application boundary, not protection against a hostile operator.
 
-The Playwright contract test intercepts every request in an offline context with only the approved synthetic assignment. It runs in development, separately from the service. No household browser worker ships in Compose. A future production browser must have its own process and credential-free network, no vault imports, no Docker socket, a single assignment and enforced egress at connection time. Do not place a real web adapter in the API or scheduler.
+The Playwright contract test intercepts every request in an offline context with only the approved synthetic assignment. It runs in development, separately from the service. No household browser worker ships in Compose. The optional [agent browser](../operations/browser-tasks.md) runs on the adult's computer with no database or Docker access of its own beyond the private pipe. A future server-side browser must have its own process and credential-free network, no vault imports, no Docker socket, a single assignment and enforced egress at connection time. Do not place a real web adapter in the API or scheduler.
 
 ## Stored data
 
@@ -42,9 +42,12 @@ The Playwright contract test intercepts every request in an offline context with
 | `mailboxes`, `autopilot_grants`, `outreach`, `guided_checks` | Sealed mail credential, digest-bound approval, one row per adult, contact and cycle, and the web-form checklist. Request state is separate from cases and never counts as verified absence. |
 | `messages`, `import_batches` | Deduplicated encrypted review summaries and staged or mapped historical claims. An imported assertion has no authority to update case observations. |
 | `jobs`, `domain_limits`, `tasks` | Recurring work with due times and lease tokens, controller admission limits and human tasks with unique open keys. Job arguments contain opaque keys. |
+| `browser_grants`, `browser_work` | An expiring owner-session grant and a one-to-one extension of the shared task. Only the gateway sees the private pipe secret. A browser lease and outcome survive a crash. |
+| `browser_tasks`, `agent` | Owner-approved browser sessions, scoped leases and the private pipe. `tools/privacy_browser.py` runs outside the application and keeps values from the agent. |
+| `dependents` | Encrypted local guardian reviews bound to one adult account and profile. No mail, delegation, agent or external action. |
 | `installation`, `reports`, `audit` | Authenticated mode sentinel, stops and heartbeat. Encrypted aggregates. Minimal event codes and opaque IDs in the audit trail. |
 
-Database IDs, counts, broker relationships, timestamps, account handles and status metadata remain visible. A key plus compromised database is a privacy incident. AES-GCM envelopes use random nonces and context-specific keys via HKDF, including row and subject scope. A distinct Fernet key protects the complete logical backup. Never store both keys beside an archive. Loss of either can make recovery impossible.
+Database IDs, counts, broker relationships, timestamps, account handles and status metadata remain visible. A key plus compromised database is a privacy incident. AES-GCM envelopes use random nonces and context-specific keys via HKDF, including row and subject scope. A distinct Fernet key protects the logical backup. See the [excluded records](../operations/recovery.md#upgrading-to-050). Never store both keys beside an archive. Loss of either can make recovery impossible.
 
 ## Authorization and processing
 

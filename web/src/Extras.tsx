@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Bot, Check as Tick, Copy, ExternalLink, ShieldCheck } from "lucide-react";
 import { problem, request, timestamp, title, useHousehold } from "./api";
-import type { AutopilotState, GuidedSite, OfficialHub, State } from "./contracts";
+import type { AutopilotState, OfficialHub, State } from "./contracts";
 import { Check, Choice, Modal, Note, Panel, Pill, Row } from "./ui";
 
 type EscalationDraft = {
@@ -55,30 +55,25 @@ export function EscalationModal({
   );
 }
 
-const helperKinds = [
-  "name",
-  "first_name",
-  "middle_name",
-  "last_name",
-  "email",
-  "phone",
-  "address",
-  "city",
-  "state",
-  "birth_date",
-];
-
-export function QuickCopyBar({ sites }: { sites: GuidedSite[] }) {
-  const { data } = useHousehold();
+export function QuickCopyBar() {
+  const { data, go } = useHousehold();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<{ label: string; value: string }[]>([]);
-  const [kit, setKit] = useState<{ kind: string; value: string }[]>([]);
+
   const [copied, setCopied] = useState("");
   const [error, setError] = useState("");
-  if (data.demo || !data.profile.owner) return null;
+  if (
+    data.demo ||
+    !data.profile.owner ||
+    !data.profile.authorized ||
+    data.profile.suspended ||
+    data.stopped
+  )
+    return null;
 
   const load = async () => {
     if (open) {
+      setItems([]);
       setOpen(false);
       return;
     }
@@ -101,11 +96,6 @@ export function QuickCopyBar({ sites }: { sites: GuidedSite[] }) {
         }
       }
       setItems(list);
-      setKit(
-        ids
-          .filter((f) => helperKinds.includes(f.kind))
-          .map((f) => ({ kind: f.kind, value: f.value })),
-      );
       setError("");
     } catch (e) {
       setError(problem(e));
@@ -145,26 +135,8 @@ export function QuickCopyBar({ sites }: { sites: GuidedSite[] }) {
                   {copied === item.label + idx ? `Copied ${item.label}` : `Copy ${item.label}`}
                 </button>
               ))}
-              <button
-                type="button"
-                className="mini"
-                onClick={async () => {
-                  const text = JSON.stringify({
-                    family_privacy_helper: 1,
-                    fields: kit,
-                    sites: sites.map(({ name, url }) => ({ name, url })),
-                  });
-                  try {
-                    await navigator.clipboard.writeText(text);
-                    setCopied("helper");
-                    window.setTimeout(() => setCopied(""), 1800);
-                  } catch {
-                    setError("Your browser blocked the clipboard.");
-                  }
-                }}
-              >
-                {copied === "helper" ? <Tick size={14} /> : <Copy size={14} />}
-                {copied === "helper" ? "Copied for helper" : "Copy for browser helper"}
+              <button type="button" className="mini" onClick={() => go("Action Center")}>
+                Open browser tasks
               </button>
             </div>
           ) : (
@@ -172,9 +144,8 @@ export function QuickCopyBar({ sites }: { sites: GuidedSite[] }) {
           )}
           {!!items.length && (
             <p className="muted">
-              The optional browser helper fills these forms for you. Find it in the extension folder
-              of your installation. Copied details stay on your clipboard until you copy something
-              else.
+              In Action Center you can approve a short-lived package for a single form. Clear the
+              clipboard after pasting.
             </p>
           )}
         </div>
@@ -426,7 +397,8 @@ export function NotificationsCard({
 }) {
   const { data, change, busy } = useHousehold();
   const cfg = pilot.notifications;
-  const [provider, setProvider] = useState(cfg?.enabled ? cfg.provider : "email");
+  const [selectedProvider, setProvider] = useState(cfg?.enabled ? cfg.provider : undefined);
+  const provider = selectedProvider ?? (pilot.mailbox === "ok" ? "email" : "ntfy");
   const [topic, setTopic] = useState(cfg?.topic || "");
   const emails = pilot.fields.filter((f) => f.kind === "email");
   const [picked, setEmailId] = useState(cfg?.email_id || "");
@@ -437,6 +409,22 @@ export function NotificationsCard({
   const [userKey, setUserKey] = useState("");
   const [onAttention, setOnAttention] = useState(cfg?.on_attention ?? true);
   const [onError, setOnError] = useState(cfg?.on_error ?? true);
+  const [digest, setDigest] = useState(cfg?.digest ?? "off");
+  const [urgent, setUrgent] = useState(cfg?.urgent_alerts ?? false);
+  const [quiet, setQuiet] = useState(!!cfg?.quiet_start);
+  const [start, setStart] = useState(cfg?.quiet_start || "22:00");
+  const [end, setEnd] = useState(cfg?.quiet_end || "07:00");
+  const [zone, setZone] = useState(
+    cfg?.quiet_start ? cfg.quiet_zone : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  );
+  const clearDestination = () => {
+    setToken("");
+    setUserKey("");
+    setUrl("");
+    setTopic("");
+    setNewEmail("");
+    setEmailId("");
+  };
 
   if (!cfg || pilot.simulated) return null;
 
@@ -452,7 +440,13 @@ export function NotificationsCard({
       "state?vault=true&profile_id=" + encodeURIComponent(data.profile.id),
     ).catch(() => undefined);
     // Never build an update from anything but the full, current list.
-    if (!vault?.profile.vault_loaded || vault.profile.id !== data.profile.id) return;
+    if (
+      !vault?.profile.vault_loaded ||
+      !vault.profile.owner ||
+      vault.user.id !== data.user.id ||
+      vault.profile.id !== data.profile.id
+    )
+      return;
     const saved = await change(
       "profile",
       {
@@ -479,11 +473,23 @@ export function NotificationsCard({
   return (
     <Panel title="Alerts" action={<Pill status={pill.status}>{pill.text}</Pill>}>
       <p>
-        Get notified right away when a broker asks for a quick confirmation click. Alerts contain
-        counts only — never your name, address, or broker names.
+        Choose how often you want a reminder. Only counts and generic alerts leave the app. Your
+        service can see the destination and delivery time.
       </p>
-      {cfg.status === "failed" && (
-        <Note warning>Could not send the test alert. Double-check your details below.</Note>
+      {cfg.error === "address_changed" ? (
+        <Note warning>
+          Confirm your alert address and send a new test. Email alerts are on hold.
+        </Note>
+      ) : (
+        cfg.status === "failed" && (
+          <Note warning>Could not send the test alert. Double-check your details below.</Note>
+        )
+      )}
+      {cfg.status === "ok" && cfg.error && (
+        <Note warning>Alert delivery is delayed. We will retry after the waiting period.</Note>
+      )}
+      {cfg.status === "ok" && cfg.next_digest_at && (
+        <p>Next digest check {timestamp(cfg.next_digest_at)}. Quiet hours may delay it.</p>
       )}
       <form
         className="stack"
@@ -495,19 +501,21 @@ export function NotificationsCard({
             provider,
             on_attention: onAttention,
             on_error: onError,
+            digest,
+            urgent_alerts: urgent,
+            quiet_start: quiet ? start : null,
+            quiet_end: quiet ? end : null,
+            quiet_zone: quiet ? zone : "UTC",
           };
           if (provider === "email") {
             body.email_id = emailId;
           } else if (provider === "ntfy") {
             body.topic = topic.trim();
-            if (url.trim()) body.url = url.trim();
-            if (token.trim()) body.token = token.trim();
           } else if (provider === "pushover") {
             body.token = token.trim();
             body.user_key = userKey.trim();
           } else {
             body.url = url.trim();
-            if (token.trim()) body.token = token.trim();
           }
           if (
             await change("notifications", body, {
@@ -516,6 +524,7 @@ export function NotificationsCard({
           ) {
             setToken("");
             setUserKey("");
+            setUrl("");
             await reload();
           }
         }}
@@ -525,7 +534,10 @@ export function NotificationsCard({
             Alert service
             <Choice
               value={provider}
-              onChange={(e) => setProvider(e.target.value as typeof provider)}
+              onChange={(e) => {
+                clearDestination();
+                setProvider(e.target.value as typeof provider);
+              }}
             >
               <option value="email">My everyday email</option>
               <option value="ntfy">ntfy (free mobile app — easiest)</option>
@@ -625,6 +637,9 @@ export function NotificationsCard({
             </label>
           )}
         </div>
+        {provider === "email" && pilot.mailbox !== "ok" && (
+          <Note>Connect a dedicated mailbox first or choose another alert service.</Note>
+        )}
         {provider === "email" && (
           <p className="muted">
             {emails.length
@@ -638,6 +653,20 @@ export function NotificationsCard({
             private topic above.
           </p>
         )}
+        <label>
+          Action Center digest
+          <Choice value={digest} onChange={(e) => setDigest(e.target.value as typeof digest)}>
+            <option value="off">Off</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+          </Choice>
+        </label>
+        {digest !== "off" && (
+          <p>
+            Get a count of due items, including browser tasks waiting for you. We skip empty
+            digests. Turn off immediate reply alerts below for fewer interruptions.
+          </p>
+        )}
         <Check checked={onAttention} onChange={(e) => setOnAttention(e.target.checked)}>
           Alert me when a broker reply needs my attention
         </Check>
@@ -646,8 +675,55 @@ export function NotificationsCard({
             Alert me if my mailbox sign-in stops working
           </Check>
         )}
+        <Check checked={quiet} onChange={(e) => setQuiet(e.target.checked)}>
+          Use quiet hours
+        </Check>
+        {quiet && (
+          <div className="fields">
+            <label>
+              Quiet from
+              <input
+                required
+                type="time"
+                value={start}
+                onChange={(e) => setStart(e.target.value)}
+              />
+            </label>
+            <label>
+              Resume at
+              <input required type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+            </label>
+            <label className="full">
+              Time zone
+              <Choice value={zone} onChange={(e) => setZone(e.target.value)}>
+                {Array.from(
+                  new Set([zone, "UTC", ...(Intl.supportedValuesOf?.("timeZone") ?? [])]),
+                ).map((name) => (
+                  <option key={name} value={name}>
+                    {name.replaceAll("_", " ")}
+                  </option>
+                ))}
+              </Choice>
+            </label>
+            {start === end && <p role="alert">Choose different start and end times.</p>}
+          </div>
+        )}
+        <Check checked={urgent} onChange={(e) => setUrgent(e.target.checked)}>
+          Send urgent alerts for expiring confirmations, even during quiet hours
+        </Check>
+        <p>
+          Saving sends a test alert now, including during quiet hours. A test contains no account
+          details.
+        </p>
         <div className="buttons">
-          <button className="primary" disabled={busy || (provider === "email" && !emailId)}>
+          <button
+            className="primary"
+            disabled={
+              busy ||
+              (quiet && start === end) ||
+              (provider === "email" && (!emailId || pilot.mailbox !== "ok"))
+            }
+          >
             Save & send test alert
           </button>
           {cfg.enabled && (
@@ -662,8 +738,13 @@ export function NotificationsCard({
                     { profile_id: data.profile.id },
                     { success: "Alerts turned off." },
                   )
-                )
+                ) {
+                  clearDestination();
+                  setDigest("off");
+                  setQuiet(false);
+                  setUrgent(false);
                   await reload();
+                }
               }}
             >
               Turn off alerts

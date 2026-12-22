@@ -15,6 +15,8 @@ os.environ.update(
     FP_CATALOG_FILE="/nonexistent",
 )
 for var in (
+    "AGENTS",
+    "AGENT_FORMS",
     "DB_PASSWORD_FILE",
     "MAIL_FILE",
     "KEY_FILE",
@@ -46,6 +48,7 @@ def db(tmp_path, monkeypatch):
         "identity",
         "models",
         "cases",
+        "dependents",
         "migration",
         "rights",
         "mail",

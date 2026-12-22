@@ -78,6 +78,8 @@ services:
     networks: [private, frontend]
     environment:
       <<: *environment
+      FP_AGENTS: ${FP_AGENTS:-false}
+      FP_AGENT_FORMS: ${FP_AGENT_FORMS:-false}
       FP_MCP: ${FP_MCP:-false}
     healthcheck:
       test: ["CMD","python","-c","import os,http.client,urllib.parse; c=http.client.HTTPConnection('127.0.0.1',8100,timeout=3); c.request('GET','/healthz',headers={'Host':urllib.parse.urlsplit(os.environ['FP_ORIGIN']).netloc}); assert c.getresponse().status==200"]

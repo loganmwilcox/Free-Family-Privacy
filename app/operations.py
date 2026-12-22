@@ -5,7 +5,7 @@ from collections import Counter
 from functools import lru_cache
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -27,6 +27,54 @@ def installation(db: Session, *, lock=False, create=False) -> Installation:
     if unseal(row.sentinel, "installation") != {"demo": settings.demo}:
         raise RuntimeError("Demo and household databases must be separate")
     return row
+
+
+def lock_work(db):
+    """Serialize task assignment and sensitive transitions, including on SQLite."""
+    if db.get_bind().dialect.name == "sqlite":
+        db.execute(
+            update(Installation).where(Installation.id == 1).values(stopped=Installation.stopped)
+        )
+    return installation(db, lock=True)
+
+
+def nonmail_holds(db, pid):
+    from app.models import BrowserWork
+    from app.workflows.store import Case
+
+    pending = (
+        select(Task.broker_id)
+        .join(BrowserWork)
+        .where(
+            Task.profile_id == pid,
+            Task.kind == "deletion",
+            Task.completed_at.is_(None),
+            BrowserWork.state.in_(("admitted", "uncertain")),
+        )
+    )
+    submitted = select(Case.broker_id).where(
+        Case.profile_id == pid, Case.progress.in_(("submitted", "verifying"))
+    )
+    return set(db.scalars(pending.union(submitted)))
+
+
+def delivery_holds(db, pid, *, exclude=None, for_browser=False):
+    """Check the other channel's durable intent before authorizing any delivery."""
+    from app.autopilot import ATTENTION, Outreach
+
+    # Browser work must additionally avoid racing already queued mail. A courier
+    # must be able to finish its own request or an explicitly authorized reminder.
+    condition = (
+        Outreach.state.not_in(("skipped", "bounced", "resolved"))
+        if for_browser
+        else Outreach.state.in_(("sending", "uncertain", *ATTENTION))
+    )
+    rows = db.scalars(
+        select(Outreach).where(Outreach.profile_id == pid, Outreach.id != exclude, condition)
+    )
+    return nonmail_holds(db, pid) | {
+        bid for row in rows for bid in unseal(row.encrypted, row.context)["brokers"]
+    }
 
 
 def guard(db, profile, broker_id=None, *, lock=True):
@@ -82,6 +130,7 @@ def catalog(demo: bool):
         "tested",
         "contact_validated",
         "discoverable",
+        "local_discovery",
         "automated",
         "assisted",
         "verifiable",
@@ -102,6 +151,8 @@ def broker(bid):
 
 
 INSTRUCTIONS = {
+    "browser": "Open Browser tasks in Action Center to review this session.",
+    "guardian_review": "Open Family to review a private concern. No information is sent.",
     "new_broker": "New catalog entry. Check provenance and eligibility before deciding whether to monitor it.",
     "additional_exposure": "A confirmed check found another listing or a new matching detail. Review current requests before taking further action.",
     "returned": "A listing is visible again after two checks found nothing. Review it, then send a new request.",
@@ -145,6 +196,8 @@ def task(db, profile_id, kind, broker_id=None, case_id=None, due=None, reference
 
 
 def tasks(db, pid):
+    from app.browser_tasks import work_summary
+    from app.models import BrowserWork
     from app.registry import HOLDS
 
     return [
@@ -157,9 +210,11 @@ def tasks(db, pid):
             due_at=t.due_at,
             status="done" if t.completed_at else "open",
             detail=HOLDS.get(t.broker_id, INSTRUCTIONS[t.reason]),
+            **({"browser": work_summary(t, w)} if w else {}),
         )
-        for t in db.scalars(
-            select(Task)
+        for t, w in db.execute(
+            select(Task, BrowserWork)
+            .outerjoin(BrowserWork)
             .where(Task.profile_id == pid)
             .order_by(Task.completed_at.asc().nullsfirst(), Task.created_at.desc())
             .limit(500)
@@ -259,7 +314,7 @@ def jobs(db, pid):
 
 
 def purge(db, profile):
-    from app import cases, discovery, migration, rights, targets
+    from app import cases, dependents, discovery, migration, rights, targets
 
     cutoff = now() - profile.retention_days * DAY
     for model, column in (
@@ -269,5 +324,5 @@ def purge(db, profile):
         (Audit, Audit.at),
     ):
         db.execute(delete(model).where(model.profile_id == profile.id, column < cutoff))
-    for module in (cases, rights, migration, targets, discovery):
+    for module in (cases, rights, migration, targets, discovery, dependents):
         module.purge(db, profile, cutoff)

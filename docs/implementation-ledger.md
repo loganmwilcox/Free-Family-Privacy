@@ -1,6 +1,6 @@
 # Implementation ledger
 
-What works today, how it was shown, and what is missing. Current for 0.4.0, 2026-12-22. See the [qualification report](release-qualification.md) for test results and the [change log](../CHANGELOG.md) for history.
+What works today, how it was shown, and what is missing. Current for the 0.5.0 release candidate. See the [qualification report](release-qualification.md) for test results and the [change log](../CHANGELOG.md) for history.
 
 **Evidence levels**
 
@@ -10,6 +10,26 @@ What works today, how it was shown, and what is missing. Current for 0.4.0, 2026
 | Simulated | Works only in the built-in demonstration |
 | Research | Read from public sources. Not tried |
 | Live | Shown with a real service. **Nothing has reached this level** |
+
+## Changes in 0.5.0
+
+| Capability | Evidence | Limit |
+| --- | --- | --- |
+| Guided setup, saved letter choices, first monitoring schedule and single-round pilot | Local mobile browser, TLS mail fixtures | External account setup and human decision time unmeasured |
+| Daily and weekly count digests, local quiet hours, optional urgent override | Local mobile and courier tests | No delivery guarantees or live provider checks |
+| Shared task leases and priority, manual and mail overlap holds, recovery and reconciliation | Local API, concurrent claims and restart drills | Native mail and scheduler retain their specialized intent and lease records |
+| A personal agent can search 12 sites, and fills and sends 6 reviewed removal forms, through a browser that hides the values | Local TLS sites, PostgreSQL, real Docker pipe, sandboxed Chromium | Off by default. No real site and no real model. CAPTCHAs, logins and new terms return to the adult |
+| Approval per request until two have arrived, then approval per list | Local | Relies on the adult's honest answer |
+| Recheck discovery permission after filling, before network access | Local regression suite | A request already sent cannot be recalled |
+| Resume after an agent crash or restart, within the original time limit | Local | An interrupted submission needs the adult |
+| Agent clients: MCP SDK ran a batch, Claude Code and Gemini CLI connected | Local, no model run | ChatGPT and hosted apps are not supported. Codex CLI connection untested |
+| Confirm a lead by ticking saved details | Local mobile browser | The adult can be mistaken |
+| Adult requests refused when birth details indicate a minor | Local | A profile without birth details relies on the adult |
+| 12 research destinations and seven owner-assisted form handoffs | Research and local fixtures | ThatsThem's form needs details an agent is never given |
+| Emailed confirmation links | Reminder only | The adult opens them |
+| Local CSV and JSON-LD lead discovery for 16 products | Local | No fetch, native broker export guarantee or independent verification |
+| Separate guardian records, private review holds, expiry and revocation | Local | A declaration cannot establish legal authority. No external action or backup of these records |
+| Upgrade from 0.4.0 and restore of the old backup with both images | Local PostgreSQL | Roll back with the matching pre-upgrade archive |
 
 ## Requests and replies
 
@@ -30,13 +50,13 @@ What works today, how it was shown, and what is missing. Current for 0.4.0, 2026
 | --- | --- | --- |
 | Catalog of 2,161 entries, 1,345 with a mail route or guided form | Research | Contacts are untested. Entries can overlap |
 | Private search checklists and 20 reviewed site instructions | Research | The adult searches. Notes are marked out of date after 180 days |
-| Matching that needs an exact name and two other details | Local | Scores are not calibrated. Uncertain matches go to the adult |
+| Matching with an exact name and either email plus another signal or phone plus birth year | Local | Scores are not calibrated. Uncertain matches go to the adult |
 | Returns reported after two clean rounds, however long after | Local | Depends on the adult's checks |
 | Cases that open again when a listing outlives a broker's claim | Local | Needs a sighting seven days or more after the claim |
 | Automatic discovery and independent verification | Simulated | No real site. None planned without separate review |
 | Search-engine cases for four engines | Local | The adult submits refresh requests |
 | Custom websites, with drafts, deadlines and appeals | Local | The adult sends the request |
-| Web forms: ranked list, quick copy and browser helper | Local | No live site, Firefox or real toolbar click. CAPTCHAs stay with the adult |
+| Web forms by hand: ranked list, quick copy and browser helper | Local | No live site, Firefox or real toolbar click. CAPTCHAs stay with the adult |
 
 ## Household, privacy and operation
 
@@ -48,7 +68,7 @@ What works today, how it was shown, and what is missing. Current for 0.4.0, 2026
 | Local assistant connection (MCP): eight read-only tools, 15-minute access | Local | Off by default. Cannot approve, send or change anything |
 | Scheduler with leases, retries and crash recovery | Local | No long-running home test |
 | Encrypted backups and restore, including older archives | Local | Tested at small size |
-| Upgrade from 0.3.0, failed upgrade, downgrade | Local, PostgreSQL | |
+| Prior release qualification from 0.3.0, failed upgrade, downgrade | Local, PostgreSQL | |
 | Clean install, upgrade and network isolation in containers | CI | |
 | Only the courier has internet access | CI | Destinations are limited in code, not by a network filter |
 | Accessibility | Local, automated | No manual screen-reader test |
@@ -57,8 +77,9 @@ What works today, how it was shown, and what is missing. Current for 0.4.0, 2026
 
 | Item | Why |
 | --- | --- |
-| Automatic web-form submission | Needs an isolated browser, reviewed terms and supervised live tests. CAPTCHAs will not be bypassed |
-| Requests for children or parents | Needs a decision on proof of authority |
+| Web-form submission without an agent of your own | The app has no browser of its own. CAPTCHAs will not be bypassed |
+| ChatGPT and other hosted apps as agents | They need a server reachable from the internet |
+| External requests for dependents | No provider-specific review of legal authority, eligibility and proof |
 | Outlook.com, Hotmail and Proton mailboxes | They do not accept app passwords from other programs |
 | Automatic updates of broker data | Changes arrive only with a reviewed release |
 
@@ -66,6 +87,7 @@ What works today, how it was shown, and what is missing. Current for 0.4.0, 2026
 
 1. Independent security review, starting with the courier.
 2. A supervised trial by one consenting household, following the [owner acceptance procedure](operations/privacy-operations.md#separate-owner-acceptance).
-3. A network filter in front of the courier.
-4. Tune reply sorting on privately reviewed real replies.
-5. Recheck the 19 priority web forms and record the date for each.
+3. One observed agent request on one real site, following the [owner trial](operations/browser-tasks.md#owner-trial).
+4. A network filter in front of the courier.
+5. Tune reply sorting on privately reviewed real replies.
+6. Recheck the 19 priority web forms and record the date for each.

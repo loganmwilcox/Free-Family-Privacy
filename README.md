@@ -19,9 +19,9 @@
 
 **Data brokers** are companies that collect your name, address, phone number and relatives, then sell them. That is how strangers, scammers and spam callers find you.
 
-**Family Privacy asks them to stop.** It emails about 900 broker contacts for you, reads the answers, reminds the ones who ignore you, and asks again every six months.
+**Family Privacy helps you ask them to stop.** Start with local monitoring or a pilot of one to three email contacts. A separate recurring plan can send requests, sort replies, remind nonresponders and repeat every six months.
 
-You approve one letter. It does the rest from a computer in your home. No subscription, and no account with us.
+You choose who gets which details. The app runs on a computer in your home and brings exceptions back to you. No subscription or account with us is required.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autopilot-dark.webp">
@@ -49,7 +49,10 @@ You approve one letter. It does the rest from a computer in your home. No subscr
 
 <br>
 
-- **Alerts** by email, ntfy, Pushover, Discord, Slack or webhook. They hold a count and nothing else.
+- **Alerts** by email, ntfy, Pushover, Discord, Slack or webhook. Choose daily or weekly counts, quiet hours and optional urgent alerts.
+- **Saved listing checks** compare an authorized CSV or JSON-LD file locally for 16 priority products. You confirm any leads.
+- **[Guardian reviews](docs/privacy/dependents.md)** keep concerns local and separate from adult mail and agent access.
+- **[Browser tasks](docs/operations/browser-tasks.md)** turn web-form sites into a short list. Do it yourself, or connect your own AI agent. It fills forms without ever seeing your details, and you approve what is sent. Off by default and tested only on fictional sites.
 - **[Browser helper](extension/README.md)** that types your details into a form. You solve the CAPTCHA and submit.
 - **Your legal rights**, cited in the letter if you choose. Covers 20 US states, the EU, the UK and Canada.
 - **Search engines and other websites**, with checklists, drafts and deadlines.
@@ -61,7 +64,7 @@ You approve one letter. It does the rest from a computer in your home. No subscr
 
 ## Set it up
 
-Allow about 20 minutes. You need a computer that is on most days, an email address, and an authenticator app on your phone, such as Google Authenticator or 1Password.
+You need a computer that is on most days and an authenticator app on your phone, such as Google Authenticator or 1Password. A dedicated email address is optional for local monitoring.
 
 ### Step 1 · Install Docker
 
@@ -128,12 +131,12 @@ When you see **Ready**, open **<http://127.0.0.1:3101>** in your browser.
 
 ### Step 3 · Turn it on
 
-1. **Sign in** and scan the square code with your authenticator app.
-2. **Open Autopilot** and enter your name, city and state.
-3. **Connect an email address.** You need an *app password*, which is a separate password only for this app. The table below shows where to get one. A new, free address keeps your normal inbox quiet.
-4. **Read the letter and approve it.** That is it. You can close the browser.
+1. **Sign in** with the local account created during installation. Scan the square code with your authenticator app and enter its code.
+2. Choose **Start setup**. Save the details you want to use, review local search permissions and set a monitoring schedule. You can stop here without connecting a mailbox.
+3. For email requests, **connect a dedicated mailbox** with a provider app password. The app checks sign-in and inbox access. Start with one to three selected recipients. Review the exact addresses, brands, legal wording and details in each letter.
+4. **Approve the pilot** or save the choices for later. Check replies in **Autopilot**. Repeating mail and broader coverage require a separate approval. Use **Action Center** for pending decisions and browser tasks.
 
-Letters go out over about four weeks, so nobody mistakes you for a spammer. When you have a spare half hour, work through the short list of **Quick opt-outs**.
+See the [walkthrough](docs/privacy/onboarding.md). Upgrading from 0.4.0 requires fresh mail approval. Re-select and test any everyday email alert destination. Review the [backup exclusions](docs/operations/recovery.md) before upgrading.
 
 > [!IMPORTANT]
 > **Copy the `.private` folder to a USB stick and keep it somewhere safe.** It holds your keys. Without it, nobody can open your backups, including you.
@@ -241,7 +244,7 @@ Every request stays in one list, so you can always see who answered.
 | **Guided web forms.** 19 priority sites plus a longer list | 246 sites | Checklist |
 | **California DROP.** The state's own service for California residents, linked in the app | 600+ brokers | Link |
 
-One contact often covers several brands. The catalog has **2,161 entries**, and **1,345** of them have an email contact or a guided form. None has been tried live yet, so there are no success rates to show. See [what each number rests on](docs/release-qualification.md#broker-coverage-by-evidence). Missing a broker? [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
+One contact often covers several brands. The catalog has **2,161 entries**, and **1,345** of them have an email contact or a guided form. None has been tried live yet, so there are no success rates to show. See [what each number rests on](docs/brokers/coverage.md). Missing a broker? [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
 
 ## Your data stays yours
 
@@ -271,7 +274,7 @@ Yes, some will not have a record of you. That is true of any removal service tha
 <details>
 <summary><b>Why can't it submit the web forms for me?</b></summary>
 <br>
-Most of those sites use a CAPTCHA to block automation, and several forbid it in their terms. The app takes you to the right page and reminds you when to check again. The optional [browser helper](extension/README.md) types your details. You solve the CAPTCHA and submit.
+Most of those sites use a CAPTCHA to block automation, and several forbid it in their terms. The app takes you to the right page and reminds you when to check again. The optional [browser helper](extension/README.md) can fill one approved email on eligible pages. You solve the CAPTCHA and submit. If you use an AI agent, it can try reviewed forms and hand individual challenges back to you. See [browser tasks](docs/operations/browser-tasks.md).
 </details>
 
 <details>

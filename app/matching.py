@@ -75,7 +75,7 @@ def match(fields: list[dict], row: dict) -> Match:
     """Interpret an untrusted candidate without keeping unrelated people's values.
 
     Only discovery-authorized identifiers participate. A complete name needs two
-    independent corroborators, one a contact. A conflict always vetoes automation.
+    independent corroborators, including an email or a phone with a birth year.
     A historical record date, if supplied by the source, bounds identifier use.
     """
     usable = [f for f in fields if f.get("discover") is True and f.get("value")]
@@ -114,7 +114,7 @@ def match(fields: list[dict], row: dict) -> Match:
     corroborators = set()
     references = []
     score = 40 if exact else 18
-    unchecked = False
+    periods = []
     for kind, weight in weights.items():
         value = row.get(kind)
         if not value:
@@ -128,7 +128,6 @@ def match(fields: list[dict], row: dict) -> Match:
             if kind == "birth_year":
                 # Relatives can share a name, home and landline. Without an email match
                 # an unverifiable birth year leaves the decision to the owner.
-                unchecked = True
                 signals.append("birth_year_unchecked")
             continue
         candidate = _normalized(kind, value)
@@ -138,13 +137,20 @@ def match(fields: list[dict], row: dict) -> Match:
             conflicts.append(f"{kind}_period" if matching else kind)
             continue
         if (
-            (kind == "phone" and not re.fullmatch(r"[0-9]{10,15}", candidate))
+            (
+                kind == "phone"
+                and (
+                    not re.fullmatch(r"[0-9]{10,15}", candidate)
+                    or not re.fullmatch(r"\+?[0-9.() -]+", _text(value))
+                )
+            )
             or (kind == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", candidate))
             or (kind == "birth_year" and not re.fullmatch(r"[0-9]{4}", candidate))
         ):
             conflicts.append(kind)
             continue
         references.extend((kind, f["reference"]) for f in valid if "reference" in f)
+        periods.append(valid)
         if kind == "address" and all(f.get("to_year") for f in valid):
             signals.append("historical_address")
         else:
@@ -155,8 +161,19 @@ def match(fields: list[dict], row: dict) -> Match:
 
     if conflicts:
         return Match("rejected", 0, tuple(signals), tuple(conflicts))
-    contact = "email" in corroborators or ("phone" in corroborators and not unchecked)
+    # A same-name relative may also share both a home and a landline.
+    contact = "email" in corroborators or {"phone", "birth_year"} <= corroborators
     strong = exact and contact and len(corroborators) >= 2
+    if strong and year is None and any(f.get("from_year") or f.get("to_year") for f in usable):
+        # A common interval, if one exists, starts at one of these boundaries.
+        # Without a record year, never join unrelated periods of a person's life.
+        starts = {f.get("from_year") or 1800 for f in usable}
+        if not any(
+            all(any(_current_at(f, start) for f in group) for group in periods)
+            and name in _names(usable, start)
+            for start in starts
+        ):
+            return Match("rejected", 0, tuple(signals), ("period",))
     return Match(
         "confirmed" if strong else "possible",
         min(99 if strong else 69, score),

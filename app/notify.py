@@ -4,17 +4,20 @@ Notifications send ONLY aggregate counts and generic reminders (never names, add
 broker names, or email content). Delivery runs exclusively in the isolated courier container.
 """
 
+import hashlib
 import http.client
 import json
 import re
 import socket
 import ssl
-from typing import Literal
+from datetime import UTC, datetime
+from typing import Annotated, Literal
 from urllib.parse import urlencode, urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import BigInteger, ForeignKey, Text, update
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import BigInteger, ForeignKey, Text, func, or_, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app import mail
@@ -28,6 +31,8 @@ from app.identity import Profile, access, identifiers
 router = APIRouter(prefix="/api/notifications")
 
 Provider = Literal["email", "ntfy", "pushover", "discord", "slack", "webhook"]
+ClockTime = Annotated[str, Field(pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")]
+DIGEST_INTERVAL = {"daily": ops.DAY, "weekly": 7 * ops.DAY}
 
 
 class NotificationConfig(Base):
@@ -66,6 +71,59 @@ class SaveNotification(Subject):
     user_key: str | None = Field(default=None, max_length=128, repr=False)
     on_attention: bool = True
     on_error: bool = True
+    digest: Literal["off", "daily", "weekly"] = "off"
+    urgent_alerts: bool = False
+    quiet_start: ClockTime | None = None
+    quiet_end: ClockTime | None = None
+    quiet_zone: str = Field(
+        default="UTC", max_length=64, pattern=r"^(?:UTC|[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+){1,2})$"
+    )
+
+    @model_validator(mode="after")
+    def validate_window(self):
+        if bool(self.quiet_start) != bool(self.quiet_end) or (
+            self.quiet_start and self.quiet_start == self.quiet_end
+        ):
+            raise ValueError("Provide two different times for quiet hours")
+        try:
+            if self.quiet_zone != "UTC":
+                ZoneInfo(self.quiet_zone)
+        except ZoneInfoNotFoundError:
+            raise ValueError("Choose a supported time zone") from None
+        return self
+
+
+def quiet(config: dict, at: int) -> bool:
+    """Local wall clock, including both occurrences of a repeated hour."""
+    start, end = config.get("quiet_start"), config.get("quiet_end")
+    if not start or not end:
+        return False
+    zone = config["quiet_zone"]
+    local = datetime.fromtimestamp(at, UTC if zone == "UTC" else ZoneInfo(zone)).strftime("%H:%M")
+    return start <= local < end if start < end else local >= start or local < end
+
+
+def due_count(db: Session, profile_id: str, at: int) -> int:
+    """Only counts cross the courier boundary. Never open a browser packet or task label."""
+    from app.autopilot import counts
+    from app.models import BrowserWork, Task
+
+    pending = db.scalar(
+        select(func.count())
+        .select_from(Task)
+        .outerjoin(BrowserWork, BrowserWork.task_id == Task.id)
+        .where(
+            Task.profile_id == profile_id,
+            Task.completed_at.is_(None),
+            or_(Task.due_at.is_(None), Task.due_at <= at),
+            Task.kind != "autopilot_reply",  # Also represented by the outreach review count.
+            or_(
+                BrowserWork.task_id.is_(None),
+                BrowserWork.state.in_(("attention", "uncertain", "waiting")),
+            ),
+        )
+    )
+    return pending + counts(db, profile_id)["review"]
 
 
 def saved_email(profile: Profile, email_id: str | None) -> str | None:
@@ -74,6 +132,13 @@ def saved_email(profile: Profile, email_id: str | None) -> str | None:
         (f["value"] for f in identifiers(profile) if f["kind"] == "email" and f["id"] == email_id),
         None,
     )
+
+
+def approved_email(profile: Profile, config: dict) -> str | None:
+    address = saved_email(profile, config.get("email_id"))
+    if address and hashlib.sha256(address.encode()).hexdigest() == config.get("address_digest"):
+        return address
+    return None
 
 
 def _validate_https(url: str) -> str:
@@ -97,7 +162,9 @@ def _validate_https(url: str) -> str:
     return raw
 
 
-def _post_public(url: str, body: bytes, headers: dict, timeout: int = 12) -> None:
+def _post_public(
+    url: str, body: bytes, headers: dict, timeout: int = 12, *, authorize=None
+) -> None:
     parts = urlsplit(url)
     host = parts.hostname or ""
     port = parts.port or 443
@@ -119,6 +186,8 @@ def _post_public(url: str, body: bytes, headers: dict, timeout: int = 12) -> Non
         path = parts.path or "/"
         if parts.query:
             path += "?" + parts.query
+        if authorize:
+            authorize()
         conn.request("POST", path, body=body, headers=headers)
         resp = conn.getresponse()
         resp.read(4096)
@@ -130,6 +199,11 @@ def _post_public(url: str, body: bytes, headers: dict, timeout: int = 12) -> Non
 
 def read_config(row: NotificationConfig) -> dict:
     return unseal(row.encrypted, f"notify:{row.profile_id}:{row.revision}")
+
+
+def checkpoint(row: NotificationConfig, **changes):
+    # Reload sealed settings. Never persist the courier's transient address or mailbox secrets.
+    row.encrypted = seal(read_config(row) | changes, f"notify:{row.profile_id}:{row.revision}")
 
 
 def send_alert(
@@ -198,8 +272,18 @@ def send_alert(
 
 def notification_state(db: Session, profile: Profile) -> dict:
     row = db.get(NotificationConfig, profile.id)
+    cfg = read_config(row) if row else {}
+    timing = {
+        "digest": cfg.get("digest", "off"),
+        "urgent_alerts": cfg.get("urgent_alerts", False),
+        "quiet_start": cfg.get("quiet_start"),
+        "quiet_end": cfg.get("quiet_end"),
+        "quiet_zone": cfg.get("quiet_zone", "UTC"),
+        "next_digest_at": cfg.get("next_digest_at") if row and row.enabled else None,
+    }
     if not row:
         return {
+            **timing,
             "enabled": False,
             "provider": "ntfy",
             "status": "idle",
@@ -210,12 +294,13 @@ def notification_state(db: Session, profile: Profile) -> dict:
             "email_id": "",
             "has_secret": False,
         }
-    cfg = read_config(row)
+    changed = row.enabled and row.provider == "email" and not approved_email(profile, cfg)
     return {
+        **timing,
         "enabled": row.enabled,
         "provider": row.provider,
-        "status": row.status,
-        "error": row.error,
+        "status": "failed" if changed else row.status,
+        "error": "address_changed" if changed else row.error,
         "on_attention": cfg.get("on_attention", True),
         "on_error": cfg.get("on_error", True),
         "topic": cfg.get("topic", "") if row.provider == "ntfy" else "",
@@ -250,11 +335,20 @@ def save_config(
         "provider": body.provider,
         "on_attention": body.on_attention,
         "on_error": body.on_error,
+        "digest": body.digest,
+        "urgent_alerts": body.urgent_alerts,
+        "quiet_start": body.quiet_start,
+        "quiet_end": body.quiet_end,
+        "quiet_zone": body.quiet_zone if body.quiet_start else "UTC",
     }
+    if body.digest in DIGEST_INTERVAL:
+        payload["next_digest_at"] = now() + DIGEST_INTERVAL[body.digest]
     if body.provider == "email":
-        if not saved_email(profile, body.email_id):
+        address = saved_email(profile, body.email_id)
+        if not address:
             raise HTTPException(422, "Choose an email address saved in your details.")
         payload["email_id"] = body.email_id
+        payload["address_digest"] = hashlib.sha256(address.encode()).hexdigest()
     elif body.provider == "ntfy":
         topic = (body.topic or "").strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", topic):

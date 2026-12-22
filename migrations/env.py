@@ -7,6 +7,7 @@ from app import (  # noqa: F401
     auth,
     autopilot,
     cases,
+    dependents,
     identity,
     migration,
     models,

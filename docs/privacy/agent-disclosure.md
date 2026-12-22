@@ -1,0 +1,33 @@
+# What an agent, its provider and each site can see
+
+This covers [browser tasks](../operations/browser-tasks.md). Email requests and AI reply summaries have [their own rules](../operations/autopilot.md).
+
+| Who | Sees | Never sees from this app |
+| --- | --- | --- |
+| Your agent and its model provider | Which site is open, the kind of task, field **names**, the page's text and boxes before anything is typed, the result | Your name, email, city, listing address, birth details, password, codes, other adults, dependents, other tasks |
+| The private browser on your computer | One approved value at a time, for one task. Forgotten when the task ends | Your vault, other profiles, the database |
+| The site | The details you approved, your internet address and an ordinary browser visit | Anything you did not approve |
+| Other people in your household | The case status, if you chose to share it | Agent tasks, leads and values |
+| Alerts, digests and reports | Counts | Sites, names, results |
+| Logs and audit history | Event codes, opaque IDs, times and broker IDs | Values, page text, listing addresses, codes |
+| Backups | Finished task results | Agent sessions and codes |
+
+**Before you use a hosted model**, know that its provider learns which people-search sites you are asking about and may keep it. A page can print your own details back before the app types anything, for example if you open a listing in that agent. The review screen asks you to name and accept the provider separately. A model on your own computer avoids this.
+
+**What the app cannot control**
+
+- A site keeps what it receives. Revoking cannot recall a sent request.
+- Whatever you type to the agent yourself, or let it reach with other tools, is outside this app.
+- Other programs running under your account can read the same files you can.
+
+## What gives permission
+
+| Step | Your decision | Limits |
+| --- | --- | --- |
+| Start a list | Exact sites, exact details, method and time, approved with password and authenticator code | One list per adult, 16 sites, 30 minutes. Ends if you sign out, stop, pause or change a detail |
+| Search | The same approval. Tells each site your name, city and state | Leads only |
+| Confirm a listing | You say which of your details the page shows | The usual matching rules decide |
+| Send a request | **Allow once** per request, until two have arrived | One request per task. Consent, pauses and overlapping mail are checked again at that moment |
+| Record a removal | Nobody can declare it | Only the ordinary recheck rules can support it |
+
+An agent, a site or an administrator can never add a site, a detail, a recipient, more time or another person. Agent access is refused when saved birth details show, or cannot rule out, someone under 18. [Dependent records](dependents.md) are never offered to any agent. A guardian declaration does not change that.

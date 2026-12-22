@@ -1,0 +1,23 @@
+# Guardian review
+
+## Trust boundary for 0.5.0
+
+The signed-in adult can keep a short-lived record of a concern they already know about. A guardian declaration permits local recordkeeping for one dependent. It never permits external discovery, mail, submissions, identity release, uploads, automated decisions or delegation. There is no exception for a local model, a hosted agent, an administrator or an adult's Autopilot plan.
+
+The owner's authenticated session, active profile consent and an explicit declaration are required. Household enrollment also requires a fresh password and authenticator check. This verifies control of the account. The adult must independently establish legal authority before enrolling anyone. Family Privacy cannot verify parentage, court orders, consent or a provider's requirements. The isolated demonstration accepts invented examples only and skips the second sign-in.
+
+A separate encrypted row binds the guardian's account, profile, record identifier and purpose. Choose one of ten preset labels. For children the server uses the birth year once to determine the age group and expiry, then discards the year. No free text, email, address, document, government number, listing URL or photo is needed. The owner opens the private record separately in Family. Shared views, normal profile state, public task descriptions, messages, browser tools and assistant tools never receive dependent details. The Action Center may show a generic review reminder. Aggregate task counts can include it. Database readers can still infer timing, record counts and a link to an adult. The host operator, an unlocked browser or a compromised service with vault access can expose records.
+
+The scheduler uses the profile retention period to remove old observations. The API checks expiration on every use even if that worker is offline. Expired records disappear immediately from Family. The scheduler deletes them and clears their generic reminders on its next retention run. Revoking a relationship immediately erases its local record and reminders, including while processing is stopped. Deleting the adult profile also removes its dependent records. Already displayed information cannot be recalled. The application's logical backup deliberately excludes these private records, and restore discards orphaned reminders. Re-enroll only if authority is still valid. Protect any native database snapshots and expire them independently.
+
+## Using Family
+
+1. Open **Family → Dependent protection** on your own profile. Check the basis and duration of your authority first. Choose a local alias. Never put dependent details in your own vault, a shared case or a broker request.
+2. Select the relationship and the shortest suitable duration, up to 90 days. Teenagers and adults must agree to this local review. Adult enrollment is limited to a legally appointed guardian acting with the adult's agreement. Leave removal eligibility review off unless you need it.
+3. Record only the result of an existing observation for one catalog entry. A possible listing prompts a private review. An inaccessible site or an apparent absence establishes no removal. Family Privacy performs no search and sends nothing. Each enrollment can hold up to 64 observations.
+4. Dismiss a mistaken match or hold the concern if unsure. With the extra scope, assess a possible match using the current provider policy, authority, evidence and applicable rules. The app holds concerns outside researched public people-search listings, including restricted or conflicting routes. Even a positive assessment records the guardian's judgment only. No provider is qualified for dependent submissions. Keep any separate proof verification outside this application.
+5. Revoke immediately if authority or agreement changes. At expiry, start a new enrollment only if still authorized. There is no automatic renewal, transfer of history or conversion to an adult account.
+
+## Age limits and unresolved questions
+
+The app uses conservative calendar-year boundaries in UTC to avoid collecting exact dates. An enrollment ends at the start of the year a child turns 13, requiring a new declaration with their agreement. Child authority ends at the start of the year they turn 18. They can establish their own account and independently approve their own data when legally able. These safeguards are product limits. Actual ages of majority, emancipation, capacity, joint custody, authority expiry, required proof, age-specific rights, protected records, permitted channels and provider terms vary. Stop earlier where required. Get qualified advice if uncertain. No jurisdiction or provider has been legally qualified for this workflow.

@@ -1,0 +1,790 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { problem, profileBlocked, request, timestamp, title, useHousehold } from "./api";
+import { Check, Choice, Note, Panel, Pill } from "./ui";
+
+type Route = { broker_id: string; purpose: string; destination: string; scope: string[] };
+type Plan = {
+  profile_id: string;
+  targets: { broker_id: string; purpose: string }[];
+  method: string;
+  mode: string;
+  audience: string;
+  capabilities: string[];
+  minutes: number;
+  attempts: number;
+};
+type Preview = { token: string; targets: (Route & { disclosure: Record<string, string> })[] };
+type Task = {
+  id: string;
+  broker_id: string;
+  state: string;
+  result?: string;
+  purpose: string;
+  grant_id: string;
+  lease_until: number;
+  attempts: number;
+  limit: number;
+  destination?: string;
+  released?: string[];
+};
+type Session = {
+  id: string;
+  mode: string;
+  method: string;
+  audience: string;
+  paired: boolean;
+  current: boolean;
+  claims: number;
+  expires: number;
+};
+type Status = {
+  agents: boolean;
+  forms: boolean;
+  accepted: number;
+  graduate: number;
+  unchecked: { id: string; broker_id: string; at: number }[];
+  destinations: Route[];
+  session?: Session;
+  tasks: Task[];
+};
+type Option = { broker_id: string; purpose: string; ready: boolean; reason?: string };
+type Claim = {
+  task_id: string;
+  grant_id: string;
+  proof: string;
+  destination: string;
+  purpose: string;
+  broker_id: string;
+  expires: number;
+  admitted?: boolean;
+  kit?: object;
+};
+
+const labels: Record<string, string> = {
+  research: "Check public instructions",
+  discovery: "Look for my listings",
+  removal: "Send removal requests",
+  confirmation: "Confirm a simulated request",
+};
+const skills = [
+  "navigate",
+  "report",
+  "form",
+  "evidence",
+  "takeover",
+  "submit",
+  "verification",
+  "confined",
+];
+const next: Record<string, string> = {
+  human_required:
+    "The site wants a person, often for a CAPTCHA. Open the page and finish it yourself.",
+  blocked: "The site refused the visit. Try again later or open the page yourself.",
+  form_changed: "The page no longer matches our notes. Check it before sharing anything.",
+  missing_information:
+    "The form asks for something you did not approve. Decide whether to give it.",
+  retry_later: "The site did not respond. Nothing was sent.",
+  interrupted: "The agent stopped partway. No request was approved.",
+  expired: "The session ended first. No request was approved.",
+  scope_changed: "Your details, listing or the site’s route changed. Set this up again.",
+  stopped: "You stopped this task.",
+  unsupported: "The connected agent cannot do this kind of task.",
+};
+
+function Verification() {
+  return (
+    <>
+      <label>
+        Current password
+        <input
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          maxLength={256}
+          required
+        />
+      </label>
+      <label>
+        Fresh authenticator code
+        <input
+          name="otp"
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          pattern="[0-9]{6}"
+          maxLength={6}
+          required
+        />
+      </label>
+    </>
+  );
+}
+
+function Setup({ status, started }: { status: Status; started: (code?: string) => void }) {
+  const { data, change, brokerName, busy } = useHousehold();
+  const [worker, setWorker] = useState("helper");
+  const [hosted, setHosted] = useState(false);
+  const [purpose, setPurpose] = useState("");
+  const [loaded, setLoaded] = useState<{ method: string; options: Option[] }>();
+  const [issue, setIssue] = useState("");
+  const [review, setReview] = useState<{ plan: Plan; preview: Preview }>();
+  const method = worker === "agent" ? (hosted ? "hosted" : "local") : worker;
+  const agent = worker === "agent";
+  const id = data.profile.id;
+  const version = data.profile.policy_version;
+  useEffect(() => {
+    let current = true;
+    request<{ options: Option[] }>(
+      `browser/options?profile_id=${encodeURIComponent(id)}&method=${method}`,
+    )
+      .then((reply) => current && setLoaded({ method, options: reply.options }))
+      .catch((e) => current && setIssue(problem(e)));
+    return () => {
+      current = false;
+    };
+  }, [id, method, version, data.cases]);
+  const options = loaded?.method === method ? loaded.options : undefined;
+  const all = options || [];
+  const purposes = ["removal", "discovery", "confirmation", "research"].filter((p) =>
+    all.some((o) => o.purpose === p),
+  );
+  // Start on the most useful thing that can run now.
+  const chosen = purposes.includes(purpose)
+    ? purpose
+    : purposes.find((p) => all.some((o) => o.purpose === p && o.ready)) || purposes[0];
+  const routes = all.filter((o) => o.purpose === chosen);
+  const ready = routes.filter((o) => o.ready);
+  const waiting = routes.filter((o) => !o.ready);
+  const earned = data.demo || status.accepted >= status.graduate;
+  const blocked = busy || profileBlocked(data);
+  if (review) {
+    const { plan, preview } = review;
+    const disclosure = (values: Record<string, string>) =>
+      Object.keys(values).length ? (
+        Object.entries(values).map(([kind, value]) => (
+          <p key={kind} className="browser-url">
+            {title(kind)} · {value}
+          </p>
+        ))
+      ) : (
+        <p>No identity details shared.</p>
+      );
+    // One list when every site gets the same details, so the difference that matters stands out.
+    const same =
+      preview.targets.length > 1 &&
+      new Set(preview.targets.map((t) => JSON.stringify(Object.entries(t.disclosure).sort())))
+        .size === 1;
+    return (
+      <form
+        className="stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const f = new FormData(form);
+          form.reset();
+          const result = await change<{ token?: string }>("browser/start", {
+            ...plan,
+            token: preview.token,
+            acknowledged: f.has("approve"),
+            provider_acknowledged: f.has("provider"),
+            verification: data.demo
+              ? undefined
+              : { password: f.get("password"), otp: f.get("otp") },
+          });
+          if (result) started(result.token && plan.audience + ":" + result.token);
+        }}
+      >
+        <h3>Review this session</h3>
+        <p>
+          {plan.audience} · {plan.minutes} minutes ·{" "}
+          {plan.targets[0].purpose !== "removal"
+            ? "No requests sent"
+            : plan.mode === "bounded"
+              ? "Sends this whole list without asking again"
+              : "Asks you before each request"}
+        </p>
+        {same ? (
+          <div className="inset">
+            <strong>{labels[plan.targets[0].purpose]}</strong>
+            {disclosure(preview.targets[0].disclosure)}
+            <ul>
+              {preview.targets.map((t) => (
+                <li key={t.broker_id} className="browser-url">
+                  {t.scope.map(brokerName).join(", ")} · {t.destination}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          preview.targets.map((t) => (
+            <div className="inset" key={t.broker_id}>
+              <strong>
+                {t.scope.map(brokerName).join(", ")} · {labels[t.purpose]}
+              </strong>
+              <p className="browser-url">{t.destination}</p>
+              {disclosure(t.disclosure)}
+            </div>
+          ))
+        )}
+        <Note warning>
+          {plan.targets[0].purpose === "discovery" &&
+            "Searching tells each site the details above. "}
+          A site keeps what it receives. Stopping cannot recall a request already sent. Never give
+          an agent a password, code or document.
+        </Note>
+        {plan.method === "hosted" && (
+          <Check required name="provider">
+            The company running {plan.audience} can read and keep which sites I chose and the text
+            of their public pages. The private browser keeps my details from it.
+          </Check>
+        )}
+        {!data.demo && <Verification />}
+        <Check required name="approve">
+          I approve only these sites and details. I checked the site rules and that I qualify.
+        </Check>
+        <div className="buttons">
+          <button className="primary" disabled={blocked}>
+            Start session
+          </button>
+          <button type="button" onClick={() => setReview(undefined)}>
+            Change choices
+          </button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <details className="operations">
+      <summary>Set up browser tasks</summary>
+      <form
+        className="stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          const review = chosen === "research" && worker !== "helper";
+          const plan: Plan = {
+            method,
+            mode: review ? "review" : String(f.get("mode") || "supervised"),
+            profile_id: id,
+            audience: agent ? String(f.get("audience")) : "personal-browser",
+            targets: f
+              .getAll("site")
+              .map((broker_id) => ({ broker_id: String(broker_id), purpose: chosen })),
+            capabilities: skills,
+            minutes: Number(f.get("minutes")),
+            attempts: 2,
+          };
+          if (!plan.targets.length || plan.targets.length > 16) {
+            setIssue("Choose between one and 16 sites.");
+            return;
+          }
+          setIssue("");
+          const preview = await change<Preview>("browser/preview", plan, { refresh: false });
+          if (preview) setReview({ plan, preview });
+        }}
+      >
+        <label>
+          Who does the work
+          <Choice value={worker} onChange={(e) => setWorker(e.target.value)}>
+            <option value="helper">Me, with an optional form helper</option>
+            {status.agents && <option value="agent">My AI agent, in a private browser</option>}
+            {status.agents && <option value="handoff">Copy instructions for an assistant</option>}
+          </Choice>
+        </label>
+        {!status.agents && (
+          <p className="muted">
+            Agent access is off. The person who runs this server can turn it on. You can still work
+            through sites yourself.
+          </p>
+        )}
+        {agent && (
+          <>
+            <Note>
+              The agent sees public pages and field names. The private browser types your details
+              and never shows them to it.
+            </Note>
+            <Check checked={hosted} onChange={(e) => setHosted(e.target.checked)}>
+              Its model runs at a company, such as OpenAI, Anthropic or Google
+            </Check>
+            <label>
+              Name for this agent
+              <input
+                name="audience"
+                required
+                maxLength={48}
+                defaultValue="my-agent"
+                pattern="[A-Za-z0-9][A-Za-z0-9._\-]*"
+                title="Use letters, numbers, dots or dashes"
+              />
+            </label>
+            {!status.forms && (
+              <p className="muted">
+                Form work is off on this server, so an agent can only check public instructions.
+              </p>
+            )}
+          </>
+        )}
+        {purposes.length > 1 && (
+          <label>
+            What to do
+            <Choice value={chosen} onChange={(e) => setPurpose(e.target.value)}>
+              {purposes.map((k) => (
+                <option key={k} value={k}>
+                  {labels[k]}
+                </option>
+              ))}
+            </Choice>
+          </label>
+        )}
+        {agent && chosen === "removal" && (
+          <>
+            <label>
+              Approval
+              <Choice name="mode" key={String(earned)} defaultValue="supervised">
+                <option value="supervised">Ask me before each request</option>
+                <option value="bounded" disabled={!earned}>
+                  Send the whole reviewed list
+                </option>
+              </Choice>
+            </label>
+            {!earned && (
+              <p className="muted">
+                You can approve a whole list once you confirm that {status.graduate} agent requests
+                arrived. So far: {status.accepted}.
+              </p>
+            )}
+          </>
+        )}
+        <fieldset key={method + chosen + ready.length} className="browser-sites">
+          <legend>Ready now</legend>
+          {ready.map((r, i) => (
+            <Check
+              name="site"
+              key={r.broker_id}
+              value={r.broker_id}
+              defaultChecked={chosen !== "research" && i < 16}
+            >
+              {brokerName(r.broker_id)}
+            </Check>
+          ))}
+          {options && !ready.length && <p>Nothing is ready for this yet.</p>}
+        </fieldset>
+        {!!waiting.length && (
+          <details className="operations" open={!ready.length || undefined}>
+            <summary>{waiting.length} not ready</summary>
+            <ul>
+              {waiting.map((r) => (
+                <li key={r.broker_id}>
+                  <strong>{brokerName(r.broker_id)}</strong> {r.reason}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        <label>
+          End after
+          <Choice name="minutes" defaultValue="30">
+            <option value="10">10 minutes</option>
+            <option value="30">30 minutes</option>
+          </Choice>
+        </label>
+        {issue && <p role="alert">{issue}</p>}
+        <button className="primary" disabled={blocked || !ready.length}>
+          Review session
+        </button>
+      </form>
+    </details>
+  );
+}
+
+function Current({
+  session,
+  claim,
+  clear,
+  update,
+}: {
+  session: Session;
+  claim: Claim;
+  clear: () => void;
+  update: (c: Claim) => void;
+}) {
+  const { data, change, brokerName, busy } = useHousehold();
+  const [copy, setCopy] = useState("");
+  const binding = {
+    profile_id: data.profile.id,
+    grant_id: claim.grant_id,
+    task_id: claim.task_id,
+    proof: claim.proof,
+    destination: claim.destination,
+  };
+  const admitted = claim.admitted;
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopy("Copied. Clear your clipboard after pasting.");
+    } catch {
+      setCopy("The browser blocked clipboard access.");
+    }
+  }
+  return (
+    <div className="inset stack">
+      <h3>
+        {brokerName(claim.broker_id)} · {labels[claim.purpose]}
+      </h3>
+      <p className="browser-url">{claim.destination}</p>
+      {data.demo ? (
+        <Note>Simulation only. No site will open.</Note>
+      ) : (
+        (claim.purpose !== "removal" || admitted) && (
+          <a className="button" target="_blank" rel="noreferrer" href={claim.destination}>
+            Open approved page
+          </a>
+        )
+      )}
+      {session.method === "handoff" && (
+        <button
+          onClick={() =>
+            copyText(
+              "Review public instructions only at " +
+                claim.destination +
+                ". Do not redirect, search for a person, enter information or submit anything. Stop for a challenge. Return reviewed, form changed or human required. Permission ends " +
+                new Date(claim.expires * 1000).toISOString() +
+                ".",
+            )
+          }
+        >
+          Copy instructions
+        </button>
+      )}
+      {claim.purpose === "removal" && !admitted && (
+        <button
+          disabled={busy}
+          onClick={async () => {
+            const response = await change<Claim>("browser/step", { ...binding, action: "admit" });
+            if (response) update({ ...claim, ...response });
+          }}
+        >
+          {data.demo ? "Simulate submission" : "Release approved email for this form"}
+        </button>
+      )}
+      {admitted && claim.kit && !data.demo && (
+        <>
+          <Note warning>
+            Paste into the extension only on the exact page. Review all fields and submit yourself.
+            If unsure, report delivery uncertain.
+          </Note>
+          <button onClick={() => copyText(JSON.stringify(claim.kit))}>
+            Copy for browser helper
+          </button>
+        </>
+      )}
+      {copy && <p role="status">{copy}</p>}
+      <form
+        className="stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const outcome = new FormData(e.currentTarget).get("outcome");
+          if (
+            await change(
+              "browser/step",
+              { ...binding, action: "result", outcome },
+              { success: "Outcome recorded." },
+            )
+          )
+            clear();
+        }}
+      >
+        <label>
+          Task outcome
+          <Choice name="outcome" required defaultValue="" key={String(admitted)}>
+            <option value="">Choose an outcome</option>
+            {admitted ? (
+              <>
+                <option value="submitted">Submitted</option>
+                <option value="confirmation_pending">Waiting for confirmation</option>
+                <option value="delivery_uncertain">Delivery uncertain</option>
+              </>
+            ) : (
+              <>
+                {claim.purpose === "research" && <option value="reviewed">Reviewed</option>}
+                <option value="human_required">Needs a person</option>
+                <option value="missing_information">Missing information</option>
+                <option value="form_changed">Form changed</option>
+                <option value="blocked">Blocked</option>
+              </>
+            )}
+          </Choice>
+        </label>
+        <button className="primary" disabled={busy}>
+          Save outcome
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export function BrowserTasks() {
+  const { data, brokerName, change, busy } = useHousehold();
+  const id = data.profile.id;
+  const [status, setStatus] = useState<Status>();
+  const [error, setError] = useState("");
+  const [token, setToken] = useState("");
+  const [claim, setClaim] = useState<Claim>();
+  const counter = useRef(0);
+  const load = useCallback(async () => {
+    const current = ++counter.current;
+    try {
+      const next = await request<Status>("browser?profile_id=" + encodeURIComponent(id));
+      if (current !== counter.current) return;
+      setStatus(next);
+      setError("");
+      if (!next.session?.current || next.session.paired) setToken("");
+      setClaim((previous) =>
+        previous &&
+        next.session?.current &&
+        previous.expires > Date.now() / 1000 &&
+        next.tasks.some(
+          (t) => t.id === previous.task_id && ["leased", "admitted"].includes(t.state),
+        )
+          ? previous
+          : undefined,
+      );
+    } catch (e) {
+      if (current === counter.current) {
+        setStatus(undefined);
+        setError(problem(e));
+        setClaim(undefined);
+        setToken("");
+      }
+    }
+  }, [id]);
+  useEffect(() => {
+    void load();
+    return () => {
+      counter.current++;
+    };
+  }, [load, data.tasks]);
+  const session = status?.session;
+  useEffect(() => {
+    if (!session) return;
+    const timer = setInterval(() => void load(), 5000);
+    return () => clearInterval(timer);
+  }, [session, load]);
+  const subject = { profile_id: id };
+  const blocked = busy || profileBlocked(data);
+  if (!status) return error ? <Note warning>{error}</Note> : null;
+  function decision(t: { id: string }, choice: string, label: string) {
+    return (
+      <button
+        disabled={busy}
+        onClick={async () => {
+          if (await change("browser/decision", { ...subject, task_id: t.id, decision: choice }))
+            void load();
+        }}
+      >
+        {label}
+      </button>
+    );
+  }
+  const manual = session && ["helper", "handoff"].includes(session.method);
+  const queued = status.tasks.some((t) => t.state === "queued" && t.grant_id === session?.id);
+  const active = status.tasks.some(
+    (t) => ["leased", "admitted", "waiting"].includes(t.state) && t.grant_id === session?.id,
+  );
+  const working = session && (queued || active);
+  return (
+    <Panel
+      title="Browser tasks"
+      action={
+        <Pill status={session?.current && working ? "active" : "gray"}>
+          {!session?.current ? "Off" : working ? "Session open" : "Finished"}
+        </Pill>
+      }
+    >
+      <div className="stack">
+        {session && (
+          <>
+            <p>
+              {session.audience} · {title(session.mode)} · {session.claims} claimed ·{" "}
+              {!manual &&
+                session.current &&
+                (session.paired ? "Paired · " : "Waiting for client · ")}
+              {session.current
+                ? "Expires " + timestamp(session.expires)
+                : "Expired or unavailable in this window"}
+            </p>
+            {token && session.current && (
+              <div className="inset stack">
+                <strong>Connect your agent</strong>
+                <ol>
+                  <li>
+                    On the computer that runs Family Privacy, run{" "}
+                    <code>bash tools/agent.sh connect</code>
+                  </li>
+                  <li>Paste this one-time code there. Keep it out of chats.</li>
+                  <li>Ask your agent to “work through my Family Privacy tasks”.</li>
+                </ol>
+                <pre className="source">{token}</pre>
+                <button onClick={() => setToken("")}>Hide code</button>
+              </div>
+            )}
+            {!manual && session.current && session.paired && (
+              <p>
+                If the agent restarts, it picks up again by itself until the session ends. Keep this
+                window signed in.
+              </p>
+            )}
+            {session.current && !manual && (queued || active) && (
+              <details className="operations">
+                <summary>Replace a lost connection</summary>
+                <form
+                  className="stack"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    e.currentTarget.reset();
+                    const renewed = await change<{ token: string }>("browser/reconnect", {
+                      ...subject,
+                      grant_id: session.id,
+                      verification: data.demo
+                        ? undefined
+                        : { password: f.get("password"), otp: f.get("otp") },
+                    });
+                    if (renewed) {
+                      setToken(session.audience + ":" + renewed.token);
+                      void load();
+                    }
+                  }}
+                >
+                  <p>
+                    The old connection stops now. Your time and attempt limits stay the same. Check
+                    any task that may have shared details or sent a request.
+                  </p>
+                  {!data.demo && <Verification />}
+                  <button disabled={blocked}>Replace connection</button>
+                </form>
+              </details>
+            )}
+            {session.current && manual && !blocked && claim && (
+              <Current
+                key={claim.task_id}
+                claim={claim}
+                session={session}
+                update={setClaim}
+                clear={() => {
+                  setClaim(undefined);
+                  void load();
+                }}
+              />
+            )}
+            {session.current && manual && !claim && !active && queued && (
+              <button
+                className="primary"
+                disabled={blocked}
+                onClick={async () => {
+                  const next = await change<Claim>("browser/step", { ...subject, action: "claim" });
+                  if (next?.task_id) setClaim(next);
+                }}
+              >
+                Start next task
+              </button>
+            )}
+            <button
+              className="negative"
+              disabled={busy}
+              onClick={async () => {
+                if (await change("browser/revoke", subject)) {
+                  setToken("");
+                  setClaim(undefined);
+                  void load();
+                }
+              }}
+            >
+              Revoke session
+            </button>
+          </>
+        )}
+        {!working && (
+          <>
+            <p>
+              Work through site forms yourself, or let your own AI agent do the repetitive part. You
+              approve every site and detail first.
+            </p>
+            <Setup
+              status={status}
+              started={(value) => {
+                setToken(value || "");
+                void load();
+              }}
+            />
+          </>
+        )}
+        {status.unchecked.map((t) => (
+          <div key={t.id} className="inset stack">
+            <strong>{brokerName(t.broker_id)} · Did the request arrive?</strong>
+            <p>
+              Your agent reported a request on {timestamp(t.at)}. Check your email for a
+              confirmation link or receipt, or look on the site.
+            </p>
+            <div className="buttons">
+              {decision(t, "arrived", "Yes, it arrived")}
+              {decision(t, "not_received", "No, nothing came")}
+            </div>
+          </div>
+        ))}
+        {status.tasks.map((t) => (
+          <div key={t.id} className="inset stack">
+            <strong>
+              {brokerName(t.broker_id)} · {labels[t.purpose]}
+            </strong>
+            <span>{title(t.result || t.state)}</span>
+            {t.state === "uncertain" && (
+              <Note warning>
+                Check provider history before another attempt. Automatic retry is blocked.
+              </Note>
+            )}
+            {t.state === "attention" && (
+              <p>{next[t.result || ""] || "Check the page yourself before trying again."}</p>
+            )}
+            {t.state === "waiting" && (
+              <p>
+                The form on {t.destination} is filled and nothing has been sent. Allow it within
+                five minutes.
+              </p>
+            )}
+            {!!t.released?.length && (
+              <p>
+                {t.state === "waiting" ? "Will share" : "Typed into the page"}:{" "}
+                {t.released.map(title).join(", ")}
+              </p>
+            )}
+            {!!t.lease_until && <small>Task expires {timestamp(t.lease_until)}</small>}
+            <div className="buttons">
+              {t.state === "waiting" && decision(t, "allow", "Allow once")}
+              {t.state === "attention" && t.destination && !data.demo && (
+                <a className="button" target="_blank" rel="noreferrer" href={t.destination}>
+                  Open the page
+                </a>
+              )}
+              {t.state === "attention" &&
+                ["human_required", "blocked", "retry_later"].includes(t.result || "") &&
+                session?.current &&
+                t.attempts < t.limit &&
+                t.grant_id === session.id &&
+                decision(t, "resume", "Let the agent try again")}
+              {(t.state === "uncertain" || (t.state === "attention" && !data.demo)) &&
+                t.purpose === "removal" &&
+                decision(
+                  t,
+                  "submitted",
+                  t.state === "uncertain" ? "I confirmed submission" : "I sent it myself",
+                )}
+              {t.state === "uncertain"
+                ? decision(t, "reconciled", "I checked and reconciled this")
+                : decision(t, "cancel", "Cancel task")}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}

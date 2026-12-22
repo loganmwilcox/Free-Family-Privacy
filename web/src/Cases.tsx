@@ -1,3 +1,4 @@
+import { BrowserTasks } from "./BrowserTasks";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -29,7 +30,7 @@ import {
   SearchBox,
   Tile,
 } from "./ui";
-import { Discovery, Captures } from "./Discovery";
+import { AgentLeads, Discovery, Captures, ThisIsMe } from "./Discovery";
 import { Visibility } from "./Visibility";
 import { Requests } from "./Requests";
 
@@ -66,63 +67,62 @@ export function ObservationForm({ broker = "", close }: { broker?: string; close
   ];
   return (
     <Modal title="Record a finding" subtitle={data.profile.name} onClose={close}>
-      <Note>
-        Record only your own information. Enter a listing URL or name and relevant matching details.
-        This creates a local observation without opening the URL.
-      </Note>
-      <form
-        className="stack"
-        autoComplete="off"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const values = new FormData(e.currentTarget);
-          const observation: Record<string, string | number> = {};
-          for (const [key] of fields) {
-            const value = String(values.get(key) || "").trim();
-            if (value) observation[key] = key === "year" ? Number(value) : value;
-          }
-          if (
-            await change(
-              observation.url && observation.name ? "discovery/check" : "observations",
-              observation.url && observation.name
-                ? {
-                    profile_id: data.profile.id,
-                    broker_id: id,
-                    policy_version: data.profile.policy_version,
-                    reading: {
-                      method: "fresh_search",
-                      outcome: "listings",
-                      complete: true,
-                      rows: [observation],
-                    },
-                  }
-                : { profile_id: data.profile.id, broker_id: id, observation },
-              { success: "Finding recorded." },
+      <Note>Record only your own listing. Nothing opens the address or contacts the site.</Note>
+      <BrokerSelect excludeSynthetic required value={id} onChange={setId} />
+      {id && <ThisIsMe bid={id} done={close} />}
+      <details className="operations">
+        <summary>Enter different details</summary>
+        <form
+          className="stack"
+          autoComplete="off"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const values = new FormData(e.currentTarget);
+            const observation: Record<string, string | number> = {};
+            for (const [key] of fields) {
+              const value = String(values.get(key) || "").trim();
+              if (value) observation[key] = key === "year" ? Number(value) : value;
+            }
+            if (
+              await change(
+                observation.url && observation.name ? "discovery/check" : "observations",
+                observation.url && observation.name
+                  ? {
+                      profile_id: data.profile.id,
+                      broker_id: id,
+                      policy_version: data.profile.policy_version,
+                      reading: {
+                        method: "fresh_search",
+                        outcome: "listings",
+                        complete: true,
+                        rows: [observation],
+                      },
+                    }
+                  : { profile_id: data.profile.id, broker_id: id, observation },
+                { success: "Finding recorded." },
+              )
             )
-          )
-            close();
-        }}
-      >
-        <BrokerSelect excludeSynthetic required value={id} onChange={setId} />
-        <div className="fields">
-          {fields.map(([key, label, type]) => (
-            <label key={key} className={key === "url" ? "full" : ""}>
-              {label}
-              <input
-                name={key}
-                type={type || "text"}
-                maxLength={key === "url" ? 1024 : 200}
-                placeholder={key === "url" ? "https://…" : undefined}
-                min={type === "number" ? 1900 : undefined}
-                max={type === "number" ? new Date().getFullYear() : undefined}
-              />
-            </label>
-          ))}
-        </div>
-        <button className="primary" disabled={busy || profileBlocked(data, id)}>
-          Record finding
-        </button>
-      </form>
+              close();
+          }}
+        >
+          <div className="fields">
+            {fields.map(([key, label, type]) => (
+              <label key={key} className={key === "url" ? "full" : ""}>
+                {label}
+                <input
+                  name={key}
+                  type={type || "text"}
+                  maxLength={key === "url" ? 1024 : 200}
+                  placeholder={key === "url" ? "https://…" : undefined}
+                  min={type === "number" ? 1900 : undefined}
+                  max={type === "number" ? new Date().getFullYear() : undefined}
+                />
+              </label>
+            ))}
+          </div>
+          <button disabled={busy || !id || profileBlocked(data, id)}>Record finding</button>
+        </form>
+      </details>
     </Modal>
   );
 }
@@ -139,6 +139,8 @@ const confirmActions: Record<string, string> = {
     "Use only if you already sent the request yourself. Family Privacy will record your statement locally.",
   marked_confirmed:
     "Record that the broker confirmed suppression in writing. This does not establish that the listing disappeared.",
+  marked_unanswered:
+    "Record that nothing came of the earlier request. You can then send another. The history stays.",
   report: "Flag a missed exposure for human review.",
 };
 export function CaseDetails({ id, close }: { id: string; close: () => void }) {
@@ -180,6 +182,7 @@ export function CaseDetails({ id, close }: { id: string; close: () => void }) {
       )}
       {demoCase && <Note>Synthetic case. All checks and submissions stay in the simulator.</Note>}
       {c.limitation && <Note warning>{c.limitation}</Note>}
+      {data.profile.owner && <AgentLeads finding={c} />}
       <Facts
         items={[
           ["Exposure", status(c.exposure)],
@@ -474,24 +477,40 @@ function TaskDetails({ task, close }: { task: Task; close: () => void }) {
         {task.case_id && data.cases.some((c) => c.id === task.case_id) && (
           <button onClick={() => setDetails(true)}>View case</button>
         )}
-        {data.profile.owner && task.status === "open" && (
+        {task.kind === "guardian_review" && (
+          <button onClick={() => go("Family")}>Review in Family</button>
+        )}
+        {task.browser && (
           <button
-            className="primary"
-            disabled={busy}
-            onClick={async () => {
-              if (
-                await change(
-                  "tasks/" + task.id + "/complete",
-                  { profile_id: data.profile.id },
-                  { success: "Task complete." },
-                )
-              )
-                close();
+            onClick={() => {
+              close();
+              go("Action Center");
             }}
           >
-            Mark done
+            Open browser tasks
           </button>
         )}
+        {data.profile.owner &&
+          !task.browser &&
+          task.kind !== "guardian_review" &&
+          task.status === "open" && (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={async () => {
+                if (
+                  await change(
+                    "tasks/" + task.id + "/complete",
+                    { profile_id: data.profile.id },
+                    { success: "Task complete." },
+                  )
+                )
+                  close();
+              }}
+            >
+              Mark done
+            </button>
+          )}
       </div>
       {task.case_id && details && <CaseDetails id={task.case_id} close={() => setDetails(false)} />}
     </Modal>
@@ -524,14 +543,18 @@ export function ActionQueue({ compact = false }: { compact?: boolean }) {
               icon={<Tile icon={item.icon} color={item.color} />}
               title={item.label}
               detail={[
-                item.finding?.preview?.scope?.map(brokerName).join(" + ") ||
-                  brokerName(item.broker),
+                item.mail
+                  ? "Autopilot"
+                  : item.finding?.preview?.scope?.map(brokerName).join(" + ") ||
+                    brokerName(item.broker),
                 data.profile.name,
                 item.task?.due_at ? "Due " + timestamp(item.task.due_at) : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              onClick={() => (item.task ? setTask(item.task) : setId(item.id))}
+              onClick={() =>
+                item.mail ? go("Autopilot") : item.task ? setTask(item.task) : setId(item.id)
+              }
             />
           ))}
         </div>
@@ -549,6 +572,7 @@ export function Actions() {
   return (
     <>
       <PageTitle title="Action Center" sub="Review matches, approvals and manual steps." />
+      {data.profile.owner && <BrowserTasks />}
       <ActionQueue />
       <Panel title="Completed tasks">
         <PageList

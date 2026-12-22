@@ -187,9 +187,10 @@ def journey(origin, password, _server, out):
                     f"<label>{LABELS[n]} <input name={n} required></label>"
                     for n in forms[bid]["needs"]
                 )
-                place = forms[bid]["destination"].split("/", 3)[3]
-                site.pages["/" + place] = FORM.format(fields)
-                site.pages["POST", "/" + place] = (302, "", ("location", "/thanks"))
+                # Two different hosts use /optout with different fields.
+                _, _, host, place = forms[bid]["destination"].split("/", 3)
+                site.pages[host, "GET", "/" + place] = FORM.format(fields)
+                site.pages[host, "POST", "/" + place] = (302, "", ("location", "/thanks"))
             site.pages["/"] = SEARCH
             site.pages["/search"] = (
                 '<a href="/people/avery-bennett">Avery Bennett</a><a href="/people/lee">Lee</a>'

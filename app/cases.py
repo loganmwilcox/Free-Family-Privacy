@@ -292,6 +292,8 @@ def _feedback(db, file, group, action, at):
         d.pop("checks", None)
         d.pop("assessment", None)
     if action == "dispute":
+        d.pop("observed_urls", None)
+        d.pop("observed_signals", None)
         c.exposure, c.progress = "disputed", "dismissed"
         c.verification = "limited"
         d.update(
@@ -431,6 +433,7 @@ def case_states(db: Session, profile: Profile, redacted: bool = False) -> list[d
                 "assessment": None if redacted else d.get("assessment"),
                 "checks": {}
                 if redacted
+                or d.get("checks", {}).get("scope", {}).get("policy") != profile.policy_version
                 else {
                     k: v
                     for k, v in d.get("checks", {}).items()
@@ -451,9 +454,28 @@ def purge(db: Session, profile: Profile, cutoff: int):
         previous = file.data.get("visibility", {})
         remaining = {k: v for k, v in previous.items() if v["at"] >= cutoff}
         if file.data.get("last_valid_at", c.updated_at) >= cutoff:
-            if previous != remaining:
+            data = file.data
+            changed = False
+            for key in ("observed_urls", "observed_signals"):
+                if key not in data:
+                    continue
+                kept = {k: at for k, at in data[key].items() if at >= cutoff}
+                if kept == data[key]:
+                    continue
+                changed = True
+                data[key] = kept
+                if key == "observed_urls":
+                    data["urls"] = sorted(kept)
+                    data.pop("checks", None)
+            if data.get("checks", {}).get("started", cutoff) < cutoff:
+                data.pop("checks")
+                changed = True
+            if data.get("assessment", {}).get("at", cutoff) < cutoff:
+                data.pop("assessment")
+                changed = True
+            if previous != remaining or changed:
                 file.data["visibility"] = remaining
-                file.save(db, "visibility_expired", now())
+                file.save(db, "evidence_pruned" if changed else "visibility_expired", now())
             continue
         # Keep the opaque receipt ledger for idempotency, discard stale material.
         # Retention must not opt a disputed listing back into monitoring.

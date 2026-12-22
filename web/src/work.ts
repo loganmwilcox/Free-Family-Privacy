@@ -83,7 +83,11 @@ export function queue(data: State): Work[] {
       icon: task.due_at ? Clock : FileQuestion,
       color: task.due_at ? "gold" : "blue",
       rank:
-        task.due_at && task.due_at <= Date.now() / 1000 ? 0 : task.kind === "check_review" ? 1 : 4,
+        task.due_at && task.due_at <= Date.now() / 1000
+          ? 0
+          : ["check_review", "additional_exposure"].includes(task.kind)
+            ? 1
+            : 4,
       id: task.id,
       broker: task.broker_id,
       task,

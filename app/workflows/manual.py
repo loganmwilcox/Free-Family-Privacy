@@ -69,6 +69,17 @@ def log_observation(
     if c.exposure not in {"confirmed", "reappeared"} and result.status == "confirmed":
         # An unrelated prior URL cannot inherit another listing's strong match.
         d["urls"] = []
+    # Use observation times per listing. A new URL must not refresh an older one.
+    dates = {
+        url: d.get("observed_urls", {}).get(url, d.get("last_valid_at", 0)) for url in d["urls"]
+    }
+    known = d.get("observed_signals", {}) if d.get("observed_policy") == policy_version else {}
+    added = sorted(set(result.signals) - set(known))
+    changed = (
+        result.status == "confirmed"
+        and c.exposure in {"confirmed", "reappeared"}
+        and bool((row.url and row.url not in dates) or (known and added))
+    )
     checks = d.get("checks", {})
     returned = (
         bool(checks.get("second"))
@@ -79,13 +90,18 @@ def log_observation(
     if row.url and row.url not in d["urls"] and len(d["urls"]) >= 20:
         raise HTTPException(409, "Listing limit reached")
     if row.url:
-        d["urls"] = sorted(set(d["urls"]) | {row.url})
+        dates[row.url] = at
+        d["urls"] = sorted(dates)
+    d["observed_urls"] = dates
+    if result.status == "confirmed":
+        d["observed_signals"] = {**known, **dict.fromkeys(result.signals, at)}
+        d["observed_policy"] = policy_version
     # A sighting after two owner checks is a reported return, never an independent removal.
     d.pop("checks", None)
     d.pop("assessment", None)
     c.health = "healthy"
     c.exposure = "reappeared" if returned or c.exposure == "reappeared" else result.status
-    if returned and c.progress == "completed":
+    if (returned or changed) and c.progress == "completed":
         c.progress = "manual"
     # A repeat observation must not erase an existing request or broker claim.
     if c.progress not in {"submitted", "completed", "drafted"}:
@@ -103,9 +119,15 @@ def log_observation(
         "owner_reappeared" if returned else "owner_observation",
         at,
         method="manual",
+        urls=[row.url] if row.url else [],
         score=result.score,
         signals=list(result.signals),
     )
+    if changed and not returned:
+        from app.operations import task
+
+        file.save(db, "additional_exposure", at, signals=added, method="manual")
+        task(db, profile_id, "additional_exposure", c.broker_id, c.id, due=at)
     return file
 
 

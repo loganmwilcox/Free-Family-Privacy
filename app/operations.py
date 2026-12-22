@@ -103,6 +103,7 @@ def broker(bid):
 
 INSTRUCTIONS = {
     "new_broker": "New catalog entry. Check provenance and eligibility before deciding whether to monitor it.",
+    "additional_exposure": "A confirmed check found another listing or a new matching detail. Review current requests before taking further action.",
     "check_review": "Review this inconclusive check in Exposures. Stop at restrictions. No contact has been triggered.",
     "recheck": "Revisit the original listing and repeat a fresh search. Record each result in Exposures.",
     "target_review": "Open Custom targets in Brokers to review the private reference and reported response. Completing this reminder does not verify an outcome.",

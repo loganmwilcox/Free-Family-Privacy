@@ -286,3 +286,45 @@ def test_held_controller_cannot_schedule_but_owner_can_disable(db, subject, adul
         discovery.watch(discovery.Watch(**body, frequency="monthly"), adult, db)
     assert held.value.status_code == 409
     discovery.watch(discovery.Watch(**body, frequency="off"), adult, db)
+
+
+def test_new_url_or_contact_alerts_once_without_refreshing_old_evidence(
+    db, adult, profile, monkeypatch
+):
+    from app import reporting
+
+    phone = "615-555-0100"
+    identity.save_profile(
+        db,
+        adult,
+        profile,
+        {"identifiers": FIELDS + [dict(kind="phone", value=phone, discover=True)]},
+    )
+    db.commit()
+    t = now() - 4 * ops.DAY
+    monkeypatch.setattr(discovery, "now", lambda: t)
+
+    def observe(row):
+        body = discovery.Check(
+            profile_id=profile.id,
+            broker_id="spokeo",
+            policy_version=profile.policy_version,
+            reading=reading("listings", rows=[row]),
+        )
+        assert discovery.check(body, adult, db)["outcome"] == "confirmed"
+
+    observe(ROW)
+    observe(ROW)
+    t += 2 * ops.DAY
+    other = dict(ROW, url=ROW["url"] + "-two")
+    observe(other)
+    observe(dict(other, phone=phone))
+    observe(dict(other, phone=phone))
+    rows = cases.case_states(db, profile, redacted=True)
+    assert reporting.summary(db, profile, rows, 30)["additional_findings"] == 2
+    assert len(list(db.scalars(select(Task).filter_by(kind="additional_exposure")))) == 1
+    cases.purge(db, profile, t - 1)
+    view = cases.case_states(db, profile)[0]
+    assert view["urls"] == [other["url"]]
+    assert not any(ROW["url"] in entry.get("urls", []) for entry in view["history"])
+    assert ROW["url"] not in File.load(db.scalar(select(cases.Case))).data["observed_urls"]

@@ -50,6 +50,7 @@ def summary(db, profile, rows, days: int):
         "days": days,
         "synthetic": settings.demo,
         "first_seen": len(first),
+        "additional_findings": sum(e["event"] == "additional_exposure" for e in events),
         "absence_events": sum(e["event"] == "verified_public_absence" for e in events),
         "returns": sum(e["event"] in {"reappeared", "owner_reappeared"} for e in events),
         "unresolved": sum(
@@ -167,6 +168,7 @@ def pdf(s: dict):
                 ("Verified absence events", "absence_events"),
                 ("Re-exposure events", "returns"),
                 ("New catalog entries", "new_brokers"),
+                ("Additional findings", "additional_findings"),
             ],
         ),
         (
@@ -178,6 +180,7 @@ def pdf(s: dict):
                 ("Verified in the last 30 days", "recent_verified"),
                 ("Limited verification", "limited"),
                 ("Check issues", "check_issues"),
+                ("Broker claims", "broker_claims"),
             ],
         ),
         (
@@ -200,6 +203,7 @@ def pdf(s: dict):
                 ("Queued or waiting for mail", "mail_pending"),
                 ("Custom sources", "custom_open"),
                 ("Search results", "index_open"),
+                ("Mail for review", "mail_attention"),
             ],
         ),
     ]:

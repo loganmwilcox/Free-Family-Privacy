@@ -155,6 +155,7 @@ type Counts = {
   days: number;
   at: number;
   first_seen: number;
+  additional_findings: number;
   absence_events: number;
   returns: number;
   unresolved: number;
@@ -246,6 +247,7 @@ export function PeriodReport({ days, onDays }: { days: number; onDays: (n: numbe
             <Facts
               items={[
                 ["First recorded matches", s.first_seen],
+                ["Additional findings", s.additional_findings],
                 ["Verified absence events", s.absence_events],
                 ["Re-exposure events", s.returns],
                 ["New catalog entries", s.new_brokers],

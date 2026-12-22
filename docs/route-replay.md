@@ -219,6 +219,30 @@ investigated site's blocker and next test.
 | Standalone CLI and Docker-free installation | Outstanding | Current offline catalog and recipe commands cover only parts. Need authenticated management, managed private services and clean-machine lifecycle tests, SBOM, checksums and signing for each platform. |
 | One-adult pilot | Partially implemented | [Runbook](operations/one-adult-pilot.md) prepared, with controlled backup, restore, stop and uncertain-send drills. The actual trial is outstanding and requires independent review and new authorization. |
 
+## Independent review
+
+A separate review of the whole change found and fixed the following. Each has
+a test in `tests/test_review_regressions.py` that failed beforehand. Only
+synthetic data and controlled services were used. No recipe was qualified.
+
+| Area | Defect | Correction |
+| --- | --- | --- |
+| Agreement check | Adjacent blocks without whitespace were joined, so "Email" followed by "I represent…" was accepted | Check the source with block boundaries and the rendered text |
+| Fallback | An earlier resolved request suppressed the letter while the case showed an active fallback | Keep the refusal with the owner unless a letter is queued |
+| Partial replies | A later question erased the partial claim, and a following "done" settled the request | Keep the dispute until the owner resolves it |
+| Cloud packet | It included details that only the emailed follow-up form needs | Export only the fields used by the exported steps |
+| Browser outcome | A blocked beacon, frame or failed picture after a valid receipt became a possible send on hold | Hold on main navigations and unexpected writes to approved hosts |
+| GET search | A refused search counted as drift, and one result-page asset ended the visit | Treat 401, 403 and 429 as refusal. Allow assets without a query after the one search |
+| Absence | Text on an unsearched form could report an absence | Require the approved search first |
+| Relisting | The second removal dropped the browser state its confirmation may need | Keep it for that grant until the confirmation |
+| Chrome helper | A matching address outweighed a contradictory state, unlike the local browser | Reject contradictory records in both |
+| Test isolation | Chromium preconnected to the PeopleConnect address used by an intercepted replay. No request or personal data was involved | Launch offline in the renderer and tests |
+
+Remaining limits: a results page that loads assets with a query string during
+the search step still stops. An inline element restyled as a block is covered
+only while visible. The Chrome helper runs in the adult's own browser and does
+not check form payloads. It enforces hosts, the write address and field order.
+
 ## Verification and security review
 
 [Reproduction commands](testing/validation.md#post-merge-route-audit-and-replay)
@@ -256,7 +280,8 @@ to strip forged headers cannot be trusted for automatic confirmation.
 Python 3.12.14, Node 24.22.3 and host Chromium 156.0.8078.79.
 The renderer uses the repository-pinned Playwright image. The previous
 merged main had 884 pytest passes. Its GitHub results do not apply to this
-branch. No follow-up commit was pushed or run by GitHub Actions.
+branch. This record predates the independent review above. See the pull
+request for the GitHub Actions results of the reviewed head.
 
 * Python formatting and lint, ShellCheck 0.10.0, TypeScript, Prettier and
   the production web build passed. The existing Starlette TestClient warning

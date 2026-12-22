@@ -29,6 +29,15 @@ and outbound fields, and retain stable per-grant isolation when prioritizing
 pending confirmations across adults. Never use shared group membership as
 evidence that one product's result applies to another.
 
+Read agreements with block boundaries intact, in both the page source and its
+rendered layout. A blocked third-party beacon, frame or picture has disclosed
+nothing and cannot decide an outcome. A blocked main navigation or a write to
+an approved host outside the contract stops the visit. A fallback is active
+only while a letter is actually queued. A disputed product claim stays disputed
+through later replies. An exported packet carries only the fields its own steps
+use. An absence needs the approved search. Launch every renderer without name
+resolution or a proxy, because interception does not cover preconnects.
+
 These rules supersede the historical worker limits below for versioned opt-out
 recipes. The owner approves their own identity, exact fields, site and script
 hosts, terms, cadence and any model or external browser disclosure. The grant

@@ -34,6 +34,9 @@ def release(db, row, d, rule):
     d.update(sent=True, admitted=now())
     row.state = "exported"
     audit(db, d["owner"], row.profile_id, "web.cloud_disclosure", row.site)
+    # An outside agent performs these steps only. The emailed follow-up stays here,
+    # so its extra details do too.
+    used = {k for s in rule.steps for k in (*s.fields, *s.corroborate)}
     # No link, provider API key, profile id or reporting capability in this payload.
     return dict(
         site=row.site,
@@ -41,7 +44,7 @@ def release(db, row, d, rule):
         start=rule.start,
         hosts=rule.hosts,
         steps=[s.model_dump(mode="json", exclude_defaults=True) for s in rule.steps],
-        fields=d["values"],
+        fields={k: v for k, v in d["values"].items() if k in used},
         success=rule.success,
         failure=rule.failure,
         absent=rule.absent,

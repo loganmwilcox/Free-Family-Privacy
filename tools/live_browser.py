@@ -10,6 +10,10 @@ from urllib.parse import urljoin, urlsplit
 
 from playwright.sync_api import Error, sync_playwright
 
+# Request interception does not see speculative preconnects. The renderer has no
+# network, and this keeps any other launch from opening even an empty connection.
+OFFLINE = ["--host-resolver-rules=MAP * ~NOTFOUND", "--no-proxy-server"]
+
 
 class Drift(Exception):
     pass
@@ -85,6 +89,16 @@ class Visit:
         self.context.route("**/*", self.network)
         self.context.on("page", lambda popup: popup.close())
 
+    def strayed(self, q):
+        """A blocked request that means the page left its reviewed contract.
+
+        Dropping a third-party beacon or frame discloses nothing. The receipt
+        still requires every approved write, so a moved form cannot pass.
+        """
+        if q.is_navigation_request() and q.frame == self.page.main_frame:
+            return True
+        return q.method == "POST" and urlsplit(q.url).hostname in self.rule["hosts"]
+
     def network(self, route):
         q = route.request
         try:
@@ -93,16 +107,14 @@ class Visit:
                 or q.method not in ("GET", "HEAD", "OPTIONS", "POST")
                 or (q.method == "POST" and (q.url != self.step["post"] or self.i in self.posts))
             ):
-                if q.method == "POST" or q.is_navigation_request():
-                    self.changed = True
+                self.changed = self.changed or self.strayed(q)
                 return route.abort()
             if (
                 self.confirming
                 and q.method != "POST"
                 and (q.url != self.rule["start"] or self.i != 0 or not q.is_navigation_request())
             ):
-                if q.is_navigation_request():
-                    self.changed = True
+                self.changed = self.changed or self.strayed(q)
                 return route.abort()
             if q.method == "POST":
                 self.posts.add(self.i)
@@ -116,14 +128,20 @@ class Visit:
                 ),
             )
             if reply.get("deny"):
-                self.changed = True
+                # A failed picture or font cannot carry a form, receipt or script.
+                if q.resource_type not in ("image", "font", "media"):
+                    self.changed = True
                 return route.abort()
             if (
                 self.confirming
                 or self.step.get("get")
                 or (q.method == "POST" and self.step["submit"])
             ) and not (200 <= reply["status"] < 300):
-                self.changed = True
+                if self.step.get("get") and reply["status"] in (401, 403, 429) and self.strayed(q):
+                    # The search itself was refused, before any removal request.
+                    self.rejected = True
+                elif q.resource_type not in ("image", "font", "media"):
+                    self.changed = True
                 return route.abort()
             if reply["status"] in (401, 403, 429) and (
                 q.is_navigation_request() or q.method == "POST"
@@ -186,20 +204,30 @@ class Visit:
         from tools.reviewed_browser import binding, sentences
 
         # Check again after a handoff, including text in closed disclosures.
-        text = self.page.locator("body").evaluate("""el=>{
+        # Markup without whitespace would join the last word of one block to the
+        # first of the next and hide it. Read the source with block boundaries
+        # and the rendered layout, which also covers restyled inline elements.
+        body = self.page.locator("body")
+        source = body.evaluate("""el=>{
           const copy=el.cloneNode(true);
           copy.querySelectorAll("script,style,noscript").forEach(e=>e.remove());
+          const inline=new Set(["A","ABBR","B","BDI","BDO","CITE","CODE","EM","FONT","I",
+            "MARK","Q","S","SMALL","SPAN","STRONG","SUB","SUP","U","WBR"]);
+          copy.querySelectorAll("*").forEach(e=>{
+            if (!inline.has(e.tagName)) { e.before(" "); e.after(" "); }
+          });
           return copy.textContent;
         }""")
-        if len(text) > 100000:
-            raise Drift
-        text = norm(text)
-        if self.rule["terms"]:
-            text = text.replace(norm(self.rule["terms"]), "", 1)
-        if any(s["action"] == "captcha" for s in self.rule["steps"]):
-            text = text.replace("i'm not a robot", "")
-        if any(binding(sentence) for sentence in sentences(text)):
-            raise Drift
+        for text in (source, body.inner_text()):
+            if len(text) > 100000:
+                raise Drift
+            text = norm(text)
+            if self.rule["terms"]:
+                text = text.replace(norm(self.rule["terms"]), "", 1)
+            if any(s["action"] == "captcha" for s in self.rule["steps"]):
+                text = text.replace("i'm not a robot", "")
+            if any(binding(sentence) for sentence in sentences(text)):
+                raise Drift
         approved = [s["selector"] for s in self.rule["steps"] if s["action"] == "choose"]
         if self.page.locator("input[type=checkbox],input[type=radio]").evaluate_all(
             "(els,sels)=>els.some(e=>(e.required||e.checked)&&!sels.some(s=>e.matches(s)))",
@@ -510,7 +538,7 @@ class Visit:
 
 def run(command, request, launch=None):
     with display(launch) as options, sync_playwright() as api:
-        browser = api.chromium.launch(**options)
+        browser = api.chromium.launch(**{"args": OFFLINE, **options})
         try:
             context = browser.new_context(
                 viewport={"width": 1000, "height": 720},

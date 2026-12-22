@@ -268,6 +268,8 @@ async function page(step, fields, program, expires) {
           new Date().getFullYear() - Number(fields.birth_year) - Number(age),
         );
       if (age && fields.birth_year && !ageMatch) return false;
+      if (["city", "state", "address"].some((k) => get(k) && fields[k] && !same(k)))
+        return false;
       return ageMatch || same("address") || (same("city") && same("state"));
     });
     if (matches.length !== 1) return "changed";

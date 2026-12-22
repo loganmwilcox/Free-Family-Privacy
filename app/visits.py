@@ -293,8 +293,13 @@ def resource(rule: Recipe, d, request):
     if step.get:
         # A query can itself disclose identity. Admit it once, with no
         # additional keys or redirected search and no client-supplied referrer.
-        require(method == "GET" and not request["body"] and d["step"] not in d["written"])
+        require(method == "GET" and not request["body"])
         target, sep, query = url.partition("?")
+        if d["step"] in d["written"]:
+            # The results page may load its own assets. No second search and no query.
+            require(target != step.get and not sep and "#" not in url)
+            request.get("headers", {}).pop("referer", None)
+            return
         require(target == step.get and sep and "#" not in query)
         fields = [(k, d["values"][v]) for k, v in step.form_fields.items()]
         require(sorted(parse_qsl(query, keep_blank_values=True)) == sorted(fields))
@@ -362,14 +367,26 @@ def email_fallback(db, row, d):
     fallback = web.get("fallback")
     if not fallback or web["digest"] != d["digest"] or web["details"] != d["values"]:
         return False
-    plan.setdefault("fallback_active", []).append(row.site)
+    plan["fallback_active"] = sorted({*plan.get("fallback_active", []), row.site})
     route = autopilot.allowed_routes(plan).get(fallback["id"])
     if not route or autopilot.paused(db, route):
         return False
-    db.get(autopilot.Grant, p.id).encrypted = seal(plan, f"grant:{p.id}")
+    refused = row.state
     row.state = "email_fallback"
     db.flush()
     autopilot.enqueue(db, p, plan, now())
+    if not db.scalar(
+        select(autopilot.Outreach.id).where(
+            autopilot.Outreach.profile_id == p.id,
+            autopilot.Outreach.route_id == route.id,
+            autopilot.Outreach.state == "queued",
+        )
+    ):
+        # A hold or an earlier request suppressed the letter. Keep the refusal
+        # with the owner. Never show an email that nobody will send.
+        row.state = refused
+        return False
+    db.get(autopilot.Grant, p.id).encrypted = seal(plan, f"grant:{p.id}")
     return True
 
 
@@ -388,10 +405,18 @@ def finish(db, row, d, rule, msg):
     elif d["sent"]:
         outcome = "uncertain"
     elif outcome == "absent":
-        require(rule.absent)
+        # An empty form page is not a search result.
+        require(
+            rule.absent
+            and all(
+                i in d["written"]
+                for i, s in enumerate(rule.steps)
+                if s.action == "search" and (s.get or s.post)
+            )
+        )
     row.storage = None
     continuation = outcome == "verification_email" or (
-        outcome == "submitted" and rule.confirmation and d["phase"] == "remove"
+        outcome == "submitted" and rule.confirmation and d["phase"] != "confirm"
     )
     if continuation and msg.get("storage"):
         require(len(json.dumps(msg["storage"])) <= 524288)

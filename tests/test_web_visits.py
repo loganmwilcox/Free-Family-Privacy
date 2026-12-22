@@ -231,7 +231,7 @@ def test_challenge_same_page(method):
 
     command = dict(program=rule.model_dump(mode="json"), watch=False)
     with sync_playwright() as api:
-        b = api.chromium.launch(executable_path=shutil.which("chromium"))
+        b = api.chromium.launch(executable_path=shutil.which("chromium"), args=live_browser.OFFLINE)
         visit = live_browser.Visit(b.new_context(), command, ask)
         if method == "owner":
             visit.attempts = 3
@@ -337,7 +337,7 @@ def test_redirect_search_choose_and_send():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
             executable_path=shutil.which("chromium"),
-            args=["--host-resolver-rules=MAP * ~NOTFOUND", "--no-proxy-server"],
+            args=live_browser.OFFLINE,
         )
         visit = live_browser.Visit(
             browser.new_context(offline=True),

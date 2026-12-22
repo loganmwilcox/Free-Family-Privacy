@@ -603,12 +603,18 @@ def note_reply(
     # A mailbox-level claim has no per-product proof. Keep the original report
     # sealed, but never settle every sibling from one unscoped reply.
     previous = details.get("reply") or {}
-    disputed = previous.get("action_type") in ("partial", "scope_review")
+    disputed = details.get("disputed") or previous.get("action_type") in (
+        "partial",
+        "scope_review",
+    )
     if disputed and row.state == "needs_you" and outcome == "acknowledged":
         return False
     if outcome in ("done", "no_record") and (len(details["brokers"]) > 1 or disputed):
         outcome = "needs_you"
         action_type = "scope_review"
+    if disputed or action_type in ("partial", "scope_review"):
+        # A later question or refusal replaces the shown reply, never this fact.
+        details["disputed"] = True
     reply_record: dict = {"from": sender, "category": category, "at": at}
     if summary:
         reply_record["summary"] = summary[:240]

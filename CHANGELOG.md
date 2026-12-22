@@ -11,6 +11,9 @@
   See the [test results and limitations](docs/route-replay.md).
 * Add a guided local MCP pairing check, unused-code revocation and
   [client instructions](docs/agents/family-privacy/SKILL.md).
+* Correct defects found in an [independent review](docs/route-replay.md#independent-review)
+  of disclosure checks, suppressed fallback letters, disputed replies,
+  cloud packets, blocked page traffic and relisted removals.
 
 ## 0.5.0 · Release candidate for independent review
 

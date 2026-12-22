@@ -16,6 +16,7 @@ from app.db import audit, now, uid
 from app.identity import Profile
 from app.models import Domain, Job
 from app.operations import DAY
+from app.registry import HOLDS
 
 LEASE = 180
 MAX_FAILURES = 3
@@ -72,7 +73,10 @@ def schedule(db, profile, at):
     manual = [
         bid
         for bid, case in tracked.items()
-        if bid not in synthetic and case.progress != "dismissed" and watches.get(bid) != "off"
+        if bid not in synthetic
+        and bid not in HOLDS
+        and case.progress != "dismissed"
+        and watches.get(bid) != "off"
     ]
     if not manual and not settings.demo:
         plans.append(("manual_review", None, CHECKS[profile.frequency]))
@@ -215,6 +219,7 @@ def _run(db, profile, job, at, batch):
 
             if (
                 not case
+                or case.broker_id in HOLDS
                 or case.progress == "dismissed"
                 or File.load(case).data.get("monitor") == "off"
             ):

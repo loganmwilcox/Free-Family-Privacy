@@ -272,3 +272,17 @@ def test_unsuccessful_recheck_does_not_extend_evidence_retention(
     discovery.check(discovery.Check(**subject, reading=reading("blocked")), adult, db)
     cases.purge(db, profile, t - ops.DAY)
     assert not File.load(c).data["urls"]
+
+
+def test_held_controller_cannot_schedule_but_owner_can_disable(db, subject, adult, profile):
+    from app.workflows.manual import handoff
+
+    body = {"profile_id": profile.id, "broker_id": "radaris"}
+    handoff(db, profile.id, "radaris", now())
+    scheduler.schedule(db, profile, now())
+    db.flush()
+    assert not db.scalar(select(Job).filter_by(**body))
+    with pytest.raises(HTTPException) as held:
+        discovery.watch(discovery.Watch(**body, frequency="monthly"), adult, db)
+    assert held.value.status_code == 409
+    discovery.watch(discovery.Watch(**body, frequency="off"), adult, db)

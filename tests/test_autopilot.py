@@ -771,3 +771,47 @@ def test_unexpected_smtp_ack_is_uncertain(db, running, monkeypatch):
     monkeypatch.setattr(courier, "_session", lambda _: Session())
     assert courier.send_one(running.id)
     assert len(requests(db, state="uncertain")) == 1
+
+
+def test_cross_destination_hold_checked_at_claim_and_final_admission(db, house, adult, monkeypatch):
+    book = {
+        key: routes.Route(key, f"{key}@shared.test", "filed", ("shared",), ("Shared",), 0)
+        for key in ("one", "two")
+    }
+    monkeypatch.setattr(routes, "book", lambda: book)
+    connect(db, house.id)
+    approve(db, adult, house)
+    assert not autopilot.terms(db.get(Grant, house.id))["include_new"]
+    at = now()
+    first = courier.claim(house.id, at)
+    assert first
+    assert not courier.claim(house.id, at + 300)
+    courier.settle(house.id, first, "uncertain", at)
+    assert not courier.claim(house.id, at + 300)
+    assert autopilot.counts(db, house.id)["review"] == 1
+    row = db.get(Outreach, first["id"], populate_existing=True)
+    row.state = "resolved"
+    db.commit()
+    second = courier.claim(house.id, at + 300)
+    assert second and second["id"] != first["id"]
+    row.state = "needs_you"
+    db.commit()
+    with pytest.raises(courier.Withdrawn):
+        courier._authorize_delivery(house.id, second)
+
+
+def test_prior_cycle_question_is_visible_and_fences_pending_repeat(db, running, adult):
+    at = now()
+    assert courier.send_one(running.id, transport=lambda *_: None, at=at)
+    for row in requests(db, state="queued"):
+        row.state = "skipped"
+    plan, _, _ = autopilot.standing(db, running)
+    assert autopilot.enqueue(db, running, plan, at + 190 * DAY) == 1
+    db.commit()
+    earlier = requests(db, state="sent")[0]
+    earlier.state = "needs_you"
+    db.commit()
+    assert not courier.claim(running.id, at + 191 * DAY)
+    state = autopilot.state(running.id, adult, db)
+    assert state["counts"]["review"] == 1
+    assert any(r["id"] == earlier.id for r in state["requests"])

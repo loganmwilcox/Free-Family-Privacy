@@ -237,6 +237,7 @@ export type AutopilotSummary = {
     undelivered: number;
     skipped: number;
     sent_ever: number;
+    review: number;
   };
   guided_done: number;
   guided_total: number;

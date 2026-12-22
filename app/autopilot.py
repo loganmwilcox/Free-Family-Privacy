@@ -170,7 +170,7 @@ class Plan(Subject):
     groups: list[Literal["filed", "corroborated", "listed", "europe"]] = Field(
         min_length=1, max_length=4
     )
-    include_new: bool = True
+    include_new: bool = False
     summary: bool = True
     daily: int = Field(default=40, ge=5, le=100)
     repeat_days: Literal[90, 180, 365] = 180
@@ -355,6 +355,27 @@ def paused(db: Session, route: routes.Route) -> bool:
     return any(stops.intersection(scope(bid)) for bid in route.brokers)
 
 
+def held_brokers(db, pid, *, exclude=None):
+    """An unresolved request also blocks other mailboxes and later cycles."""
+    rows = db.scalars(
+        select(Outreach).where(
+            Outreach.profile_id == pid,
+            Outreach.id != exclude,
+            Outreach.state.in_(("sending", "uncertain", *ATTENTION)),
+        )
+    )
+    return {bid for row in rows for bid in unseal(row.encrypted, row.context)["brokers"]}
+
+
+def matches_scope(row, route):
+    details = unseal(row.encrypted, row.context)
+    return (
+        row.route_id == route.id
+        and details.get("scope") == route_scope(route)
+        and details.get("brokers") == list(route.brokers)
+    )
+
+
 def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
     """Create missing requests and start the next cycle when it is due."""
     latest, contacted = {}, {}
@@ -507,6 +528,11 @@ def counts(db: Session, pid: str) -> dict:
             .where(Outreach.profile_id == pid)
         )
     )
+    review = db.scalar(
+        select(func.count())
+        .select_from(Outreach)
+        .where(Outreach.profile_id == pid, Outreach.state.in_((*ATTENTION, "uncertain")))
+    )
     sent = db.scalar(
         select(func.count())
         .select_from(Outreach)
@@ -521,6 +547,7 @@ def counts(db: Session, pid: str) -> dict:
         "undelivered": states["bounced"] + states["uncertain"],
         "skipped": states["skipped"],
         "sent_ever": sent,
+        "review": review + states["bounced"],
     }
 
 
@@ -599,7 +626,7 @@ def state(
         .where(Outreach.profile_id == profile.id)
         .order_by(Outreach.cycle.desc(), Outreach.due_at)
     ):
-        if row.route_id in seen:
+        if row.route_id in seen and row.state not in (*ATTENTION, "uncertain"):
             continue
         seen.add(row.route_id)
         details = unseal(row.encrypted, row.context)
@@ -609,7 +636,7 @@ def state(
                 "id": row.id,
                 "names": details["names"],
                 "group": route.group if route else None,
-                "mailbox": route.mailbox if route else None,
+                "mailbox": route.mailbox if route and matches_scope(row, route) else None,
                 "state": row.state,
                 "cycle": row.cycle,
                 "sent_at": row.sent_at,

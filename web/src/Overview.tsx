@@ -264,10 +264,11 @@ function MetricStrip() {
   const { data, go } = useHousehold();
   const pilot = data.autopilot;
   if (!data.demo && pilot?.approved) {
-    const contacted = pilot.counts.total - pilot.counts.queued - pilot.counts.skipped;
+    const contacted =
+      pilot.counts.total - pilot.counts.queued - pilot.counts.skipped - pilot.counts.undelivered;
     const realMetrics = [
       {
-        name: "Brokers contacted",
+        name: "Requests in progress or settled",
         icon: Radio,
         color: "blue",
         count: contacted,
@@ -284,7 +285,7 @@ function MetricStrip() {
         name: "Need your action",
         icon: Clock,
         color: "gold",
-        count: pilot.counts.attention,
+        count: pilot.counts.review,
         page: "Autopilot",
       },
       {

@@ -96,6 +96,12 @@ def test_reports_limit_fields_and_profile_scope(db, client, signed_in):
     db.add(identity.Delegation(profile_id=q.id, user_id=user.id))
     db.commit()
     assert len(client.get("/api/state").json()["household"]) == 2
+    assert len(client.get("/api/household").json()["household"]) == 2
+    db.delete(db.scalar(select(identity.Delegation).filter_by(profile_id=q.id, user_id=user.id)))
+    db.commit()
+    assert q.id not in client.get("/api/household").text
+    db.add(identity.Delegation(profile_id=q.id, user_id=user.id))
+    db.commit()
     assert client.post("/api/report/summary", json={"profile_id": q.id}).status_code == 404
     for days in (30, 90):
         response = client.post("/api/report/summary", json={"profile_id": p.id, "days": days})

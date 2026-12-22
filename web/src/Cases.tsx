@@ -165,7 +165,8 @@ export function CaseDetails({ id, close }: { id: string; close: () => void }) {
       document.querySelector("dialog[open]")?.scrollTo({ top: 0 });
     }
   };
-  const blocked = profileBlocked(data, c.broker_id);
+  const held = data.brokers.some((b) => b.id === c.broker_id && b.health === "changed");
+  const blocked = held || profileBlocked(data, c.broker_id);
   const demoCase = data.brokers.some((b) => b.id === c.broker_id && b.tier === "Synthetic");
   const approvals = c.actions.includes("approve");
   return (
@@ -174,6 +175,9 @@ export function CaseDetails({ id, close }: { id: string; close: () => void }) {
       subtitle={data.profile.name + " · " + timestamp(c.updated_at)}
       onClose={close}
     >
+      {held && (
+        <Note warning>Controller changed. Monitoring is on hold. Do not disclose information.</Note>
+      )}
       {demoCase && <Note>Synthetic case. All checks and submissions stay in the simulator.</Note>}
       {c.limitation && <Note warning>{c.limitation}</Note>}
       <Facts
@@ -315,7 +319,21 @@ export function CaseDetails({ id, close }: { id: string; close: () => void }) {
           <p>{guidance.message}</p>
         </Note>
       )}
-      {!demoCase && data.profile.owner && <Discovery bid={c.broker_id} finding={c} />}
+      {!demoCase && !held && data.profile.owner && <Discovery bid={c.broker_id} finding={c} />}
+      {held && data.profile.owner && c.monitor !== "off" && (
+        <button
+          disabled={busy}
+          onClick={() =>
+            void change("discovery/watch", {
+              profile_id: data.profile.id,
+              broker_id: c.broker_id,
+              frequency: "off",
+            })
+          }
+        >
+          Turn off schedule
+        </button>
+      )}
       {data.profile.owner && <Captures finding={c} />}
       <Visibility finding={c} />
       <div>

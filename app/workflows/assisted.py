@@ -96,6 +96,18 @@ ADAPTERS = {
         health="archived_form",
     ),
     "optery-21234": EMAIL_LINK,
+    "optery-21212": Adapter(
+        "record selection",
+        ("email",),
+        "Check the terms and verify the email privately. The archived process allows up to five records. Review search caches separately.",
+        health="archived_form",
+    ),
+    "clustrmaps": Adapter(
+        "removal tool",
+        ("email",),
+        "Verify the current removal tool and any subsequent requirements before entering your email. Check people and address listings separately.",
+        health="archived_form",
+    ),
     "radaris": Adapter(
         "hold",
         (),

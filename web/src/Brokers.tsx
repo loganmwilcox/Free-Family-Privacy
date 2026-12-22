@@ -139,7 +139,7 @@ function Details({ broker: b, close }: { broker: Broker; close: () => void }) {
           </button>
         )}
       </div>
-      {data.profile.owner && (
+      {data.profile.owner && b.health !== "changed" && (
         <>
           <div className="buttons">
             {b.tier === "Synthetic" && (
@@ -195,7 +195,7 @@ function Details({ broker: b, close }: { broker: Broker; close: () => void }) {
           </button>
         </>
       )}
-      {data.profile.owner && b.tier !== "Synthetic" && info?.adapter?.health !== "changed" && (
+      {data.profile.owner && b.tier !== "Synthetic" && b.health !== "changed" && (
         <Discovery bid={b.id} finding={finding} />
       )}
       {mode === "record" && <ObservationForm broker={b.id} close={() => setMode("")} />}

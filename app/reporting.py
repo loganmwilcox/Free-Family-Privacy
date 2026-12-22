@@ -69,7 +69,7 @@ def summary(db, profile, rows, days: int):
         "overdue": sum(t is not None and t <= at for t in due),
         "upcoming": sum(t is not None and at < t <= at + 7 * ops.DAY for t in due),
         "mail_pending": mail["waiting"] + mail["queued"],
-        "mail_attention": mail["attention"] + mail["undelivered"],
+        "mail_attention": mail["review"],
         "custom_open": sum(
             t["status"] != "closed" and t["category"] != "search_result" for t in targets
         ),

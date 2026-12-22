@@ -149,12 +149,24 @@ function App() {
       try {
         const s = await request<Session>("session");
         if (version !== generation.current || active.current) return;
-        if (s.user?.id !== userId) {
+        if (s.user?.id !== userId || s.user.csrf !== data?.user.csrf) {
           forget();
           setError("Session changed. Please sign in again.");
           return;
         }
-        if (!data?.profile.owner) await refresh(profileId);
+        if (!data?.profile.owner) {
+          await refresh(profileId);
+        } else {
+          const summary = await request<Pick<State, "profiles" | "household">>("household");
+          if (version !== generation.current || active.current) return;
+          if (!summary.profiles.some((p) => p.id === profileId && p.owner)) {
+            forget();
+            return;
+          }
+          setData((current) =>
+            current?.profile.id === profileId ? { ...current, ...summary } : current,
+          );
+        }
       } catch {
         if (version === generation.current && !active.current) {
           forget();
@@ -168,7 +180,7 @@ function App() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", validate);
     };
-  }, [userId, profileId]);
+  }, [userId, profileId, data?.user.csrf]);
   const brokerById = useMemo(() => new Map(data?.brokers.map((b) => [b.id, b])), [data?.brokers]);
   const brokerName = (id: string | null) => (id ? brokerById.get(id)?.name || id : "Household");
   if (enrolling)

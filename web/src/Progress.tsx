@@ -179,14 +179,14 @@ export function PeriodReport({ days, onDays }: { days: number; onDays: (n: numbe
   const { data, busy, change } = useHousehold();
   const [prepared, setPrepared] = useState<Prepared>();
   const [confirm, setConfirm] = useState(false);
-  const s = prepared?.summary;
+  const s = prepared?.summary.days === days ? prepared.summary : undefined;
   function download() {
-    if (!prepared) return;
+    if (!prepared || !s) return;
     const bytes = Uint8Array.from(atob(prepared.pdf), (c) => c.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "privacy-progress-" + days + "-days.pdf";
+    link.download = "privacy-progress-" + s.days + "-days.pdf";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setConfirm(false);
@@ -197,6 +197,7 @@ export function PeriodReport({ days, onDays }: { days: number; onDays: (n: numbe
       action={
         <Choice
           aria-label="Summary period"
+          disabled={busy}
           value={days}
           onChange={(e) => {
             onDays(Number(e.target.value));
@@ -241,7 +242,7 @@ export function PeriodReport({ days, onDays }: { days: number; onDays: (n: numbe
           <p>
             As of {timestamp(s.at)} · {data.demo ? "Synthetic data" : "One profile"}
           </p>
-          <div className="fields">
+          <div className="fields progress-counts">
             <Facts
               items={[
                 ["First recorded matches", s.first_seen],

@@ -190,25 +190,10 @@ def demo(request: Request, response: Response, db: Session = Depends(get_db, sco
     return auth.demo_login(request, response, db, user)
 
 
-@app.get("/api/state")
-def state(
-    request: Request,
-    profile_id: str | None = None,
-    vault: bool = False,
-    user: User = Depends(current_user),
-    db: Session = Depends(get_db, scope="function"),
-):
-    from app import cases
-
-    profiles = identity.visible_profiles(db, user)
-    profile = identity.access(db, user, profile_id or profiles[0]["id"])
-    pid = profile.id
-    owner = profile.owner_id == user.id
-    system = ops.installation(db)
-    rows = cases.case_states(db, profile, redacted=not owner)
+def case_counts(db, user, profiles):
     # Delegations allow case counts only. Never combine targets, mail, tasks or reports.
     household = []
-    if owner and len(profiles) > 1:
+    if len(profiles) > 1:
         from app.workflows.store import Case, File, dimensions
 
         for item in profiles:
@@ -227,6 +212,34 @@ def state(
                     "reappeared": stats["reappeared"],
                 }
             )
+    return household
+
+
+@app.get("/api/household")
+def household_summary(
+    user: User = Depends(current_user), db: Session = Depends(get_db, scope="function")
+):
+    profiles = identity.visible_profiles(db, user)
+    return {"profiles": profiles, "household": case_counts(db, user, profiles)}
+
+
+@app.get("/api/state")
+def state(
+    request: Request,
+    profile_id: str | None = None,
+    vault: bool = False,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    from app import cases
+
+    profiles = identity.visible_profiles(db, user)
+    profile = identity.access(db, user, profile_id or profiles[0]["id"])
+    pid = profile.id
+    owner = profile.owner_id == user.id
+    system = ops.installation(db)
+    rows = cases.case_states(db, profile, redacted=not owner)
+    household = case_counts(db, user, profiles) if owner else []
     summary = identity.profile_state(db, user, profile)
     summary["vault_loaded"] = owner and (vault or settings.demo)
     if not summary["vault_loaded"]:

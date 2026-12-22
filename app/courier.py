@@ -717,7 +717,12 @@ def claim(profile_id: str, at: int) -> dict | None:
             return None
         jurisdiction = plan.get("jurisdiction", "voluntary")
         remind_after = jurisdictions.get(jurisdiction).response_days * DAY
-        reachable = autopilot.allowed_routes(plan)
+        held = autopilot.held_brokers(db, profile_id)
+        reachable = {
+            key: candidate
+            for key, candidate in autopilot.allowed_routes(plan).items()
+            if not held.intersection(candidate.brokers)
+        }
         newer = aliased(Outreach)
         late = select(Outreach).where(
             ~select(newer.id)
@@ -744,13 +749,8 @@ def claim(profile_id: str, at: int) -> dict | None:
                 route = reachable.get(row.route_id)
                 if not route or autopilot.paused(db, route):
                     continue
-                if reminder or route.id not in plan["routes"]:
-                    from app.crypto import unseal
-
-                    if unseal(row.encrypted, row.context).get("scope") != autopilot.route_scope(
-                        route
-                    ):
-                        continue
+                if not autopilot.matches_scope(row, route):
+                    continue
                 person = autopilot.full_name(fields)
                 since = (
                     datetime.fromtimestamp(row.sent_at, UTC).strftime("%B %-d, %Y")
@@ -866,7 +866,8 @@ def _authorize_delivery(profile_id, job):
             or row.profile_id != profile_id
             or row.state != "sending"
             or row.claimed_at != job["claim"]
-            or row.route_id != route.id
+            or not autopilot.matches_scope(row, route)
+            or autopilot.held_brokers(db, profile_id, exclude=row.id).intersection(route.brokers)
             or not box
             or box.status != "ok"
             or box.revision != job["revision"]
@@ -1235,17 +1236,15 @@ def summarize(profile_id: str, *, transport=deliver) -> bool:
         [
             "Here is where your privacy requests stand.",
             "",
-            f"  {c['sent_ever']:>5}  requests sent in total",
-            f"  {c['settled']:>5}  brokers reported done or found nothing",
+            f"  {c['sent_ever']:>5}  requests with delivery attempts",
+            f"  {c['settled']:>5}  requests closed or reported settled",
             f"  {c['waiting']:>5}  waiting for an answer",
             f"  {c['queued']:>5}  queued",
-            f"  {c['attention']:>5}  need you",
+            f"  {c['review']:>5}  need review, including delivery problems",
             "",
             f"Quick opt-outs finished: {state['guided_done']} of {state['guided_total']}",
             "",
-            "Open Family Privacy to see the details."
-            if c["attention"] or state["guided_done"] < state["guided_total"]
-            else "Nothing needs your attention.",
+            "Open Family Privacy to review delivery status and any remaining tasks.",
             "",
         ]
     )

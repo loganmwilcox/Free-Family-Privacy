@@ -32,6 +32,7 @@ def installation(db: Session, *, lock=False, create=False) -> Installation:
 def guard(db, profile, broker_id=None, *, lock=True):
     from app.cases import scope
     from app.identity import Profile
+    from app.registry import HOLDS
 
     system = installation(db, lock=lock)
     if lock:
@@ -45,6 +46,8 @@ def guard(db, profile, broker_id=None, *, lock=True):
     ):
         raise HTTPException(409, "Processing is paused or consent is missing")
     paused = set(json.loads(system.paused))
+    if broker_id in HOLDS:
+        raise HTTPException(409, HOLDS[broker_id])
     if broker_id and paused.intersection(scope(broker_id)):
         raise HTTPException(409, "Broker processing is paused")
     return profile
@@ -139,6 +142,8 @@ def task(db, profile_id, kind, broker_id=None, case_id=None, due=None, reference
 
 
 def tasks(db, pid):
+    from app.registry import HOLDS
+
     return [
         dict(
             id=t.id,
@@ -148,7 +153,7 @@ def tasks(db, pid):
             created_at=t.created_at,
             due_at=t.due_at,
             status="done" if t.completed_at else "open",
-            detail=INSTRUCTIONS[t.reason],
+            detail=HOLDS.get(t.broker_id, INSTRUCTIONS[t.reason]),
         )
         for t in db.scalars(
             select(Task)

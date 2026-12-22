@@ -59,6 +59,24 @@ def test_selection():
     assert live_browser.select_record([p, p], p) is None
     assert live_browser.select_record([{"name": p["name"]}], p) is None
     assert live_browser.select_record([p | {"state": "MO"}], p) is None
+    shared = p | {"address": "11 Synthetic Road"}
+    assert live_browser.select_record([shared | {"state": "MO"}], shared) is None
+    assert live_browser.select_record([shared | {"address": "22 Synthetic Road"}], shared) is None
+
+
+def test_peopleconnect_is_login_only_across_products():
+    from app import routes
+
+    site = next(s for s in routes.guided() if s["id"] == RULE.site)
+    assert "sign-in" in site["note"]
+    assert RULE.goal == "verification_email" and RULE.confirmation is None
+    assert RULE.disclosures() == [
+        dict(host=host, fields=["email"], follow_up=False)
+        for host in ("suppression.peopleconnect.us", "suppression-api.peopleconnect.us")
+    ]
+    for brand in ("intelius", "truthfinder", "instantcheckmate", "ussearch"):
+        assert brand in visits.group(RULE.site)
+        assert brand not in visits.PROGRAMS or not visits.PROGRAMS[brand].qualified()
 
 
 @pytest.mark.skipif(not shutil.which("chromium"), reason="Requires Chromium")
@@ -213,7 +231,7 @@ def test_challenge_same_page(method):
 
     command = dict(program=rule.model_dump(mode="json"), watch=False)
     with sync_playwright() as api:
-        b = api.chromium.launch(executable_path=shutil.which("chromium"))
+        b = api.chromium.launch(executable_path=shutil.which("chromium"), args=live_browser.OFFLINE)
         visit = live_browser.Visit(b.new_context(), command, ask)
         if method == "owner":
             visit.attempts = 3
@@ -319,7 +337,7 @@ def test_redirect_search_choose_and_send():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
             executable_path=shutil.which("chromium"),
-            args=["--host-resolver-rules=MAP * ~NOTFOUND", "--no-proxy-server"],
+            args=live_browser.OFFLINE,
         )
         visit = live_browser.Visit(
             browser.new_context(offline=True),

@@ -46,6 +46,10 @@ class Route:
     rank: int
     filings: tuple[int, ...] = ()
 
+    def covers_target(self, site: str, group: set[str]) -> bool:
+        """Scope compatibility only. A contact is not evidence of equivalent action."""
+        return site in self.brokers and group.issuperset(self.brokers)
+
 
 def _related(mailbox: str, domains: list[str]) -> bool:
     host = mailbox.rpartition("@")[2]
@@ -144,6 +148,13 @@ def guided() -> tuple[dict, ...]:
             continue
         if not _safe(row["url"]):
             raise ValueError("Unsupported guided link")
+        if row["id"] == "intelius":
+            # The historical guide overstates shared coverage. The public
+            # first page establishes only a sign-in, with no brand receipts.
+            row = dict(
+                row,
+                note="The PeopleConnect email starts sign-in. Verify suppression for each listing and brand separately.",
+            )
         covers = [records[bid]["name"] for bid in row["covers"]]
         sites.append(
             {**row, "name": records[row["id"]]["name"], "covers_names": covers, "priority": True}

@@ -171,3 +171,90 @@ that the renderer sees only loopback and has no credentials. Removing the
 renderer must cause a refusal without a local browser launch. Test both the
 default setup and the optional profile before changing a database. In either
 case setup stops any running reviewed services before migration.
+
+## Post-merge route audit and replay
+
+Use only the synthetic checkout described above. The
+[results](../route-replay.md) distinguish fixture milestones from provider
+and live evidence. Keep the received evidence archive outside the checkout.
+Read its README, route notes, suggested patch and scripts before use. Never
+run retrieved code as part of the application or the weekly job.
+
+### Offline workflow review
+
+Use a private temporary directory. The author command forks a recipe to
+standard output, increments the revision and removes previous review dates
+and mail equivalence. Never place drafts in the release directory. The
+replay command accepts only named repository suites. It cannot run a
+supplied JSON program or make its result eligible for release.
+
+```sh
+umask 077
+scratch=$(mktemp -d)
+file=app/catalog/web/intelius.recipe.json
+.venv/bin/python -m tools.web_recipe schema > "$scratch/schema.json"
+.venv/bin/python -m tools.web_recipe validate "$file"
+.venv/bin/python -m tools.web_recipe explain "$file"
+.venv/bin/python -m tools.web_recipe author "$file" > "$scratch/draft.json"
+.venv/bin/python -m tools.web_recipe diff "$file" "$scratch/draft.json"
+.venv/bin/python -m tools.web_recipe replay login
+.venv/bin/python -m tools.web_recipe replay removal
+.venv/bin/python -m tools.web_recipe replay standing
+.venv/bin/pytest -q tests/test_route_evidence.py tests/test_route_audit.py tests/test_web_recipe.py
+.venv/bin/python -m app.registry --backlog > "$scratch/current.json"
+```
+
+For each change retain a previous public inventory privately and run
+`python -m tools.route_audit PREVIOUS.json CURRENT.json`. Review every
+changed product, including new scope metadata on the first comparison.
+The command fails on a lost step or qualification. A weekly test also
+checks each previously eligible product and capability individually.
+The release data and all operations remain unchanged by the comparison.
+
+The separate `python -m tools.health_diff EARLIER.json LATER.json` accepts
+offline snapshots of public facts, with a nonempty `rows` array. See
+`tools/health_diff.py` for the strict schema. Supply one unique site per
+snapshot, an ISO date, state and SHA-256 source fingerprint. Available
+records also require the reviewed destination fingerprint. Compare optional
+normalized hashes of redirects, contact, MX, required controls, binding
+agreements and receipt separately from advisory wording. Provider outages,
+access failures, missing records and stale observations are inconclusive.
+A changed public fact is a review item only. The comparator has no network
+access path, credentials, PR writer or installer. CI exercises simulated
+observations. Production retrieval and trust infrastructure remain pending.
+
+### Packaged renderer with controlled services
+
+Use a dedicated, empty project. If a development network requires a build
+CA, set `FP_BUILD_CA` to the trusted PEM bundle according to setup instructions.
+Leave certificate validation enabled. The test bridge requires an explicit
+test project name. The renderer connects only to its production Unix socket.
+The dispatcher, test TLS origins and mailbox are on the test host. The
+controlled relay resolves fixture addresses locally. Logical broker names
+in tests are never network destinations.
+
+```sh
+export CHROMIUM_PATH=/usr/bin/chromium
+export COMPOSE_PROJECT_NAME=fp-test-scoped
+./setup.sh --no-account
+docker compose run --rm --no-deps -T migrate alembic check
+docker compose exec -T renderer python -c 'import os,socket; assert os.getuid()==11001 and socket.if_nameindex()==[(1,"lo")] and not any(k.startswith("FP_") for k in os.environ)'
+docker compose exec -T executor python - < tests/renderer_smoke.py
+docker compose exec -T executor python - < tests/live_renderer_smoke.py
+FP_TEST_PACKAGED_RENDERER=1 .venv/bin/pytest -q -s tests/test_reviewed.py -k '32_target or test_journey or mcp_and_handoff or twenty or reviewed_mobile_plan'
+FP_TEST_PACKAGED_RENDERER=1 .venv/bin/pytest -q tests/test_removal_replay.py tests/test_standing.py
+./tools/backup.sh
+docker compose down
+```
+
+In a second, fresh project use
+`COMPOSE_PROJECT_NAME=fp-test-recovery ./tools/restore.sh ARCHIVE_BASENAME.fpb`
+with the encrypted synthetic archive. Confirm processing remains stopped,
+check the restored schema, then stop the recovery project. Never reuse a
+household project name. Run the mobile comparisons with
+`python web/tests/agent_journey.py --six-sites` followed by
+`python web/tests/agent_journey.py`. The six-site test excludes ThatsThem
+only to hold the workload constant. Neither changes runtime eligibility.
+The timers cover Playwright input operations, excluding separately counted
+terminal handoffs, worker waits, verification waits and the time a person
+would spend reading or deciding.

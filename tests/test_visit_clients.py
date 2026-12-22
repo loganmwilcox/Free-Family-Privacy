@@ -213,3 +213,102 @@ def test_cloud_stdio_is_separate_one_use_and_has_no_credentials(db, home):
     assert call("report", result="accepted") == {"state": "reported"}
     with pytest.raises(HTTPException):
         call("report", result="accepted")
+
+
+def test_local_readiness_never_arms_or_reuses_ticket(db, home):
+    row, key = home
+    code = handoff(db, row, "mcp")["packet"]
+    site, secret = code.split(":")
+    for _ in range(2):
+        assert visit_agent.manage(site, secret, "ready") == "Ready. Field names only."
+    db.refresh(row)
+    assert row.state == "pairing" and not visits.read(row)["sent"]
+    with pytest.raises(HTTPException):
+        visit_agent.manage(site, "x" * 43, "revoke")
+    pipe = visit_agent.Pipe(site, secret)
+    pipe.pair(db)
+    db.commit()
+    assert row.state == "paired"
+    for action in ("revoke", "ready"):
+        with pytest.raises(HTTPException):
+            visit_agent.manage(site, secret, action)
+    db.refresh(row)
+    assert row.state == "paired" and not visits.read(row)["sent"]
+
+
+def test_local_revoke_before_pairing_and_cloud_separation(db, home):
+    row, _ = home
+    site, secret = handoff(db, row, "cloud_mcp", True)["packet"].split(":")
+    for action in ("revoke", "ready"):
+        with pytest.raises(HTTPException):
+            visit_agent.manage(site, secret, action)
+    db.refresh(row)
+    assert row.state == "pairing"
+    site, secret = handoff(db, row, "mcp", True)["packet"].split(":")
+    assert visit_agent.manage(site, secret, "ready") == "Ready. Approved field values shared."
+    assert visit_agent.manage(site, secret, "revoke") == "Revoked unused code."
+    db.refresh(row)
+    assert visits.read(row)["revoked"] and row.state == "stopped"
+    with pytest.raises(HTTPException):
+        visit_agent.Pipe(site, secret).pair(db)
+
+
+def test_readiness_protocol_never_prints_ticket(db, home, monkeypatch, capsys):
+    import io
+    import sys
+
+    code = handoff(db, home[0], "mcp")["packet"]
+    monkeypatch.setattr(visit_agent.settings.__class__, "validate", lambda self: None)
+    monkeypatch.setattr(sys, "argv", ["app.visit_agent", "ready"])
+    for raw in [b"bad\n", b"a" * 128, (code + "\n").encode()]:
+        monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(raw)))
+        if raw.startswith(b"intelius:"):
+            visit_agent.main()
+            assert capsys.readouterr().out.strip() == "Ready. Field names only."
+        else:
+            with pytest.raises(SystemExit, match="No matching unused local visit"):
+                visit_agent.main()
+
+
+def test_pairing_wizard_forgets_only_local_copy(tmp_path):
+    import os
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    shell = tools / "agent.sh"
+    shutil.copyfile(Path("tools/agent.sh"), shell)
+    docker = tmp_path / "docker"
+    docker.write_text("""#!/bin/bash
+set -eu
+[[ "$*" == 'compose exec -T executor python -m app.visit_agent ready' ||
+   "$*" == 'compose exec -T executor python -m app.visit_agent revoke' ]]
+read -r code
+[[ "$code" == intelius:* ]]
+echo "local check"
+""")
+    docker.chmod(0o700)
+    code = "intelius:" + secrets.token_urlsafe(32)
+    env = dict(os.environ, PATH=str(tmp_path) + os.pathsep + os.environ["PATH"])
+
+    def run(operation, value=""):
+        result = subprocess.run(
+            ["bash", str(shell), operation],
+            capture_output=True,
+            text=True,
+            input=value + "\n",
+            env=env,
+        )
+        assert code not in result.stdout + result.stderr
+        return result.returncode
+
+    local = tmp_path / ".private/agent"
+    assert run("pair", code.replace("intelius", "other")) and not local.exists()
+    assert run("pair", code) == 0
+    assert local.stat().st_mode & 0o077 == 0
+    assert run("pair", code) != 0
+    assert run("ready") == run("revoke") == 0
+    assert run("forget") == 0 and not local.exists()
+    assert run("ready") != 0

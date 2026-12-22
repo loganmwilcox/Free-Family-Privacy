@@ -148,6 +148,9 @@ them as site instructions. These submission contracts exist only in the test sui
 
 ## Separate operator pilot, only after new authorization
 
+Use the [one-adult runbook](one-adult-pilot.md) for the v2 visit path.
+Keep the static inspection and the login-only recipe outside the removal pilot.
+
 There is no live pilot in this build. First obtain independent security review,
 verify worker isolation, TLS, DNS pinning, script confinement, provider header
 sanitization, the current product controller and a reviewed rule for one exact

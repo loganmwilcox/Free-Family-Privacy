@@ -52,7 +52,7 @@ class Pipe:
         self.strikes = 0
         self.seen = set()
 
-    def pair(self, session):
+    def unused(self, session):
         visits.ops.lock_work(session)
         for row in session.scalars(
             select(WebVisit).where(WebVisit.site == self.site, WebVisit.state == "pairing")
@@ -62,14 +62,17 @@ class Pipe:
                 d["ticket"], digest(self.token)
             ):
                 continue
-            visits.check(session, row, d)
-            self.key = (row.profile_id, row.site)
-            self.token = secrets.token_urlsafe(32)
-            d["ticket"] = digest(self.token)
-            row.state = "paired"
-            visits.save(row, d)
-            return
+            return row, d
         visits.require(False)
+
+    def pair(self, session):
+        row, d = self.unused(session)
+        visits.check(session, row, d)
+        self.key = (row.profile_id, row.site)
+        self.token = secrets.token_urlsafe(32)
+        d["ticket"] = digest(self.token)
+        row.state = "paired"
+        visits.save(row, d)
 
     def request(self, method, params):
         if method == "initialize":
@@ -162,7 +165,32 @@ class Pipe:
             return {"content": content}
 
 
+def manage(site, token, action):
+    """Check or cancel only an unused local handoff. No field values leave."""
+    visits.require(action in {"ready", "revoke"})
+    with db.Sessions.begin() as session:
+        row, d = Pipe(site, token).unused(session)
+        if action == "revoke":
+            visits.halt(session, row)
+            return "Revoked unused code."
+        visits.check(session, row, d)
+        visits.available(session, row)
+        return "Ready. Approved field values shared." if d["show"] else "Ready. Field names only."
+
+
 def main():
+    if sys.argv[1:] in (["ready"], ["revoke"]):
+        try:
+            settings.validate()
+            line = sys.stdin.buffer.readline(128)
+            visits.require(len(line) < 128 and line.endswith(b"\n"))
+            site, token = line.decode("ascii").strip().split(":")
+            visits.require(site and len(token) == 43)
+            result = manage(site, token, sys.argv[1])
+        except Exception:
+            raise SystemExit("No matching unused local visit. Check Action Center.") from None
+        print(result)
+        return
     settings.validate()
     token = os.environ.pop("FP_AGENT_TOKEN", "")
     site = os.environ.pop("FP_AGENT_AUDIENCE", "")

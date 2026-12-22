@@ -13,6 +13,13 @@ What works today, how it was shown, and what is missing. The 0.5.0 baseline is p
 
 ## Development since 0.5.0
 
+The [post-merge replay report](route-replay.md) records primary-product
+fallback checks at proposal and dispatch, partial-reply handling, the
+two-browser controlled removal and the separate emailed-form replays.
+The [route inventory](brokers/route-evidence.md) tracks the 20 research
+leads. Owner-qualified removal revisions, live submissions, authenticated
+live confirmations and observed live absences all remain zero.
+
 The [live check](brokers/live.md) covers the 20 explicit guided entries. One partial
 PeopleConnect flow reaches an email request in offline Chromium replay. No real
 submission or authenticated continuation has been attempted. New recipes use

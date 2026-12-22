@@ -375,7 +375,36 @@ def standing(db: Session, profile: Profile) -> tuple[dict, list[dict], str]:
         raise HTTPException(409, "Review this mailbox connection and approve the letter again.")
     if digest(fields, sender, plan) != plan["digest"]:
         raise HTTPException(409, "Your details changed. Review Autopilot before it continues.")
+    if plan.get("fallback_active"):
+        # An approved mail plan can outlive an individual visit (e.g. a budget edit).
+        plan["fallback_active"] = [
+            site
+            for site in plan["fallback_active"]
+            if _live_fallback(db, profile.id, site, plan["web"].get(site))
+        ]
     return plan, fields, sender
+
+
+def _live_fallback(db, pid, site, entry):
+    from app import visits
+
+    row = db.get(visits.WebVisit, (pid, site), populate_existing=True)
+    if not entry or not row or row.state != "email_fallback":
+        return False
+    d = visits.read(row)
+    if (
+        d["mode"] != "standing"
+        or d["sent"]
+        or d["phase"] != "remove"
+        or d["digest"] != entry["digest"]
+        or d["values"] != entry["details"]
+    ):
+        return False
+    try:
+        visits.check(db, row, d)
+    except HTTPException:
+        return False
+    return True
 
 
 def route_scope(route: routes.Route) -> str:
@@ -383,10 +412,27 @@ def route_scope(route: routes.Route) -> str:
     return hashlib.sha256(json.dumps(facts).encode()).hexdigest()
 
 
+def _fallback(site, rule, route):
+    from app.visits import group
+
+    if (
+        route
+        and rule
+        and rule.site == site
+        and rule.goal == "removal"
+        and route.covers_target(site, group(site))
+        and rule.mail_scope == route_scope(route)
+    ):
+        return dict(
+            id=route.id, mailbox=route.mailbox, scope=rule.mail_scope, names=list(route.names)
+        )
+    return None
+
+
 def allowed_routes(plan: dict) -> dict[str, routes.Route]:
     """Approved mailboxes that still ship. New ones join only with the adult's opt-in."""
     known = set(plan["routes"])
-    from app.visits import group
+    from app.visits import PROGRAMS, group
 
     covered = {bid for site in plan.get("web", {}) for bid in group(site)}
     if plan.get("pilot") is not None:
@@ -399,27 +445,45 @@ def allowed_routes(plan: dict) -> dict[str, routes.Route]:
             and route.filings
             and plan["scope"].get(key) == route_scope(route)
         }
-    fallbacks = {
-        entry["fallback"]["id"]: entry["fallback"]["scope"]
-        for site, entry in plan.get("web", {}).items()
-        if site in plan.get("fallback_active", []) and entry.get("fallback")
-    }
+    # Re-evaluate the target, including for a validly sealed pre-fix plan.
+    fallbacks = set()
+    reserved = set()
+    for site, entry in plan.get("web", {}).items():
+        saved = entry.get("fallback")
+        if not saved:
+            continue
+        key = saved["id"]
+        reserved.add(key)
+        rule = PROGRAMS.get(site)
+        if (
+            site in plan.get("fallback_active", [])
+            and rule
+            and rule.digest == entry["digest"]
+            and rule.qualified()
+            and saved == _fallback(site, rule, routes.book().get(key))
+        ):
+            fallbacks.add(key)
     existing = set(plan.get("existing", []))
     scopes = plan.get("scope", {})
     return {
         key: route
         for key, route in routes.book().items()
-        if (
-            key in fallbacks
-            and fallbacks[key] == route_scope(route)
-            and route.group in plan["groups"]
-        )
-        or not covered.intersection(route.brokers)
-        and route.group in plan["groups"]
-        and (key in known or plan["include_new"])
+        if route.group in plan["groups"]
         and (
-            scopes.get(key) == route_scope(route)
-            or (key not in known and key not in scopes and not existing.intersection(route.brokers))
+            key in fallbacks
+            or (
+                key not in reserved
+                and not covered.intersection(route.brokers)
+                and (key in known or plan["include_new"])
+                and (
+                    scopes.get(key) == route_scope(route)
+                    or (
+                        key not in known
+                        and key not in scopes
+                        and not existing.intersection(route.brokers)
+                    )
+                )
+            )
         )
     }
 
@@ -536,6 +600,21 @@ def note_reply(
         "acknowledged": "acknowledged",
     }[category]
     details = unseal(row.encrypted, row.context)
+    # A mailbox-level claim has no per-product proof. Keep the original report
+    # sealed, but never settle every sibling from one unscoped reply.
+    previous = details.get("reply") or {}
+    disputed = details.get("disputed") or previous.get("action_type") in (
+        "partial",
+        "scope_review",
+    )
+    if disputed and row.state == "needs_you" and outcome == "acknowledged":
+        return False
+    if outcome in ("done", "no_record") and (len(details["brokers"]) > 1 or disputed):
+        outcome = "needs_you"
+        action_type = "scope_review"
+    if disputed or action_type in ("partial", "scope_review"):
+        # A later question or refusal replaces the shown reply, never this fact.
+        details["disputed"] = True
     reply_record: dict = {"from": sender, "category": category, "at": at}
     if summary:
         reply_record["summary"] = summary[:240]
@@ -909,23 +988,25 @@ def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dic
                 binding(db, profile.id, details)
             fallback = next(
                 (
-                    routes.book()[key]
+                    candidate
                     for key in plan["routes"]
-                    if set(routes.book()[key].brokers) <= visits.group(site)
+                    if rule.mail_scope
+                    if (candidate := _fallback(site, rule, routes.book()[key]))
                 ),
                 None,
             )
             plan["web"][site] = dict(
-                fallback=dict(id=fallback.id, mailbox=fallback.mailbox, scope=route_scope(fallback))
-                if fallback
-                else None,
+                fallback=fallback,
                 details=details,
+                disclosures=rule.disclosures(),
                 digest=rule.digest,
                 hosts=list(rule.hosts),
                 terms=rule.terms,
                 model=model.revision if body.challenge_help else None,
                 provider=model.provider if body.challenge_help else None,
-                sender=rule.confirmation.sender if rule.confirmation else None,
+                sender=(rule.confirmation.sender_address or rule.confirmation.sender)
+                if rule.confirmation
+                else None,
             )
         plan["routes"] = [
             key for key in plan["routes"] if not covered.intersection(routes.book()[key].brokers)

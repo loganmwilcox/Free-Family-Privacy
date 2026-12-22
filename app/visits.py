@@ -1,9 +1,11 @@
 """Trusted opt-out authority. No transaction spans browser or network I/O."""
 
 import base64
+import hashlib
 import json
 import secrets
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
@@ -126,11 +128,14 @@ def values(profile, program):
     for kind in program.fields:
         matches = [f["value"] for f in fields if f["kind"] == kind]
         require(len(matches) == 1)
+        if kind == "profile_url":
+            require(program.accepts_listing(matches[0]))
         result[kind] = matches[0]
     return result
 
 
 def scope(db, p, recipe):
+    require(recipe.active())
     for bid in group(recipe.site):
         p = ops.guard(db, p, bid)
     require(not settings.demo and not p.synthetic)
@@ -163,16 +168,18 @@ def approve(db, p, rule, details, *, mode="qualification", days=1, interval=90, 
     require(scope(db, p, rule) == details and (mode == "qualification" or rule.qualified()))
     row = db.get(WebVisit, (p.id, rule.site), populate_existing=True)
     require(not row or row.state not in HOLD)
-    if not row:
-        row = WebVisit(profile_id=p.id, site=rule.site)
-        db.add(row)
-    else:
-        attention(db, row, read(row))
+    # Resolve the mailbox before adding a new visit. A lookup can autoflush
+    # an incomplete row when this is the first approval for the product.
     box = None
     if rule.confirmation:
         from app.visit_mail import binding
 
         box = binding(db, p.id, details)
+    if not row:
+        row = WebVisit(profile_id=p.id, site=rule.site)
+        db.add(row)
+    else:
+        attention(db, row, read(row))
     old = read(row) if row.encrypted else {}
     row.state = "armed" if mode == "qualification" else "queued"
     row.until = now()
@@ -215,10 +222,19 @@ def claim(db, key):
     if d["phase"] == "confirm":
         link = transient(row).get("link")
         c = rule.confirmation
-        require(link and c.accepts(link))
-        rule = rule.model_copy(
-            update=dict(start=link, steps=c.steps(), success=c.success, absent="", terms="")
+        require(
+            link
+            and c.accepts(link)
+            and d.get("used_links")
+            and hashlib.sha256(link.encode()).hexdigest() == d["used_links"][-1]
         )
+        rule = rule.model_copy(
+            update=dict(
+                start=link, hosts=(c.host,), steps=c.steps(), success=c.success, absent="", terms=""
+            )
+        )
+        d["opened"] = False
+        audit(db, d["owner"], row.profile_id, "web.confirm_intent", row.site)
         row.transient = None
     row.state = "running"
     row.until = now() + LEASE
@@ -238,6 +254,7 @@ def claim(db, key):
     save(row, d)
     return d["proof"], dict(
         program=rule.model_dump(mode="json"),
+        confirming=d["phase"] == "confirm",
         storage=storage,
         watch=d["mode"] == "qualification",
         observe=d["phase"] == "recheck" and not d["clear"],
@@ -256,7 +273,11 @@ def current(db, key, proof):
     if d["phase"] == "confirm":
         rule = rule.model_copy(
             update=dict(
-                steps=rule.confirmation.steps(), success=rule.confirmation.success, absent=""
+                hosts=(rule.confirmation.host,),
+                steps=rule.confirmation.steps(),
+                success=rule.confirmation.success,
+                absent="",
+                terms="",
             )
         )
     return row, d, rule
@@ -269,16 +290,64 @@ def resource(rule: Recipe, d, request):
     require(allowed(url, rule.hosts) and method in ("GET", "POST", "OPTIONS", "HEAD"))
     d["visits"] += 1
     require(d["visits"] <= 500)
+    if step.get:
+        # A query can itself disclose identity. Admit it once, with no
+        # additional keys or redirected search and no client-supplied referrer.
+        require(method == "GET" and not request["body"])
+        target, sep, query = url.partition("?")
+        if d["step"] in d["written"]:
+            # The results page may load its own assets. No second search and no query.
+            require(target != step.get and not sep and "#" not in url)
+            request.get("headers", {}).pop("referer", None)
+            return
+        require(target == step.get and sep and "#" not in query)
+        fields = [(k, d["values"][v]) for k, v in step.form_fields.items()]
+        require(sorted(parse_qsl(query, keep_blank_values=True)) == sorted(fields))
+        request["url"] = step.get + "?" + urlencode(fields)
+        request.get("headers", {}).pop("referer", None)
+        d["written"].append(d["step"])
+        return
+    if d["phase"] == "confirm":
+        # One exact GET, then at most the separately reviewed form POST.
+        # Never forward the URL token as a Referer.
+        request.get("headers", {}).pop("referer", None)
+        if method == "GET":
+            require(
+                d["step"] == 0
+                and not d["opened"]
+                and rule.confirmation.accepts(url)
+                and hashlib.sha256(url.encode()).hexdigest() == d["used_links"][-1]
+            )
+            d["opened"] = True
+        else:
+            require(d["opened"] and method == "POST")
     if method == "POST":
         require(
             url == step.post and d["step"] not in d["written"] and (not step.submit or d["sent"])
         )
+        raw = base64.b64decode(request["body"], validate=True)
+        require(len(raw) <= 16384)
         if step.json_fields:
-            body = json.loads(base64.b64decode(request["body"], validate=True))
+            body = json.loads(raw)
             require(body == {k: d["values"][v] for k, v in step.json_fields.items()})
             request["body"] = base64.b64encode(
                 json.dumps(body, separators=(",", ":")).encode()
             ).decode()
+        elif step.form_fields:
+            mime = request.get("headers", {}).get("content-type", "").split(";")[0].lower()
+            require(mime == "application/x-www-form-urlencoded")
+            pairs = parse_qsl(
+                raw.decode("ascii"),
+                keep_blank_values=True,
+                strict_parsing=True,
+                errors="strict",
+                max_num_fields=16,
+            )
+            expected = [(k, d["values"][v]) for k, v in step.form_fields.items()]
+            require(sorted(pairs) == sorted(expected))
+            request["body"] = base64.b64encode(urlencode(expected).encode()).decode()
+        else:
+            require(not raw)
         d["written"].append(d["step"])
     else:
         require(not request["body"])
@@ -298,14 +367,26 @@ def email_fallback(db, row, d):
     fallback = web.get("fallback")
     if not fallback or web["digest"] != d["digest"] or web["details"] != d["values"]:
         return False
-    plan.setdefault("fallback_active", []).append(row.site)
+    plan["fallback_active"] = sorted({*plan.get("fallback_active", []), row.site})
     route = autopilot.allowed_routes(plan).get(fallback["id"])
     if not route or autopilot.paused(db, route):
         return False
-    db.get(autopilot.Grant, p.id).encrypted = seal(plan, f"grant:{p.id}")
+    refused = row.state
     row.state = "email_fallback"
     db.flush()
     autopilot.enqueue(db, p, plan, now())
+    if not db.scalar(
+        select(autopilot.Outreach.id).where(
+            autopilot.Outreach.profile_id == p.id,
+            autopilot.Outreach.route_id == route.id,
+            autopilot.Outreach.state == "queued",
+        )
+    ):
+        # A hold or an earlier request suppressed the letter. Keep the refusal
+        # with the owner. Never show an email that nobody will send.
+        row.state = refused
+        return False
+    db.get(autopilot.Grant, p.id).encrypted = seal(plan, f"grant:{p.id}")
     return True
 
 
@@ -318,14 +399,24 @@ def finish(db, row, d, rule, msg):
             and d["step"] == len(rule.steps) - 1
             and outcome == ("submitted" if rule.goal == "removal" else rule.goal)
         )
-        require(all(i in d["written"] for i, s in enumerate(rule.steps) if s.submit and s.post))
+        require(all(i in d["written"] for i, s in enumerate(rule.steps) if s.post or s.get))
+        if d["phase"] == "confirm":
+            require(d["opened"])
     elif d["sent"]:
         outcome = "uncertain"
     elif outcome == "absent":
-        require(rule.absent)
+        # An empty form page is not a search result.
+        require(
+            rule.absent
+            and all(
+                i in d["written"]
+                for i, s in enumerate(rule.steps)
+                if s.action == "search" and (s.get or s.post)
+            )
+        )
     row.storage = None
     continuation = outcome == "verification_email" or (
-        outcome == "submitted" and rule.confirmation and d["phase"] == "remove"
+        outcome == "submitted" and rule.confirmation and d["phase"] != "confirm"
     )
     if continuation and msg.get("storage"):
         require(len(json.dumps(msg["storage"])) <= 524288)
@@ -380,6 +471,15 @@ def handle(db, key, proof, msg):
         step = rule.steps[i]
         if step.action != "goto":
             require(allowed(msg["url"], [step.host]))
+            if d["phase"] == "confirm" and step.action != "expect":
+                require(
+                    d["opened"]
+                    and hashlib.sha256(msg["url"].encode()).hexdigest() == d["used_links"][-1]
+                )
+        if d["phase"] == "confirm" and step.post:
+            audit(db, d["owner"], row.profile_id, "web.confirm_form_intent", row.site)
+        if step.action == "search":
+            audit(db, d["owner"], row.profile_id, "web.search_intent", row.site)
         d["step"] = i
         if step.submit:
             require(not d["sent"] and (d["phase"] != "recheck" or d["clear"]))
@@ -387,7 +487,7 @@ def handle(db, key, proof, msg):
                 from app.visit_mail import binding
 
                 box = binding(db, row.profile_id, d["values"])
-                require(box["revision"] == d["box"]["revision"])
+                require(all(box[k] == d["box"][k] for k in ("revision", "validity")))
                 d["box"] = box
             row.state = "admitted"
             d.update(sent=True, admitted=now())
@@ -577,12 +677,13 @@ def status(
                 else None,
                 digest=rule.digest,
                 needed=rule.fields,
+                disclosures=rule.disclosures(),
                 details=details,
                 state=row.state if row else "idle",
                 mode=d.get("mode"),
                 expires=d.get("expires"),
                 due=row.until if row else None,
-                links=transient(row).get("links", []) if row and row.state == "mail_review" else [],
+                deadline=d.get("deadline"),
                 confirmation=rule.confirmation.model_dump() if rule.confirmation else None,
                 step=d.get("step", -1) + 1,
                 attempt=d.get("id"),

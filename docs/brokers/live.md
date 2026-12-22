@@ -6,6 +6,12 @@ A proxy refusal happens before TLS to the broker. It says nothing about
 what the broker serves on a home connection. We did not infer fields,
 CAPTCHAs or receipts for unreachable sites.
 
+This table records the earlier network sample. The separate
+[route evidence review](route-evidence.md) has 16 browser-policy refusals,
+one network failure and three rendered pages on the same date. The two
+samples overlap. Neither establishes the frequency of challenges or a live
+removal. See the [controlled results](../route-replay.md).
+
 | Public route | Removal status | Evidence |
 | --- | --- | --- |
 | `https://www.fastpeoplesearch.com/removal` | Blocked | Proxy refused HTTPS CONNECT with 403 |
@@ -63,7 +69,10 @@ This replay establishes the shape of the first step only.
 
 For a complete removal recipe only, review the redacted passing JSON and merge
 it as `app/catalog/web/SITE.result.json` beside the exact recipe. A matching
-digest, site, final step, owner run and submission signal are required. No
+digest, site, final step, owner run and terminal signal are required. A
+confirmation workflow requires the final confirmed signal, exact sender and
+instruction, a dated review window and an admitted removal POST. See the
+[one-adult pilot](../operations/one-adult-pilot.md). No
 household runs qualification to turn on a released recipe.
 
 ### Security review
@@ -101,11 +110,13 @@ sends an account verification link, which stays with the owner.
 holds. A refusal before admission can activate only a previously displayed
 mailbox in the same letter plan. Otherwise use the guided link. The courier
 checks the dedicated mailbox revision and UID validity, one pending request,
-precise sender domain, recipient, subject, date window, receiver authentication
+exact sender address and domain for a qualified route, recipient, subject, date window, receiver authentication
 and one matching HTTPS link. Provider authentication results rely on the
 provider stripping forged headers. Multiple verdict headers or ambiguous links
 require owner review. Links are encrypted separately from the grant and omitted
-from backups. Check sender and destination before opening any held link.
+from backups. Held links stay out of the dashboard. Reconcile in the original
+mailbox without opening an unverified link. A second form must match the
+approved listing, target, control, inputs and receipt before it can complete.
 
 A confirmation claim consumes the link before navigation. Losing the browser
 after that leaves a hold. A scheduled check can send another request only
@@ -122,7 +133,14 @@ dashboard open and clear the clipboard. Do not paste a pairing code into a
 chat, issue or website.
 
 * **Local agent.** Choose the local MCP option. On the household computer run
-  `bash tools/agent.sh connect` and paste the one-time code at the hidden prompt.
+  `bash tools/agent.sh pair` and paste the one-time code at the hidden prompt.
+  This guided option checks readiness before saving. The original
+  `connect` command remains available. Use `bash tools/agent.sh ready` to
+  recheck an unused local code and its disclosure mode without starting work.
+  Cancel an unused local code with `bash tools/agent.sh revoke`.
+  After connection the ticket rotates. Use the agent's stop tool or
+  **Stop and revoke** on the dashboard. A consumed code cannot stop a session.
+  See the [least-privilege instructions](../agents/family-privacy/SKILL.md).
   Configure your MCP client to run `bash /absolute/path/to/tools/agent.sh recipe`
   over stdio. Ask it to advance the approved visit. It can poll progress, respond
   to a challenge, accept a preapproved label or stop. It receives field names
@@ -140,7 +158,8 @@ chat, issue or website.
   and record its response on the same dashboard panel. There is no hosted
   MCP endpoint or provider-specific browser API integration.
 
-Use `bash tools/agent.sh forget` after pairing. Only one pairing file is used
+Use `bash tools/agent.sh forget` once the client has connected or the unused
+code has been revoked. This only deletes the local copy. Only one pairing file is used
 per install. Aim client settings at the same trusted computer. Keep Docker,
 shell, passwords and mailbox access outside the agent's tool permissions.
 

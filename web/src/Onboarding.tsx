@@ -301,7 +301,8 @@ type Preview = {
     {
       details: Record<string, string>;
       hosts: string[];
-      fallback?: { mailbox: string };
+      disclosures: { host: string; fields: string[]; follow_up: boolean }[];
+      fallback?: { mailbox: string; names: string[] };
       terms: string;
       provider?: string;
       sender?: string;
@@ -581,6 +582,12 @@ export function Approval({ pilot, reload }: StepProps) {
                 <section key={site}>
                   <h3>{site}</h3>
                   <p>Scripts can read the form. Hosts include {v.hosts.join(", ")}.</p>
+                  {v.disclosures.map((step, index) => (
+                    <p key={index}>
+                      {step.follow_up ? "After email verification" : "Form"} · {step.host} ·{" "}
+                      {step.fields.length ? step.fields.map(title).join(", ") : "Open one link"}
+                    </p>
+                  ))}
                   <p>
                     {Object.entries(v.details)
                       .map(([k, value]) => title(k) + " · " + value)
@@ -593,7 +600,9 @@ export function Approval({ pilot, reload }: StepProps) {
                       ? "Send challenge images to " + v.provider
                       : "Ask me for unresolved challenges."}{" "}
                     {v.fallback &&
-                      "If refused before submission, send the reviewed letter to " +
+                      "If refused before submission, send the reviewed letter for " +
+                        v.fallback.names.join(", ") +
+                        " to " +
                         v.fallback.mailbox +
                         ". "}
                     {v.sender && "Open verified removal links from " + v.sender + "."}

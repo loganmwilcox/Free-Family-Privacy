@@ -13,7 +13,7 @@ COMPOSE_PROFILES=autopilot,backup
 
 Sending a broker request requires an adult to connect a mailbox and approve a letter in the app.
 
-**After upgrading**, review and approve again. Earlier grants do not bind the mailbox connection revision. Even a replacement connection with the same email address needs a new approval. For recurring requests the review shows the repeat interval and whether future contacts can join. Future additions default to off. Even with that permission, changed contacts for known brands and changed membership are held. An unsent legacy retry requires a current approval for the same destination and brands.
+**After upgrading**, review older grants that lack a mailbox connection revision. Those grants and replacement connections need new approval, even with the same email address. Unchanged current grants keep their authority. For recurring requests the review shows the repeat interval and whether future contacts can join. Future additions default to off. Even with that permission, changed contacts for known brands and changed membership are held. An unsent legacy retry requires a current approval for the same destination and brands.
 
 The courier records intent, checks the current approval again after SMTP login and checks before sending message data. A lost acknowledgment, crash after intent or unexpected acceptance code blocks automatic repeats, including overlapping addresses. Check older cycles in **Needs you** and reconcile the original with your sent mailbox before marking it handled. Attempted, resolved and broker-reported counts never establish public absence. Discovery and monitoring tasks cannot enroll an adult in email. See [privacy operations](privacy-operations.md).
 
@@ -35,9 +35,22 @@ Start with [guided setup](../privacy/onboarding.md). Choose up to three regulato
 
 ## How replies are matched
 
+An email fallback must appear in the combined preview with its recipient
+and products. The mail route must include the requested site, remain inside
+its approved group and have separately reviewed evidence of the same action.
+An old approval, changed contact, sibling-only route or a possible web send
+cannot activate it. No bundled removal meets the qualification today. Changes
+to the mail budget alone preserve unchanged visit authority.
+
 A reply is matched by its `FP-` reference. If a ticketing system removed the reference, the app accepts the broker's own domain only when your mail provider recorded a DMARC or DKIM pass for it. Spam is matched by reference only. Mail that matches nothing is ignored.
 
 If a reply was sorted wrongly, choose **Not settled** on a finished request. It waits for an answer again.
+
+Partial replies and claims covering an unclear product at a shared mailbox
+go to **Needs you**. Check the original message and record the result for
+the named listing only. Keep siblings open. A portal referral or a question
+does not authorize an additional send. For uncertain browser attempts follow
+the [reconciliation procedure](one-adult-pilot.md#reconcile-before-retrying).
 
 ## Alerts
 

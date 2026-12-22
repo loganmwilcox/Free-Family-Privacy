@@ -4,6 +4,40 @@ This is the security design. It specifies boundaries and abuse tests. A control 
 
 ## Standing opt-outs and qualification
 
+A directory entry establishes a potential contact only. A fallback needs
+independent evidence for the same operation in the reviewed recipe and an
+approved letter. Require the requested primary product and no product outside
+the approved and current group. Pin the mailbox, filings, products and letter
+version. Repeat these checks on stored plans and recheck the original web
+authority at courier claim and before DATA. Never send after web admission,
+on a changed destination or on a revoked grant. A partial or shared response
+cannot settle other listings. A reply cannot authorize another channel.
+
+Treat a removal email that opens a form as a separate effect. Bind its one-use
+navigation, approved listing, fields, exact POST and positive receipt to the
+same unexpired request and mailbox. Reject sign-in and recovery mail, ambiguous
+or delayed links and changed UID validity. Commit intent before each write.
+A lost response holds the case. Keep browser state and bearer links inside
+the original grant and out of backups, logs and model messages. A fixture can
+exercise these paths without granting a release recipe any new authority.
+
+Keep route comparisons read-only and offline. An observation, guide, candidate
+mailbox or local replay cannot install a recipe or qualify a recipient. An
+expired review or a local disable marker blocks both qualification and standing
+work, including in-flight effects. Check the exact search method, destination
+and outbound fields, and retain stable per-grant isolation when prioritizing
+pending confirmations across adults. Never use shared group membership as
+evidence that one product's result applies to another.
+
+Read agreements with block boundaries intact, in both the page source and its
+rendered layout. A blocked third-party beacon, frame or picture has disclosed
+nothing and cannot decide an outcome. A blocked main navigation or a write to
+an approved host outside the contract stops the visit. A fallback is active
+only while a letter is actually queued. A disputed product claim stays disputed
+through later replies. An exported packet carries only the fields its own steps
+use. An absence needs the approved search. Launch every renderer without name
+resolution or a proxy, because interception does not cover preconnects.
+
 These rules supersede the historical worker limits below for versioned opt-out
 recipes. The owner approves their own identity, exact fields, site and script
 hosts, terms, cadence and any model or external browser disclosure. The grant
@@ -136,6 +170,13 @@ read and a bounded report. Disclosure creates a durable hold. The 15-minute
 deadline stops further app access. It cannot recall copied details or force a
 provider to discard them. Never include dashboard tokens, passwords or inbox
 access in an external packet.
+
+The local pairing wizard may check a still-unused local code without consuming
+it or starting work. Return only readiness and the disclosure mode. Only a
+matching unused local code can revoke through the wizard. After rotation use
+the live client's stop tool or the owner's dashboard. Forgetting a file has
+no server-side effect. Never accept cloud codes on the local readiness path
+or print a credential, target, identity value or mailbox detail.
 
 ## Loopback household mode
 

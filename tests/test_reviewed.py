@@ -6,8 +6,6 @@ import re
 import shutil
 import socket
 import ssl
-import subprocess
-import sys
 from datetime import UTC, datetime, timedelta
 from email.utils import formatdate
 from urllib.parse import parse_qs, parse_qsl, urlsplit
@@ -23,6 +21,7 @@ from app.config import settings
 from app.crypto import seal
 from app.db import now
 from app.workflows import reviewed
+from tests import renderer_pipe
 from tests import test_agent_browser as fixtures
 from tests.mailserver import MailServer, certificate
 from tests.test_agent_browser import BROKERS, EMAIL
@@ -136,20 +135,18 @@ def controlled(home, site, db, tmp_path, monkeypatch):
 
     def connect(path, uid):
         assert path == executor.RENDER and uid == 11001
-        parent, child = socket.socketpair()
-        with child:
-            processes.append(
-                subprocess.Popen(
-                    [sys.executable, "-m", "tests.reviewed_pipe", str(child.fileno())],
-                    pass_fds=(child.fileno(),),
-                )
-            )
-        return parent
+        return renderer_pipe.open_renderer(processes)
 
     monkeypatch.setattr(executor, "connect", connect)
     monkeypatch.setattr(executor, "document", fetch)
 
-    def make(dispatcher):
+    def make(dispatcher, *, inspect_dom=False):
+        # Keep parser-only jobs and direct DOM injection inside the local
+        # fixture. The packaged worker has no command for either operation.
+        if renderer_pipe.packaged() and not inspect_dom:
+            worker = executor.PrivateBrowser(dispatcher)
+            workers.append(worker)
+            return worker
         worker = ReviewedBrowser(
             dispatcher,
             lambda method, url, body: fetch(
@@ -176,7 +173,9 @@ def controlled(home, site, db, tmp_path, monkeypatch):
 
     yield make, start, server
     for browser in workers:
-        if browser.browser and browser.browser.is_connected():
+        if isinstance(browser, executor.PrivateBrowser) or (
+            browser.browser and browser.browser.is_connected()
+        ):
             browser.close()
     for process in processes:
         assert process.wait(timeout=12) == 0
@@ -416,6 +415,10 @@ def test_link_correlation_and_crash(controlled, home, site, monkeypatch):
 
 @pytest.fixture
 def twenty(controlled, home, site):
+    return selected_sites(controlled, home, site, 20)
+
+
+def selected_sites(controlled, home, site, count):
     """Test-only rules for exact release routes, using the production resolver."""
     from app import routes
 
@@ -463,13 +466,47 @@ def twenty(controlled, home, site):
             continue
         site.pages[path] = FORM
         extra.append(bid)
-        if len(extra) == 16:
+        if len(extra) == count - 4:
             break
-    assert len(extra) == 16
+    assert len(extra) == count - 4
     assert work.destinations() == routes_before
     home.confirm(*extra)
     selected = BROKERS[:4] + extra
     return selected
+
+
+def test_32_target_limit_and_separate_remainder(controlled, home, site, monkeypatch):
+    _, start, server = controlled
+    selected = selected_sites(controlled, home, site, 33)
+    rejected = home.preview(ids=selected, method="builtin", mode="bounded")
+    assert rejected.status_code == 422
+    assert not home.status()["tasks"] and not site.posts()
+    at = now()
+    grant = start(selected[:32], "bounded")
+    assert grant["sessions"] == [16, 16] and grant["expires"] <= now() + 1800
+    executor.cycle(executor.PrivateBrowser)
+    assert len(site.posts()) == len({host for _, host, _, _ in site.posts()}) == 32
+    assert all(
+        host != urlsplit(reviewed.REVIEWED[selected[-1]].origin).hostname
+        for _, host, _, _ in site.seen
+    )
+    assert [(c["claims"], c["budget"]) for c in home.status()["session"]["sessions"]] == [
+        (16, 32),
+        (16, 32),
+    ]
+    # The last request needs a separate preview and approval. Preview has no side effect.
+    assert home.preview(ids=selected[32:], method="builtin", mode="bounded").is_success
+    assert not home.status()["tasks"]
+    later = at + 3600
+    for module in (courier, followups, database):
+        monkeypatch.setattr(module, "now", lambda: later)
+    server.receive(message(later - 10))
+    server.receive(message(later - 10))
+    assert courier.poll_removals(home.profile.id) == 1
+    executor.cycle(executor.PrivateBrowser)
+    assert sum(path.startswith("/confirm") for _, _, path, _ in site.seen) == 1
+    assert len(site.posts()) == 32
+    assert sum(r["confirmation"] == "completed" for r in home.status()["followups"]) == 1
 
 
 def test_twenty_one_approval_no_interventions(controlled, home, site, twenty, monkeypatch):
@@ -741,7 +778,16 @@ def test_hidden_change_after_supervised_fill(controlled, home, site, monkeypatch
     )
     with pytest.raises(Refused):
         browser.advance()
-    assert browser.task is None and not browser.values and not site.posts()
+    assert_cleared(browser)
+    assert not site.posts()
+
+
+def assert_cleared(browser):
+    if isinstance(browser, executor.PrivateBrowser):
+        assert browser.packet is browser.rule is browser.pending is browser.job is None
+    else:
+        assert browser.task is None
+    assert not browser.values
 
 
 @pytest.mark.parametrize("large", [False, True])
@@ -852,7 +898,7 @@ def test_direct_observation_corpus_v1(controlled, site):
     from collections import Counter
 
     make, _, _ = controlled
-    browser = make(None)
+    browser = make(None, inspect_dom=True)
     rule = reviewed.REVIEWED[BROKERS[0]]
     job = {
         "action": "observe",
@@ -890,7 +936,7 @@ def test_direct_observation_corpus_v1(controlled, site):
 def test_advisory_changes_after_fill(controlled, home, site):
     make, start, server = controlled
     grant = start(BROKERS[:1])
-    browser = make(executor.Dispatcher(builtin=grant["grant_id"]))
+    browser = make(executor.Dispatcher(builtin=grant["grant_id"]), inspect_dom=True)
     assert browser.advance() == "waiting_for_owner"
     browser.page.locator("p").evaluate("p => p.textContent='Please enter manually.'")
     assert home.decide(home.status()["tasks"][0]["id"], "allow").is_success
@@ -1016,7 +1062,8 @@ def test_check_never_releases_after_stop_at_admission(handoff, home, site, clien
     monkeypatch.setattr(dispatcher, "call", call)
     with pytest.raises(Refused):
         browser.advance()
-    assert not site.posts() and not browser.values and browser.task is None
+    assert not site.posts()
+    assert_cleared(browser)
 
 
 def test_revoking_parent_fences_both_workers(controlled, home, twenty, site, client):

@@ -304,6 +304,14 @@ function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
                       {r.reply.ai_used ? " · AI summary" : ""}
                     </span>
                   )}
+                  {r.state === "needs_you" && r.reply?.action_type === "partial" && (
+                    <span className="block">Check which listings still need removal.</span>
+                  )}
+                  {r.state === "needs_you" && r.reply?.action_type === "scope_review" && (
+                    <span className="block">
+                      This mailbox covers several products. Check each result separately.
+                    </span>
+                  )}
                   {r.state === "needs_you" && (r.reply?.expires_at || 0) > nowSec && (
                     <span className="block">
                       <strong>Confirm before {timestamp(r.reply?.expires_at)}</strong>

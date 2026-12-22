@@ -11,7 +11,7 @@
 | Extended | On the broker's own domain and in one directory | 356 |
 | European | As above, for brokers mainly active in Europe | 81 |
 
-Personal mailboxes of named employees are left out, even when filed. A filed contact always wins over a directory. Brokers that share a mailbox get one request. Local overlays cannot add a recipient. Only the registered group is selected by default. An adult can tick any of the others.
+Personal mailboxes of named employees are left out, even when filed. A filed contact always wins over a directory. Brokers that share a mailbox get one request. Local overlays cannot add a recipient. The default recurring groups are registered, corroborated and extended. Europe is optional. A pilot uses selected filed contacts only.
 
 Filing shows who published the contact. It does not show that the mailbox works or that the broker complies. No route has been tested live, so every `contact_validated` flag below remains zero.
 
@@ -37,8 +37,8 @@ Happierleads is a separate, checksummed company entry with no contact route. Max
 
 Run `python -m app.registry --backlog` to group all 246 guided rows by their
 179 exact URL strings. The 257 product rows include 15 awaiting shared-scope
-evidence, 233 missing adapters, six missing end-to-end receipt workflows, two
-missing record selection and one needing unapproved fields. A URL shared by
+evidence, 233 missing adapters, seven missing end-to-end receipt workflows and two
+missing record selection. A URL shared by
 multiple products does not establish common authority. Candidate mail route
 IDs confer no fallback approval. Unknown evidence dates stay null. Happierleads
 and the Radaris ownership hold remain visible outside the guided list.
@@ -48,6 +48,15 @@ now allow research and a separately authorized search. A current challenge stops
 the task. The seven helper routes include seven agent form candidates. None has
 a qualified built-in workflow. The weekly read-only workflow checks pinned
 data and coverage offline. It neither probes sites nor writes updates.
+
+The [December route review](route-evidence.md) records 11 scope-compatible
+mail leads among 17 inaccessible destinations. None establishes the exact
+listing action. The backlog separates candidate class and conflicts from any
+approved fallback. A URL rank estimates one owner visit per affected product
+plus one additional action for a known historical challenge, login or observed
+listing and email step. Count that increment at most once per product.
+Use the rank for planning only. Controller count and unobserved dates stay
+unknown. A directory mailbox or fixture adds no executable removal.
 
 ## Capability matrix · post-0.5 working tree
 
@@ -95,10 +104,11 @@ Field names come from archived copies of each form, read in 2026. A live page ca
 | PeopleFinders | Yes | Listing address, email | Emailed link |
 | SmartBackgroundChecks | Yes | Email | Record selection on a later page |
 | ClustrMaps | Yes | Email | Later steps |
-| ThatsThem | Yes | Street address and phone as well | Always. The app never gives an agent those details |
+| ThatsThem | Yes | Street address and phone as well | Check required fields. The seven-site synthetic journey exercised the additional fields under explicit approval |
 | Whitepages, Intelius, BeenVerified, MyLife | Yes | No reviewed form | Removal by the owner |
 | Spokeo | Yes | Shared route excluded from submission | Check each listing and its confirmation separately |
-| TruePeopleSearch, FamilyTreeNow and all others | No | None for an agent | Email route or the owner |
+| TruePeopleSearch and FamilyTreeNow | Yes | No reviewed form | Verify selection and current challenge |
+| Other products | No | None for an agent | Check any applicable mail route separately |
 
 See [comparing a saved file](adapter-development.md#compare-a-saved-file) for supported structures, identity requirements and the limits of a positive or empty result.
 

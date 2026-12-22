@@ -313,6 +313,8 @@ _DENIED = re.compile(
 )
 _PARTIAL = re.compile(
     r"\b(?:partial(?:ly)?|in part|only (?:one|some|the first)|except for|but not)\b"
+    r"|\b(?:different|wrong|unrelated) (?:product|brand|person|profile|record|listing)\b"
+    r"|\b(?:still (?:need|require)|not all|remaining (?:products|listings|profiles))\b"
     r"|\b(?:other|remaining|additional|another|second|some)\b[^.!?]{0,60}"
     r"\b(?:remain|still|separate|pending|unaffected|cannot|not)\w*\b"
     r"|\b(?:still visible|not removed|not deleted|not suppressed)\b",
@@ -328,6 +330,8 @@ def _affirmed(pattern, text: str) -> bool:
 
 
 def _partial(text: str) -> bool:
+    if re.search(r"\bpartially (?:removed|deleted|suppressed|fulfilled)\b", text, re.I):
+        return True
     return _affirmed(_DONE, text) and bool(_PARTIAL.search(text) or _affirmed(_DENIED, text))
 
 
@@ -772,6 +776,7 @@ def _body(client, key: int) -> bytes:
 def claim(profile_id: str, at: int) -> dict | None:
     """Check every permission, commit the intent, then let the caller connect."""
     with database.Sessions.begin() as db:
+        ops.lock_work(db)
         profile = db.get(Profile, profile_id)
         if not profile:
             return None
@@ -928,6 +933,7 @@ def _authorize_delivery(profile_id, job):
     # The intent transaction is over. Refresh credentials and scope from a new snapshot,
     # including after a potentially slow SMTP handshake. Never hold DB locks over I/O.
     with database.Sessions.begin() as db:
+        ops.lock_work(db)
         profile = db.get(Profile, profile_id)
         if not settings.email or settings.demo or not profile:
             raise Withdrawn

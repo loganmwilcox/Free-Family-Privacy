@@ -602,7 +602,11 @@ def note_reply(
     details = unseal(row.encrypted, row.context)
     # A mailbox-level claim has no per-product proof. Keep the original report
     # sealed, but never settle every sibling from one unscoped reply.
-    if outcome in ("done", "no_record") and len(details["brokers"]) > 1:
+    previous = details.get("reply") or {}
+    disputed = previous.get("action_type") in ("partial", "scope_review")
+    if disputed and row.state == "needs_you" and outcome == "acknowledged":
+        return False
+    if outcome in ("done", "no_record") and (len(details["brokers"]) > 1 or disputed):
         outcome = "needs_you"
         action_type = "scope_review"
     reply_record: dict = {"from": sender, "category": category, "at": at}
@@ -988,12 +992,15 @@ def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dic
             plan["web"][site] = dict(
                 fallback=fallback,
                 details=details,
+                disclosures=rule.disclosures(),
                 digest=rule.digest,
                 hosts=list(rule.hosts),
                 terms=rule.terms,
                 model=model.revision if body.challenge_help else None,
                 provider=model.provider if body.challenge_help else None,
-                sender=rule.confirmation.sender if rule.confirmation else None,
+                sender=(rule.confirmation.sender_address or rule.confirmation.sender)
+                if rule.confirmation
+                else None,
             )
         plan["routes"] = [
             key for key in plan["routes"] if not covered.intersection(routes.book()[key].brokers)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { problem, request, title, useHousehold } from "./api";
+import { problem, request, timestamp, title, useHousehold } from "./api";
 import { Note } from "./ui";
 
 type Visit = {
@@ -11,9 +11,10 @@ type Visit = {
   digest: string;
   goal: string;
   qualified: boolean;
-  links: string[];
+  deadline?: number;
+  disclosures: { host: string; fields: string[]; follow_up: boolean }[];
   mode?: string;
-  confirmation?: { sender: string };
+  confirmation?: { sender: string; sender_address?: string };
   model?: { revision: string; provider: string };
   details: Record<string, string>;
   state: string;
@@ -85,14 +86,17 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
       )}
       {v.state === "mail_review" && (
         <Note warning>
-          Needs you. Check the original sender before opening any link.{" "}
-          {v.links.map((link) => (
-            <p key={link}>
-              <a referrerPolicy="no-referrer" href={link} target="_blank" rel="noreferrer">
-                {link}
-              </a>
-            </p>
-          ))}
+          Check the original message in your mailbox. The app could not verify a single, current
+          removal link. Match the sender, listing and destination before taking action.
+        </Note>
+      )}
+      {v.state === "pending_mail" && v.deadline && (
+        <Note>Waiting for a verified removal email until {timestamp(v.deadline)}.</Note>
+      )}
+      {v.state === "uncertain" && (
+        <Note warning>
+          The request may have reached the site. Check your mailbox and the listing before sending
+          another request.
         </Note>
       )}
       {ready && (
@@ -190,12 +194,24 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                   </label>
                   <p>
                     Run for one year while signed out. Remove a matching record again only after it
-                    disappears and returns.{" "}
-                    {v.confirmation &&
-                      "Open verified confirmation links from " + v.confirmation.sender + "."}
+                    disappears and returns.
                   </p>
                 </>
               )}
+              {v.confirmation && (channel === "local" || channel === "mcp") && (
+                <p>
+                  The app will check for removal mail from{" "}
+                  {v.confirmation.sender_address || v.confirmation.sender} and open one verified link.
+                </p>
+              )}
+              <ul>
+                {v.disclosures?.map((step, index) => (
+                  <li key={index}>
+                    {step.follow_up ? "After email verification" : "Form"} · {step.host} ·{" "}
+                    {step.fields.length ? step.fields.map(title).join(", ") : "Open one link"}
+                  </li>
+                ))}
+              </ul>
               <ul>
                 {Object.entries(v.details).map(([field, value]) => (
                   <li key={field}>

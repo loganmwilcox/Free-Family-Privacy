@@ -4,7 +4,6 @@ import hashlib
 import re
 from email import policy
 from email.parser import BytesParser
-from urllib.parse import urlsplit
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -13,7 +12,6 @@ from app import autopilot, mail, visits
 from app import db as database
 from app.db import now
 from app.models import WebVisit
-from app.workflows.web import allowed
 
 
 def binding(db, pid, details):
@@ -35,15 +33,43 @@ def assess(raw, c, address, issuer, start, end, at):
         if not issuer or not 0 < len(raw) <= mail.MAX_MAIL:
             return False, []
         msg = BytesParser(policy=policy.strict).parsebytes(raw)
-        _plain(msg, links)
-        links = list(
-            dict.fromkeys(link for link in links if allowed(link, [urlsplit(link).hostname]))
-        )[:8]
-        if len(links) != 1 or not c.accepts(links[0]):
+        parts = [msg]
+        if msg.is_multipart():
+            parts = list(msg.iter_parts())
+            if (
+                msg.get_content_type() != "multipart/alternative"
+                or len(parts) != 2
+                or {p.get_content_type() for p in parts} != {"text/plain", "text/html"}
+            ):
+                return False, []
+        for part in parts:
+            if (
+                part.get_content_type() not in {"text/plain", "text/html"}
+                or part.get_filename()
+                or part.get_content_disposition() == "attachment"
+                or len(part.get_content()) > 16000
+            ):
+                return False, []
+            found = []
+            text = " ".join(_plain(part, found).split())
+            if len(found) != 1 or not c.accepts(found[0]):
+                return False, []
+            instruction = text.replace(found[0], "").strip()
+            if (c.instruction and instruction != c.instruction) or re.search(
+                r"\b(?:sign[ -]?in|log[ -]?in|password|recovery|MFA|SMS|one.time code|verification code)\b",
+                instruction,
+                re.I,
+            ):
+                return False, []
+            links.extend(found)
+        links = list(dict.fromkeys(links))
+        if len(links) != 1:
             return False, links
+        sender = mail._address(msg, "from")
         if (
             mail._address(msg, "to") != address.lower()
-            or mail._address(msg, "from").rpartition("@")[2] != c.sender
+            or sender.rpartition("@")[2] != c.sender
+            or (c.sender_address and sender != c.sender_address)
             or len(msg.get_all("Subject", [])) != 1
             or str(msg["Subject"]).casefold() != c.subject.casefold()
             or len(msg.get_all("Date", [])) != 1
@@ -55,7 +81,12 @@ def assess(raw, c, address, issuer, start, end, at):
         ):
             return False, links
         sent = msg["Date"].datetime
-        if not sent.tzinfo or not start <= sent.timestamp() <= at + 300 or not start <= at < end:
+        if (
+            not sent.tzinfo
+            or not start <= sent.timestamp() < end
+            or sent.timestamp() > at + 300
+            or not start <= at < end
+        ):
             return False, links
         verdicts = msg.get_all("Authentication-Results", [])
         if len(verdicts) != 1:
@@ -88,7 +119,8 @@ def receive(db, row, batch, issuer, at):
     d = visits.read(row)
     rule = visits.check(db, row, d)
     c = rule.confirmation
-    visits.require(row.state == "pending_mail" and c)
+    queued = row.state == "queued" and d["phase"] == "confirm"
+    visits.require((row.state == "pending_mail" or queued) and c)
     # poll holds the work lock. Compare the message against every overlapping
     # attempt, including those already moved to review by an earlier poll.
     results = [
@@ -100,12 +132,18 @@ def receive(db, row, batch, issuer, at):
         return
     link = results[0][1][0]
     fingerprint = hashlib.sha256(link.encode()).hexdigest()
+    if queued:
+        if link != visits.transient(row).get("link"):
+            review(db, row, d, [])
+        return
     for other in db.scalars(select(WebVisit).where(WebVisit.profile_id == row.profile_id)):
         prior = visits.read(other)
         if fingerprint in prior.get("used_links", []):
             review(db, row, d, [])
             return
-        if other.site == row.site or other.state not in ("pending_mail", "mail_review"):
+        if other.site == row.site or (
+            other.state not in ("pending_mail", "mail_review") and prior["phase"] != "confirm"
+        ):
             continue
         rule = visits.PROGRAMS.get(other.site)
         if not rule or not rule.confirmation or rule.confirmation.sender != c.sender:
@@ -119,7 +157,9 @@ def receive(db, row, batch, issuer, at):
                 issuer,
                 prior["admitted"],
                 prior["deadline"],
-                at,
+                # A delivery after the older deadline may still have been
+                # written in both windows. Compare the Date to both attempts.
+                min(at, prior["deadline"] - 1),
             )[0]
         ):
             review(db, row, d, [link])
@@ -143,21 +183,25 @@ def poll(pid):
         visits.ops.lock_work(db)
         for row in db.scalars(
             select(WebVisit).where(
-                WebVisit.profile_id == pid, WebVisit.state == "pending_mail", WebVisit.until <= at
+                WebVisit.profile_id == pid,
+                WebVisit.state.in_(("pending_mail", "queued")),
+                WebVisit.until <= at,
             )
         ):
             d = visits.read(row)
+            if row.state == "queued" and d["phase"] != "confirm":
+                continue
             try:
                 rule = visits.check(db, row, d)
                 visits.require(rule.confirmation and at < d["deadline"])
                 current = binding(db, pid, d["values"])
-                visits.require(current["revision"] == d["box"]["revision"])
+                visits.require(all(current[k] == d["box"][k] for k in ("revision", "validity")))
             except HTTPException:
                 review(db, row, d, [])
                 continue
             row.until = at + 90
-            jobs.append((row.site, d, rule.confirmation))
-    for site, d, c in jobs:
+            jobs.append((row.site, row.state, d, rule.confirmation))
+    for site, state, d, c in jobs:
         box = courier._box(pid)
         if not box or box[0].revision != d["box"]["revision"]:
             continue
@@ -179,11 +223,21 @@ def poll(pid):
         with database.Sessions.begin() as db:
             visits.ops.lock_work(db)
             row = db.get(WebVisit, (pid, site))
-            if not row or row.state != "pending_mail" or visits.read(row) != d:
+            if not row or row.state != state or visits.read(row) != d or row.until != at + 90:
                 continue
-            if validity != d["box"]["validity"]:
+            try:
+                visits.check(db, row, d)
+                current = binding(db, pid, d["values"])
+                visits.require(
+                    validity == current["validity"] == d["box"]["validity"]
+                    and current["revision"] == d["box"]["revision"]
+                    and now() < d["deadline"]
+                )
+            except HTTPException:
                 review(db, row, d, [])
                 continue
+            if state == "queued":
+                row.until = now()
             d["box"]["cursor"] = cursor
             visits.save(row, d)
             if batch:

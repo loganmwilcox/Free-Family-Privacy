@@ -114,6 +114,16 @@ def run(db, key, goal="submitted"):
     db.commit()
     for i, _step in enumerate(cmd["program"]["steps"]):
         visits.handle(db, key, proof, dict(op="step", index=i, url=cmd["program"]["start"]))
+        if cmd["confirming"] and i == 0:
+            visits.handle(
+                db,
+                key,
+                proof,
+                dict(
+                    op="network",
+                    request=dict(url=cmd["program"]["start"], method="GET", headers={}, body=""),
+                ),
+            )
         db.commit()
         if goal == "absent":
             break

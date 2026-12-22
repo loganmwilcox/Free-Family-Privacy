@@ -34,6 +34,10 @@ def select_record(candidates, fields):
         )
         if year and age and not corroborated:
             continue
+        if any(
+            row.get(k) and fields.get(k) and not same(row, k) for k in ("city", "state", "address")
+        ):
+            continue
         if (same(row, "city") and same(row, "state")) or same(row, "address") or corroborated:
             matches.append(i)
     return matches[0] if len(matches) == 1 else None
@@ -69,10 +73,12 @@ class Visit:
         self.rule = command["program"]
         self.watch = command["watch"]
         self.observe = command.get("observe", False)
+        self.confirming = command.get("confirming", False)
         self.ask = request
         self.page = context.new_page()
         self.page.set_default_timeout(12000)
         self.rejected = False
+        self.changed = False
         self.posts = set()
         self.attempts = 0
         self.redirects = 0
@@ -87,6 +93,16 @@ class Visit:
                 or q.method not in ("GET", "HEAD", "OPTIONS", "POST")
                 or (q.method == "POST" and (q.url != self.step["post"] or self.i in self.posts))
             ):
+                if q.method == "POST" or q.is_navigation_request():
+                    self.changed = True
+                return route.abort()
+            if (
+                self.confirming
+                and q.method != "POST"
+                and (q.url != self.rule["start"] or self.i != 0 or not q.is_navigation_request())
+            ):
+                if q.is_navigation_request():
+                    self.changed = True
                 return route.abort()
             if q.method == "POST":
                 self.posts.add(self.i)
@@ -100,6 +116,14 @@ class Visit:
                 ),
             )
             if reply.get("deny"):
+                self.changed = True
+                return route.abort()
+            if (
+                self.confirming
+                or self.step.get("get")
+                or (q.method == "POST" and self.step["submit"])
+            ) and not (200 <= reply["status"] < 300):
+                self.changed = True
                 return route.abort()
             if reply["status"] in (401, 403, 429) and (
                 q.is_navigation_request() or q.method == "POST"
@@ -141,7 +165,7 @@ class Visit:
                 body=base64.b64decode(reply["body"]),
             )
         except Exception:
-            self.rejected = True
+            self.changed = True
             with contextlib.suppress(Error):
                 route.abort()
 
@@ -155,7 +179,57 @@ class Visit:
 
     def bound(self):
         u = urlsplit(self.page.url)
-        if u.scheme != "https" or u.netloc != self.step["host"] or self.rejected:
+        if u.scheme != "https" or u.netloc != self.step["host"] or self.rejected or self.changed:
+            raise Drift
+
+    def check_disclosure(self):
+        from tools.reviewed_browser import binding, sentences
+
+        # Check again after a handoff, including text in closed disclosures.
+        text = self.page.locator("body").evaluate("""el=>{
+          const copy=el.cloneNode(true);
+          copy.querySelectorAll("script,style,noscript").forEach(e=>e.remove());
+          return copy.textContent;
+        }""")
+        if len(text) > 100000:
+            raise Drift
+        text = norm(text)
+        if self.rule["terms"]:
+            text = text.replace(norm(self.rule["terms"]), "", 1)
+        if any(s["action"] == "captcha" for s in self.rule["steps"]):
+            text = text.replace("i'm not a robot", "")
+        if any(binding(sentence) for sentence in sentences(text)):
+            raise Drift
+        approved = [s["selector"] for s in self.rule["steps"] if s["action"] == "choose"]
+        if self.page.locator("input[type=checkbox],input[type=radio]").evaluate_all(
+            "(els,sels)=>els.some(e=>(e.required||e.checked)&&!sels.some(s=>e.matches(s)))",
+            approved,
+        ):
+            raise Drift
+
+    def continuation_form(self, listing):
+        c = self.rule["confirmation"]
+        if (
+            self.page.url != self.rule["start"]
+            or self.one(c["listing"]).inner_text().strip() != listing
+        ):
+            raise Drift
+        button = self.one(c["button"])
+        # Inspect the browser's effective action and complete successful field set.
+        if not button.evaluate(
+            """(b,c)=>{
+          const f=b.form;
+          if (!f || f.method!=='post' || f.action!==c.post || b.hasAttribute("formaction") ||
+              b.hasAttribute("formmethod") || f.enctype!=='application/x-www-form-urlencoded' ||
+              b.type!=='submit' || b.name || b.disabled) return false;
+          const controls=Array.from(f.elements).filter(e=>e!==b);
+          const names=Object.values(c.fields);
+          return controls.length===names.length && names.every(name=>controls.filter(
+            e=>e.tagName==='INPUT' && e.name===name && !e.disabled && !e.readOnly &&
+            ['email','text','tel','url'].includes(e.type)).length===1);
+        }""",
+            c,
+        ):
             raise Drift
 
     def one(self, selector):
@@ -300,6 +374,7 @@ class Visit:
         return False
 
     def execute(self):
+        listing = None
         for i, s in enumerate(self.rule["steps"]):
             self.i, self.step = i, s
             action = s["action"]
@@ -312,6 +387,7 @@ class Visit:
                 if s["text"] and norm(button.inner_text()) != norm(s["text"]):
                     raise Drift
             if action in ("fill", "search", "choose", "click"):
+                self.check_disclosure()
                 if self.rule["terms"] and norm(self.rule["terms"]) not in norm(
                     self.page.locator("body").inner_text()
                 ):
@@ -328,6 +404,14 @@ class Visit:
                 ).count():
                     raise Drift
             fields = self.ask(op="step", index=self.i, url=self.page.url)["fields"]
+            if (
+                self.confirming
+                and self.rule["confirmation"].get("fields")
+                and action in ("fill", "click")
+            ):
+                if action == "fill":
+                    listing = fields["profile_url"]
+                self.continuation_form(listing)
             if action == "goto":
                 self.page.goto(
                     s["url"] or self.rule["start"], wait_until="domcontentloaded", timeout=45000
@@ -339,6 +423,8 @@ class Visit:
             elif action in ("fill", "search"):
                 for k, sel in s["fields"].items():
                     node = self.field(k, sel)
+                    if self.confirming and node.input_value():
+                        raise Drift
                     if node.evaluate("e=>e.tagName==='SELECT'"):
                         node.select_option(fields[k])
                     else:
@@ -380,15 +466,31 @@ class Visit:
             elif action == "captcha":
                 self.challenge(s)
             elif action == "expect":
+                from tools.reviewed_browser import settled
+
                 for _ in range(50):
                     self.bound()
-                    text = norm(self.page.locator(s["selector"]).inner_text())
-                    if any(norm(error) in text for error in self.rule["failure"]):
+                    if self.changed or self.rejected:
+                        raise Drift
+                    node = self.one(s["selector"])
+                    text = norm(node.inner_text())
+                    body = norm(self.page.locator("body").inner_text())
+                    if any(norm(error) in body for error in self.rule["failure"]):
                         return "failed"
-                    if norm(self.rule["success"]) in text:
+                    if self.rule["goal"] == "removal":
+                        accepted = norm(self.rule["success"]) == norm(settled(text)) and all(
+                            j in self.posts
+                            for j, step in enumerate(self.rule["steps"])
+                            if step["post"]
+                        )
+                    else:
+                        accepted = norm(self.rule["success"]) in text
+                    if accepted:
                         if self.watch:
                             self.screen("watch")
                             self.page.wait_for_timeout(3000)
+                        if self.changed or self.rejected:
+                            raise Drift
                         return "submitted" if self.rule["goal"] == "removal" else self.rule["goal"]
                     self.page.wait_for_timeout(300)
                 raise Drift
@@ -397,6 +499,8 @@ class Visit:
             self.page.wait_for_timeout(850)
             if self.rejected:
                 return "blocked"
+            if self.changed:
+                raise Drift
             if self.rule["absent"] and norm(self.rule["absent"]) in norm(
                 self.page.locator("body").inner_text()
             ):

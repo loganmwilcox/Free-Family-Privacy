@@ -150,3 +150,22 @@ def test_no_fallback_on_uncertain_web_send(db, joint):
     prepare([PRIMARY], approve=True)
     web.run(db, key, "blocked")
     assert row.state == "uncertain" and not db.scalar(select(autopilot.Outreach))
+
+
+def test_two_couriers_cannot_claim_the_same_fallback(db, joint):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    _, key, prepare = joint
+    prepare([PRIMARY], approve=True)
+    block(db, key)
+    start = Barrier(2)
+
+    def claim():
+        start.wait(timeout=5)
+        return courier.claim(key[0], now())
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims = [pool.submit(claim) for _ in range(2)]
+        assert sum(bool(c.result(timeout=10)) for c in claims) == 1
+    assert len(mail.requests(db, state="sending")) == 1

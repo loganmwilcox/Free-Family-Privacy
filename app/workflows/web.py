@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
@@ -25,6 +26,7 @@ Detail = Literal[
     "profile_url",
 ]
 Selector = Annotated[str, Field(min_length=1, max_length=256)]
+Control = Annotated[str, Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_-]{0,63}$")]
 ROOT = Path(__file__).parents[1] / "catalog" / "web"
 
 
@@ -55,23 +57,80 @@ class Step(Fixed):
     value: str = ""
     # An exact write destination, consumed once. A search may precede the final send.
     post: str = ""
+    get: str = Field(default="", exclude_if=lambda v: not v)
     json_fields: dict[str, Detail] = {}
+    form_fields: dict[Control, Detail] = Field(default_factory=dict, exclude_if=lambda v: not v)
     submit: bool = False
     challenge: Literal["visual", "sms", "call", "login"] = "visual"
     passed: str = ""
     frame: Host | None = None
 
 
+def minimum_search(alternatives, approved):
+    """During planning, break ties by the reviewed order. Never add fields."""
+    eligible = (
+        s
+        for s in alternatives
+        if s.action == "search"
+        and s.fields
+        and set(s.fields).union(s.corroborate).issubset(approved)
+        and set((s.form_fields or s.json_fields).values()) == set(s.fields)
+    )
+    return min(eligible, key=lambda s: len(s.fields), default=None)
+
+
 class Confirmation(Fixed):
     sender: Host
+    sender_address: str | None = Field(
+        default=None,
+        max_length=254,
+        pattern=r"^[a-z0-9._+-]+@[a-z0-9.-]+$",
+        exclude_if=lambda v: v is None,
+    )
     subject: str = Field(min_length=4, max_length=150)
+    instruction: str | None = Field(
+        default=None, min_length=5, max_length=240, exclude_if=lambda v: v is None
+    )
     host: Host
     prefix: str = Field(pattern=r"^/[a-zA-Z0-9_./-]+(?:\?[a-zA-Z0-9_-]+=)?$")
     hours: int = Field(ge=1, le=72)
     button: Selector | None = None
     label: str = ""
     post: str = ""
+    # The optional second form is a distinct disclosure, never inferred from a link.
+    fields: dict[Detail, Control] = Field(
+        default_factory=dict, max_length=6, exclude_if=lambda v: not v
+    )
+    listing: Selector | None = Field(default=None, exclude_if=lambda v: v is None)
     success: str = Field(min_length=5, max_length=250)
+
+    @model_validator(mode="after")
+    def validate_effect(self) -> Self:
+        if self.sender_address and self.sender_address.rpartition("@")[2] != self.sender:
+            raise ValueError("Sender address must match the authenticated domain")
+        if re.search(
+            r"\b(?:sign[ -]?in|log[ -]?in|password|recovery|MFA|SMS|verification code)\b",
+            self.subject + " " + (self.instruction or ""),
+            re.I,
+        ):
+            raise ValueError("Only removal mail is eligible")
+        if not allowed("https://" + self.host + self.prefix, [self.host]) or ".." in self.prefix:
+            raise ValueError("Invalid removal link")
+        if self.post and (
+            not self.button
+            or not allowed(self.post, [self.host])
+            or not re.fullmatch(r"/[a-zA-Z0-9_/-]+", urlsplit(self.post).path)
+            or "?" in self.post
+            or "#" in self.post
+        ):
+            raise ValueError("Unexpected confirmation destination")
+        if self.button and not self.label.strip():
+            raise ValueError("Missing confirmation control")
+        if bool(self.fields) != bool(self.listing) or (
+            self.fields and (not self.post or len(set(self.fields.values())) != len(self.fields))
+        ):
+            raise ValueError("A continuation form requires a unique field map, listing and POST")
+        return self
 
     def accepts(self, url):
         return allowed(url, [self.host]) and bool(
@@ -86,11 +145,24 @@ class Confirmation(Fixed):
             *(
                 [
                     Step(
+                        action="fill",
+                        host=self.host,
+                        corroborate=("profile_url",),
+                        fields={k: f'input[name="{name}"]' for k, name in self.fields.items()},
+                    )
+                ]
+                if self.fields
+                else []
+            ),
+            *(
+                [
+                    Step(
                         action="click",
                         host=self.host,
                         selector=self.button,
                         text=self.label,
                         post=self.post,
+                        form_fields={name: k for k, name in self.fields.items()},
                     )
                 ]
                 if self.button
@@ -114,7 +186,12 @@ class Recipe(Fixed):
     confirmation: Confirmation | None = None
     goal: Literal["verification_email", "removal"]
     # Only a separately reviewed equivalent mail operation may pin a route here.
-    mail_scope: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    mail_scope: str | None = Field(
+        default=None, pattern=r"^[a-f0-9]{64}$", exclude_if=lambda v: v is None
+    )
+    listing_prefix: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    reviewed: date | None = Field(default=None, exclude_if=lambda v: v is None)
+    expires: date | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def validate_program(self) -> Self:
@@ -122,18 +199,36 @@ class Recipe(Fixed):
             raise ValueError("Invalid start")
         if self.steps[-1].action != "expect" or sum(s.submit for s in self.steps) != 1:
             raise ValueError("One final send and explicit outcome required")
-        if self.success in self.failure or self.success == self.absent or not all(self.failure):
+        signals = (self.success, *self.failure)
+        if self.confirmation:
+            signals += (self.confirmation.success,)
+        if self.absent:
+            signals += (self.absent,)
+        normalized = {" ".join(s.split()).casefold() for s in signals}
+        if "" in normalized or len(normalized) != len(signals):
             raise ValueError("Ambiguous receipt")
         c = self.confirmation
+        if bool(self.reviewed) != bool(self.expires) or (
+            self.reviewed and self.expires <= self.reviewed
+        ):
+            raise ValueError("Invalid review interval")
+        if "profile_url" in self.fields and (
+            not self.listing_prefix
+            or not allowed(self.listing_prefix, self.hosts)
+            or not re.fullmatch(r"/(?:[a-zA-Z0-9_-]+/)*", urlsplit(self.listing_prefix).path)
+            or "?" in self.listing_prefix
+            or "#" in self.listing_prefix
+        ):
+            raise ValueError("Pin the listing URL prefix")
         if self.goal != "removal" and (c or self.mail_scope):
             raise ValueError("Sign-in is not a removal")
         if c and (
             c.host not in self.hosts
-            or "email" not in self.fields
-            or (c.post and not allowed(c.post, self.hosts))
-            or (c.button and not c.label)
+            or not any("email" in s.fields for s in self.steps)
+            or c.success in (*self.failure, self.success, self.absent)
         ):
             raise ValueError("Invalid confirmation scope")
+        released = set()
         for s in self.steps:
             if s.host not in self.hosts or (s.frame and s.frame not in self.hosts):
                 raise ValueError("Unknown host")
@@ -145,6 +240,29 @@ class Recipe(Fixed):
                 raise ValueError("Recovery must use the original field")
             if s.fields and s.action not in ("fill", "search"):
                 raise ValueError("Invalid disclosure step")
+            released.update(s.fields)
+            if s.post and s.action not in ("click", "search"):
+                raise ValueError("Only an approved control may write")
+            if s.get and (
+                s.action != "search"
+                or s.post
+                or not s.form_fields
+                or not allowed(s.get, [s.host])
+                or "?" in s.get
+                or "#" in s.get
+            ):
+                raise ValueError("Pin the exact GET search endpoint and fields")
+            if s.json_fields or s.form_fields:
+                if (
+                    not (s.post or s.get)
+                    or (s.json_fields and s.form_fields)
+                    or not released.issuperset((s.json_fields or s.form_fields).values())
+                    or (
+                        s.action == "search"
+                        and set((s.json_fields or s.form_fields).values()) != set(s.fields)
+                    )
+                ):
+                    raise ValueError("Invalid outbound field map")
             if s.action == "select_record" and (
                 "name" not in s.match or "name" not in s.corroborate
             ):
@@ -163,15 +281,63 @@ class Recipe(Fixed):
 
     @property
     def fields(self):
-        return sorted({k for s in self.steps for k in (*s.fields, *s.corroborate)})
+        fields = {k for s in self.steps for k in (*s.fields, *s.corroborate)}
+        if self.confirmation and self.confirmation.fields:
+            fields.update(self.confirmation.fields)
+            fields.add("profile_url")
+        return sorted(fields)
+
+    def accepts_listing(self, value):
+        return bool(
+            self.listing_prefix
+            and re.fullmatch(re.escape(self.listing_prefix) + r"[a-zA-Z0-9_-]{1,160}", value)
+        )
+
+    def disclosures(self):
+        """Name each recipient and field set before the adult approves the visit."""
+        rows = []
+        for step in self.steps:
+            if step.fields:
+                rows.append(dict(host=step.host, fields=list(step.fields), follow_up=False))
+            if step.post and urlsplit(step.post).hostname != step.host:
+                rows.append(
+                    dict(
+                        host=urlsplit(step.post).hostname,
+                        fields=list((step.json_fields or step.form_fields).values()),
+                        follow_up=False,
+                    )
+                )
+        if c := self.confirmation:
+            rows.append(dict(host=c.host, fields=list(c.fields), follow_up=True))
+        return rows
+
+    def active(self):
+        return not (ROOT / (self.site + ".disabled")).exists() and (
+            not self.reviewed or self.reviewed <= datetime.now(UTC).date() <= self.expires
+        )
 
     def qualified(self):
         path = ROOT / (self.site + ".result.json")
-        if self.goal != "removal" or not path.exists():
+        if (
+            self.goal != "removal"
+            or not path.exists()
+            or not self.reviewed
+            or not self.active()
+            or any(s.action == "search" and not (s.get or s.post) for s in self.steps)
+            or not any(s.submit and s.post for s in self.steps)
+            or (
+                self.confirmation
+                and not (self.confirmation.instruction and self.confirmation.sender_address)
+            )
+        ):
             return False
-        report = json.loads(path.read_text())
+        try:
+            report = json.loads(path.read_text())
+        except (OSError, ValueError):
+            return False
         return (
-            report.get("digest") == self.digest
+            isinstance(report, dict)
+            and report.get("digest") == self.digest
             and report.get("site") == self.site
             and report.get("step") == len(self.steps)
             and report.get("signal") == ("confirmed" if self.confirmation else "submitted")

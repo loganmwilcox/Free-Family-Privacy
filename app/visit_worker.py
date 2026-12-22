@@ -63,8 +63,36 @@ def execute(key):
             if row and row.state in visits.BUSY and proof and visits.read(row)["proof"] == proof:
                 row.until = 0
                 visits.recover(session)
-            elif not proof and row and row.state == "queued":
+            elif not proof and row and row.state == "queued" and row.until <= db.now():
                 visits.halt(session, row, "changed")
+
+
+def ready(rows, active, limit=4):
+    """Reserve one slot per adult on the first pass, oldest deadline first.
+
+    A site is not a shared session. Each claimed visit gets its own isolated
+    browser. Cap one adult below pool size so newcomers can make progress.
+    """
+    from collections import Counter
+
+    occupied = Counter(pid for pid, _ in active)
+    pending = []
+    for row in rows:
+        key = (row.profile_id, row.site)
+        if key in active:
+            continue
+        d = visits.read(row)
+        priority = d["deadline"] if d["phase"] == "confirm" else float("inf")
+        pending.append((priority, row.until, key))
+    selected = []
+    for count in range(max(1, limit - 1)):
+        for _, _, key in sorted(pending):
+            if len(selected) + len(active) >= limit:
+                return selected
+            if occupied[key[0]] == count and key not in selected:
+                selected.append(key)
+                occupied[key[0]] += 1
+    return selected
 
 
 def loop():
@@ -75,16 +103,16 @@ def loop():
                 active = {k: v for k, v in active.items() if not v.done()}
                 with db.Sessions.begin() as session:
                     visits.recover(session)
-                    due = session.execute(
-                        select(WebVisit.profile_id, WebVisit.site)
-                        .where(WebVisit.state == "queued", WebVisit.until <= db.now())
-                        .order_by(WebVisit.until)
-                    ).all()
+                    due = ready(
+                        session.scalars(
+                            select(WebVisit).where(
+                                WebVisit.state == "queued", WebVisit.until <= db.now()
+                            )
+                        ),
+                        active,
+                    )
                 for key in due:
-                    if len(active) >= 4:
-                        break
-                    if key not in active and key.site not in {k.site for k in active}:
-                        active[key] = pool.submit(execute, tuple(key))
+                    active[key] = pool.submit(execute, key)
             except Exception:
                 print('{"event":"web.worker_unavailable"}', flush=True)
             time.sleep(3)

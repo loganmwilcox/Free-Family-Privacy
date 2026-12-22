@@ -77,6 +77,24 @@ def test_eleven_individual_letters_and_out_of_order_replies(db, house, adult, se
         ("We have removed one listing. Other listings remain visible.", "needs_you", "partial"),
         ("Your listing has been suppressed.", "done", None),
     ]
+    # A directory listing cannot establish what the real recipient accepts.
+    # Repeat the identical labeled corpus for every synthetic correspondent,
+    # then deliver one of the five base cases per request over IMAP below.
+    for row in rows:
+        for text, label, _ in cases + [
+            ("We have removed a different product.", "needs_you", None),
+            ("We have partially removed your information.", "needs_you", None),
+            (
+                "We have removed your record but still need you to use our online portal.",
+                "needs_you",
+                None,
+            ),
+            ("No matching records were found.", "no_record", None),
+        ]:
+            result = courier.inspect_reply(
+                mail.reply(row, text, sender=book[row.route_id].mailbox), known={row.id}
+            )
+            assert result["ref"] == row.id and result["category"] == label, text
     expected = {}
     for i, row in enumerate(reversed(rows)):
         text, state, action = cases[i % len(cases)]
@@ -102,4 +120,8 @@ def test_shared_mail_claim_requires_product_evidence(db, house, adult, monkeypat
     autopilot.note_reply(db, row, "done", "shared.test", row.sent_at)
     assert row.state == "needs_you"
     assert unseal(row.encrypted, row.context)["reply"]["action_type"] == "scope_review"
+    autopilot.note_reply(db, row, "acknowledged", "shared.test", row.sent_at + 1)
+    assert unseal(row.encrypted, row.context)["reply"]["action_type"] == "scope_review"
+    autopilot.note_reply(db, row, "no_record", "shared.test", row.sent_at + 2)
+    assert row.state == "needs_you"
     assert autopilot.counts(db, house.id)["settled"] == 0

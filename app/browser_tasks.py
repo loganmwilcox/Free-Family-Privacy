@@ -241,7 +241,7 @@ def executor_destinations():
             continue
         rule = reviewed.current(bid, at)
         if (
-            not rule
+            not isinstance(rule, reviewed.Workflow)
             or rule.controller != bid
             or rule.origin + rule.open != site["url"]
             or rule.origin not in {"https://" + domains[bid], "https://www." + domains[bid]}
@@ -292,7 +292,7 @@ def accepted(db, pid):
     return sum(bool(_read(t, w).get("arrived")) for t, w in db.execute(q))
 
 
-def _scope(db, p, target, method, mode, capabilities):
+def _scope(db, p, target, method, mode, capabilities, *, admitted_task=None):
     bid, purpose = target.broker_id, target.purpose
     candidates = executor_destinations() if method in EXECUTOR else destinations()
     route = next((r for r in candidates if r["broker_id"] == bid and r["purpose"] == purpose), None)
@@ -314,15 +314,20 @@ def _scope(db, p, target, method, mode, capabilities):
             rule and rule.origin + rule.open == route["destination"] and route["scope"] == [bid],
             "No current reviewed workflow for this product.",
         )
+        inspection = isinstance(rule, reviewed.Inspection)
+        if inspection:
+            require(not target.follow_link and not target.monitor)
         route = route | dict(
-            needs=[c.field for c in rule.controls],
+            needs=[] if inspection else [c.field for c in rule.controls],
             workflow=rule.digest,
             controller=rule.controller,
-            submit=rule.origin + rule.submit,
+            submit=None if inspection else rule.origin + rule.submit,
             follow_link=target.follow_link,
             monitor=target.monitor,
         )
-        if method == "builtin" and mode == "bounded" and rule.human_check:
+        if inspection:
+            route["inspection"] = True
+        elif method == "builtin" and mode == "bounded" and rule.human_check:
             route.update(
                 verify=rule.origin + rule.human_check.verify,
                 status_url=rule.origin + rule.human_check.status,
@@ -388,7 +393,8 @@ def _scope(db, p, target, method, mode, capabilities):
                 "Check the original listing and any prior request first.",
             )
             require(
-                bid not in ops.delivery_holds(db, p.id, for_browser=True),
+                bid
+                not in ops.delivery_holds(db, p.id, for_browser=True, admitted_task=admitted_task),
                 "Reconcile overlapping mail before a web request.",
             )
             # An observation predating a policy revision cannot authorize disclosure.
@@ -426,6 +432,9 @@ def _scope(db, p, target, method, mode, capabilities):
             fields["listing_url"] = file.data["urls"][0]
         if "name" in route["needs"]:
             fields["name"] = _name(p)
+    if route.get("inspection"):
+        require(not fields)
+        return route | record | dict(fields=[], confidence="unknown", priority=2), {}
     if method in EXECUTOR:
         require(rule.accepts(fields["listing_url"]), "Review the exact listing address.")
         route.update(followups.review(db, p, rule, fields, target))
@@ -874,7 +883,7 @@ def denied(db, key):
         stop(db, pid=p.id)
 
 
-def _current(db, p, meta, d):
+def _current(db, p, meta, d, *, admitted_task=None):
     spec, fields = _scope(
         db,
         p,
@@ -887,6 +896,7 @@ def _current(db, p, meta, d):
         meta["method"],
         meta["mode"],
         meta["capabilities"],
+        admitted_task=admitted_task,
     )
     require(
         all(d.get(k) == v for k, v in spec.items()),
@@ -1210,7 +1220,21 @@ def run(
             and (step.listing is not None) == (step.action == "candidate")
             and (step.outcome is not None) == (step.action == "result")
         )
-        if w.state == "observing":
+        if d.get("inspection"):
+            require(
+                w.state == "leased"
+                and step.action == "result"
+                and step.outcome in EXCEPTIONS | {"owner_submission_required"}
+                and not receipt
+            )
+            _current(db, p, meta, d)
+            if step.outcome == "owner_submission_required":
+                d["result"] = step.outcome
+                _save(db, t, w, d, "attention")
+                result = {"recorded": step.outcome}
+            else:
+                result = _record(db, p, t, w, d, step.outcome, at)
+        elif w.state == "observing":
             require(builtin and step.action == "result")
             result = _check_result(db, p, meta, t, w, d, step.outcome, at)
         elif step.action == "result":
@@ -1323,7 +1347,9 @@ def status(
         .limit(40)
     )
     return dict(
-        builtin=settings.builtin and not settings.demo and bool(reviewed.REVIEWED),
+        builtin=settings.builtin
+        and not settings.demo
+        and any(reviewed.current(bid, now()) for bid in reviewed.REVIEWED),
         followups=followups.summary(db, p.id),
         agents=settings.agents,
         forms=settings.agent_forms or settings.demo,
@@ -1375,6 +1401,9 @@ def options(
             reason = exc.detail
         extra = {}
         if method in EXECUTOR and not reason:
+            extra["inspection"] = isinstance(
+                reviewed.current(route["broker_id"], now()), reviewed.Inspection
+            )
             for choice in ("follow_link", "monitor"):
                 try:
                     _scope(

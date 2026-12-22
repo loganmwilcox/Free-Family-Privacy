@@ -185,7 +185,7 @@ def _current(db, t, d, at):
     )
     identity.require_adult(identity.identifiers(p))
     rule = reviewed.current(t.broker_id, at)
-    require(rule and rule.digest == d["workflow"])
+    require(isinstance(rule, reviewed.Workflow) and rule.digest == d["workflow"])
     from app.browser_tasks import executor_destinations
 
     require(
@@ -381,6 +381,23 @@ def _finish(db, t, row, d, result, at):
     d.update(inflight=None, proof=None)
     audit(db, None, t.profile_id, "browser." + event, t.id)
     _save(db, t, row, d)
+
+
+def recheck(db, job):
+    """Recheck a committed visit just before releasing its one network request."""
+    ops.lock_work(db)
+    t, row = db.get(Task, job["task_id"]), db.get(BrowserFollowup, job["task_id"])
+    require(t and row and row.active)
+    at = now()
+    d = _read(t, row)
+    require(
+        d.get("inflight") == job["action"]
+        and d["lease"] > at
+        and secrets.compare_digest(d["proof"], job["proof"])
+    )
+    _current(db, t, d, at)
+    if job["action"] == "confirm":
+        require(_mailbox(db, t, d) and d["deadline"] > at)
 
 
 def record(db, task_id, proof, result):

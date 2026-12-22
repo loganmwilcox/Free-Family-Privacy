@@ -1,7 +1,8 @@
 """A script-free Chromium interpreter. No database, mail access or model interaction."""
 
+import json
 import re
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl
 
 from playwright.sync_api import Error
 
@@ -92,11 +93,21 @@ def settled(text):
 
 
 class ReviewedBrowser(Worker):
-    """Gate pins the host. CDP pauses each actual request, including redirect hops."""
+    """Only the dispatcher can supply a document. Chromium has no upstream."""
+
+    class Offline:
+        port = 1
+
+        def close(self):
+            pass
+
+    def __init__(self, gateway, document, *, launch=None):
+        super().__init__(gateway, self.Offline(), launch=launch)
+        self.document = document
 
     def _page(self, url, timeout):
+        self.strayed = False
         self._start()
-        self.gate.forget()
         self.context = self.browser.new_context(
             java_script_enabled=False,
             service_workers="block",
@@ -111,7 +122,6 @@ class ReviewedBrowser(Worker):
         self.cdp = self.context.new_cdp_session(self.page)
         self.cdp.on("Fetch.requestPaused", self._filter)
         self.cdp.send("Fetch.enable", {"patterns": [{"urlPattern": "*"}]})
-        self.gate.open([urlsplit(url).hostname])
         response = self.page.goto(url, wait_until="domcontentloaded")
         self.gate.close()
         return response.status if response and self.page.url == url else 0
@@ -134,12 +144,25 @@ class ReviewedBrowser(Worker):
             ) != sorted(self.values.items()):
                 return self.cdp.send("Fetch.failRequest", args | {"errorReason": "BlockedByClient"})
             self.sent = True
-        args["headers"] = [
-            dict(name=k, value=v)
-            for k, v in headers.items()
-            if k not in {"referer", "cookie", "authorization"}
-        ]
-        self.cdp.send("Fetch.continueRequest", args)
+        try:
+            doc = self.document(req["method"], req["url"], req.get("postData", ""))
+        except (OSError, ValueError):
+            return self.cdp.send("Fetch.failRequest", args | {"errorReason": "Failed"})
+        # Reconstruct the response with fixed headers before parsing a single byte.
+        # Even inline CSS, event handlers, preload hints and external fonts are inert.
+        args.update(
+            responseCode=doc["status"],
+            body=doc["body"],
+            responseHeaders=[
+                dict(name="Content-Type", value="text/html; charset=utf-8"),
+                dict(
+                    name="Content-Security-Policy",
+                    value="default-src 'none'; base-uri 'none'; form-action 'self'",
+                ),
+                dict(name="X-DNS-Prefetch-Control", value="off"),
+            ],
+        )
+        self.cdp.send("Fetch.fulfillRequest", args)
 
     def _guarded(self):
         return self.page.locator(
@@ -147,9 +170,47 @@ class ReviewedBrowser(Worker):
         ).count()
 
     def _clean(self):
+        if (
+            self.strayed
+            or self.page.locator(
+                "iframe,object,embed,base,meta[http-equiv],template,frame,applet"
+            ).count()
+        ):
+            return False
+        if not self.inert_assets:
+            return not self.page.locator("script,link,style,[style]").count()
         return not self.page.locator(
-            "script,iframe,object,embed,base,meta[http-equiv],link,style,[style]"
+            'link:not([rel="stylesheet" i],[rel="icon" i],[rel="canonical" i]),'
+            "[hidden], [inert], [aria-hidden=true] :is(form,input,button),"
+            "script[src*=captcha i],script[src*=turnstile i]"
         ).count()
+
+    def _inspect(self, rule):
+        """Read a known inert Vue template without mounting it or copying any token."""
+        if rule["broker"] != "peoplefinders" or self.strayed:
+            return False
+        return self.page.evaluate(
+            """url => {
+            const slots = [...document.querySelectorAll("v-opt-out > template")]
+                .filter(t => t.hasAttribute("v-slot:form-content"));
+            if (slots.length !== 1 || document.forms.length ||
+                document.querySelector("base,meta[http-equiv],object,embed,iframe:not(noscript > iframe),[class*=captcha i],[id*=captcha i],.cf-turnstile")) return false;
+            const root = slots[0].content;
+            if (root.querySelectorAll("form").length !== 1 ||
+                root.querySelector("iframe,script,object,embed,base,[class*=captcha i],[id*=captcha i]")) return false;
+            const f = root.querySelector("form");
+            const [listing, email, button, token] = f.elements;
+            return f.method === "post" && new URL(f.getAttribute("action"),url).href === url &&
+                !f.target && f.enctype === "application/x-www-form-urlencoded" &&
+                f.elements.length === 4 && listing.name === "url" && email.name === "email" &&
+                [listing,email].every(e => e.tagName === "INPUT" && e.type === "text" &&
+                  !e.value && !e.disabled && e.hasAttribute("data-val-required")) &&
+                button.tagName === "BUTTON" && button.type === "submit" &&
+                button.textContent.trim() === "Send Request" && !button.hasAttribute("formaction") &&
+                token.type === "hidden" && token.name === "__RequestVerificationToken";
+        }""",
+            rule["origin"] + rule["open"],
+        )
 
     def _form(self, rule):
         page = self.page
@@ -250,6 +311,7 @@ class ReviewedBrowser(Worker):
                 if claim.get("waiting") or claim.get("finished"):
                     return "waiting" if claim.get("waiting") else "finished"
                 self.task = self.packet = claim
+                self.inert_assets = claim["workflow"].get("inert_assets", False)
                 if "check_url" in claim:
                     return self._check_status(claim)
                 r = claim["workflow"]
@@ -257,6 +319,14 @@ class ReviewedBrowser(Worker):
                 opened = True
                 if status in OUTAGE:
                     return self._result("retry_later")
+                if r.get("inspection"):
+                    if status in (401, 403):
+                        return self._result("human_required")
+                    return self._result(
+                        "owner_submission_required"
+                        if status == 200 and self._inspect(r)
+                        else "form_changed"
+                    )
                 if self._guarded() or status in (401, 403):
                     ref = self._challenge(r.get("human_check")) if status == 200 else None
                     return self._result("human_required", ref)
@@ -279,7 +349,6 @@ class ReviewedBrowser(Worker):
             admitted = True
             url = r["origin"] + r["submit"]
             self.expected = ("POST", url)
-            self.gate.open([urlsplit(url).hostname])
             with self.page.expect_response(
                 lambda res: res.url == url and res.request.method == "POST"
             ) as reply:
@@ -311,6 +380,7 @@ class ReviewedBrowser(Worker):
         """Exactly one destination. Unknown templates, errors and redirects prove nothing."""
         try:
             rule = job["workflow"]
+            self.inert_assets = rule.get("inert_assets", False)
             status = self._page(job["url"], rule["timeout_ms"])
             if status != 200 or not self._clean() or self._guarded():
                 return "unknown"
@@ -339,41 +409,46 @@ class ReviewedBrowser(Worker):
             self._drop()
 
 
-def serve(factory=ReviewedBrowser):
-    """Private inherited descriptors only. Never attach these pipes to an MCP client."""
-    import json
-    import sys
+def serve(sock, *, launch=None):
+    """One private channel per interpreter. No page data is written to logs."""
+    from tools.worker_socket import FRAME
+
+    reader = sock.makefile("rb")
 
     def read():
-        raw = sys.stdin.buffer.readline(65537)
-        if not raw or len(raw) > 65536:
+        raw = reader.readline(FRAME + 1)
+        if not raw or len(raw) > FRAME or not raw.endswith(b"\n"):
             raise EOFError
         return json.loads(raw)
 
+    def request(**message):
+        sock.sendall(json.dumps(message).encode() + b"\n")
+        return read()
+
     class Channel:
         def call(self, action, packet=None, **options):
-            binding = (
-                {key: packet[key] for key in ("grant_id", "task_id", "destination", "proof")}
-                if packet
-                else None
-            )
-            print(json.dumps(dict(action=action, packet=binding, options=options)), flush=True)
-            return read()
+            return request(action=action, options=options)
 
         def close(self):
             pass
 
-    worker = factory(Channel())
+    def document(method, url, body):
+        return request(document=dict(method=method, url=url, body=body))
+
+    worker = ReviewedBrowser(Channel(), document, launch=launch)
     try:
         while True:
             command = read()
             result = worker.advance() if command == "advance" else worker.visit(command)
-            print(json.dumps(dict(result=result)), flush=True)
-    except (EOFError, BrokenPipeError):
+            sock.sendall(json.dumps(dict(result=result)).encode() + b"\n")
+    except (EOFError, OSError):
         pass
     finally:
+        reader.close()
         worker.close()
 
 
 if __name__ == "__main__":
-    serve()
+    from tools.worker_socket import RENDER, listen
+
+    listen(RENDER, serve)

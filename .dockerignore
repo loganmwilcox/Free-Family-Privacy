@@ -39,3 +39,9 @@ web/*.tsbuildinfo
 **/evidence
 **/*.db
 **/*.sqlite*
+!requirements-agent.txt
+!tools/browser_client.py
+!tools/privacy_browser.py
+!tools/reviewed_browser.py
+!tools/worker_socket.py
+!tools/reviewed_https.py

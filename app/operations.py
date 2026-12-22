@@ -38,7 +38,7 @@ def lock_work(db):
     return installation(db, lock=True)
 
 
-def nonmail_holds(db, pid):
+def nonmail_holds(db, pid, *, admitted_task=None):
     from app.models import BrowserWork
     from app.workflows.store import Case
 
@@ -50,6 +50,7 @@ def nonmail_holds(db, pid):
             Task.kind == "deletion",
             Task.completed_at.is_(None),
             BrowserWork.state.in_(("admitted", "uncertain")),
+            Task.id != admitted_task,
         )
     )
     submitted = select(Case.broker_id).where(
@@ -58,7 +59,7 @@ def nonmail_holds(db, pid):
     return set(db.scalars(pending.union(submitted)))
 
 
-def delivery_holds(db, pid, *, exclude=None, for_browser=False):
+def delivery_holds(db, pid, *, exclude=None, for_browser=False, admitted_task=None):
     """Check the other channel's durable intent before authorizing any delivery."""
     from app.autopilot import ATTENTION, Outreach
 
@@ -72,7 +73,7 @@ def delivery_holds(db, pid, *, exclude=None, for_browser=False):
     rows = db.scalars(
         select(Outreach).where(Outreach.profile_id == pid, Outreach.id != exclude, condition)
     )
-    return nonmail_holds(db, pid) | {
+    return nonmail_holds(db, pid, admitted_task=admitted_task) | {
         bid for row in rows for bid in unseal(row.encrypted, row.context)["brokers"]
     }
 

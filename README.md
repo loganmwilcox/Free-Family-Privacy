@@ -40,8 +40,9 @@ request and save an encrypted local plan. It sends nothing. The new
 [built-in browser and follow-up loop](docs/operations/reviewed-removals.md)
 ran on controlled services with invented data. One approval covered 20
 listings in two worker sessions. A matching private verification result
-resumed the interrupted form automatically. There are **zero qualified live
-routes** for that worker. It is disabled by default. See the
+resumed the interrupted form automatically. The optional Compose worker can inspect the public
+PeopleFinders form and hand it back to its owner. Only an archived copy was
+tested. There are **zero qualified live submissions**. The worker is off by default. See the
 [development report](docs/post-05-report.md) before considering a trial.
 
 ## What you get

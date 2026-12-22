@@ -6,9 +6,11 @@ import re
 import shutil
 import socket
 import ssl
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from email.utils import formatdate
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 import pytest
 from pydantic import ValidationError
@@ -24,7 +26,7 @@ from app.workflows import reviewed
 from tests import test_agent_browser as fixtures
 from tests.mailserver import MailServer, certificate
 from tests.test_agent_browser import BROKERS, EMAIL
-from tools.privacy_browser import Gate
+from tools import reviewed_https
 from tools.reviewed_browser import ReviewedBrowser
 
 home, site = fixtures.home, fixtures.site
@@ -118,14 +120,42 @@ def controlled(home, site, db, tmp_path, monkeypatch):
     site.pages["POST", "/suppress"] = marker("Request received")
     site.pages["/confirm"] = marker("Confirmation accepted")
     home.confirm(*BROKERS)
-    workers = []
+    workers, processes = [], []
+    context = ssl.create_default_context(cafile=str(tmp_path / "fixture.crt"))
+    context.check_hostname = False
+    monkeypatch.setattr(reviewed_https, "resolve", site.resolve)
+    monkeypatch.setattr(reviewed_https, "create_default_context", lambda: context)
+
+    def fetch(url, fields):
+        import http.client
+
+        try:
+            return reviewed_https.fetch(url, fields)
+        except (http.client.HTTPException, OSError):
+            return {"status": 503, "body": ""}
+
+    def connect(path, uid):
+        assert path == executor.RENDER and uid == 11001
+        parent, child = socket.socketpair()
+        with child:
+            processes.append(
+                subprocess.Popen(
+                    [sys.executable, "-m", "tests.reviewed_pipe", str(child.fileno())],
+                    pass_fds=(child.fileno(),),
+                )
+            )
+        return parent
+
+    monkeypatch.setattr(executor, "connect", connect)
+    monkeypatch.setattr(executor, "document", fetch)
 
     def make(dispatcher):
         worker = ReviewedBrowser(
             dispatcher,
-            Gate(site.resolve),
+            lambda method, url, body: fetch(
+                url, dict(parse_qsl(body)) if method == "POST" else None
+            ),
             launch=dict(executable_path=shutil.which("chromium"), chromium_sandbox=False),
-            context=dict(ignore_https_errors=True),
         )
         workers.append(worker)
         return worker
@@ -148,6 +178,8 @@ def controlled(home, site, db, tmp_path, monkeypatch):
     for browser in workers:
         if browser.browser and browser.browser.is_connected():
             browser.close()
+    for process in processes:
+        assert process.wait(timeout=12) == 0
     server.close()
 
 
@@ -260,10 +292,6 @@ def test_mcp_and_handoff(controlled, home, site, monkeypatch):
     site.seen.clear()
     site.pages["/opt-out"] = '<div class="captcha">Challenge</div>'
     grant = start(BROKERS[:3], "bounded", "coordinated")
-    port = site.resolve("controlled.test")[0][1]
-    monkeypatch.setattr(
-        executor.PrivateBrowser, "_entrypoint", lambda _: ["tests.reviewed_pipe", str(port)]
-    )
     code = grant["token"]
     replies = talk(
         code,
@@ -448,10 +476,6 @@ def test_twenty_one_approval_no_interventions(controlled, home, site, twenty, mo
     make, start, server = controlled
     grant = start(twenty, "bounded")
     assert grant["sessions"] == [16, 4] and grant["token"] is None
-    port = site.resolve("controlled.test")[0][1]
-    monkeypatch.setattr(
-        executor.PrivateBrowser, "_entrypoint", lambda _: ["tests.reviewed_pipe", str(port)]
-    )
     executor.cycle(executor.PrivateBrowser)
     assert len(site.posts()) == len({host for _, host, _, _ in site.posts()}) == 20
     summary = home.status()
@@ -784,10 +808,6 @@ def test_reviewed_mobile_plan(controlled, client, request, large, site, home, mo
             form.get_by_label("I approve only").check()
             form.get_by_role("button", name="Start removal plan").click()
             expect(page.get_by_text("Session 2 · 4 sites · 0 of 8 attempts used")).to_be_visible()
-            port = site.resolve("controlled.test")[0][1]
-            monkeypatch.setattr(
-                executor.PrivateBrowser, "_entrypoint", lambda _: ["tests.reviewed_pipe", str(port)]
-            )
             executor.cycle(executor.PrivateBrowser)
             assert len(site.posts()) == 19
             page.reload(wait_until="networkidle")

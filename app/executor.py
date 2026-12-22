@@ -1,6 +1,8 @@
 """Trusted side of reviewed browser work. No database transaction spans browser I/O."""
 
+import secrets
 import time
+from urllib.parse import parse_qsl
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -12,6 +14,7 @@ from app.config import settings
 from app.crypto import unseal
 from app.models import BrowserGrant
 from tools.browser_client import Refused
+from tools.worker_socket import FRAME, RELAY, RENDER, connect, exchange
 
 PAUSE = 10  # Seconds before looking again at a grant with nothing due.
 
@@ -43,6 +46,24 @@ class Dispatcher:
                 )
         except HTTPException:
             raise Refused("Authority ended.") from None
+
+    def recheck(self, packet, method):
+        """The renderer may have stalled after the claim or admission was committed."""
+        with database.Sessions.begin() as db:
+            g, p, meta = work._authorize(db, key=self.key, builtin=self.builtin)
+            at = work.now()
+            session = work._session(meta, self.child, at)
+            work.require(g.id == packet["grant_id"] and packet["task_id"] in session["tasks"])
+            t, w = next((t, w) for t, w in work._rows(db, p.id, g.id) if t.id == packet["task_id"])
+            d = work._read(t, w)
+            work.require(
+                w.lease_until > at
+                and w.state in ({"admitted"} if method == "POST" else {"leased", "observing"})
+                and secrets.compare_digest(work._digest(packet["proof"]), d["proof"])
+            )
+            # The admitted row itself now blocks competing requests. Exclude only
+            # that verified intent, preserving every other cross-channel hold.
+            work._current(db, p, meta, d, admitted_task=t.id if method == "POST" else None)
 
     def close(self):
         pass
@@ -175,90 +196,167 @@ def cycle(browser_factory):
 
 
 class PrivateBrowser:
-    """Launch our own interpreter over anonymous pipes. Never accept a client-specified command."""
+    """Unprivileged renderer. Only this dispatcher can request a network effect."""
 
     def __init__(self, dispatcher):
-        import os
-        import subprocess
-        import sys
-
         self.gateway = dispatcher
-        self.process = subprocess.Popen(
-            [sys.executable, "-m", *self._entrypoint()],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            env={
-                k: v
-                for k, v in os.environ.items()
-                if k in ("PATH", "LANG", "PLAYWRIGHT_BROWSERS_PATH")
-            },
-            close_fds=True,
-        )
+        self.job = None
+        self.packet = self.pending = self.rule = None
+        self.values = {}
+        try:
+            self.sock = connect(RENDER, 11001)
+        except OSError:
+            raise Refused("Renderer unavailable.") from None
 
-    @staticmethod
-    def _entrypoint():
-        return ["tools.reviewed_browser"]
+    def _document(self, method, url, body):
+        # No renderer-supplied bytes cross the HTTPS boundary. Consume permission
+        # before I/O, even on a timeout, disconnect or malformed response.
+        pending, self.pending = self.pending, None
+        work.require(pending and pending[:2] == (method, url))
+        _, destination, fields = pending
+        if fields is not None:
+            work.require(
+                sorted(parse_qsl(body, keep_blank_values=True, strict_parsing=True))
+                == sorted(fields.items())
+            )
+        else:
+            work.require(body == "")
+        if self.job:
+            with database.Sessions.begin() as db:
+                followups.recheck(db, self.job)
+        else:
+            self.gateway.recheck(self.packet, method)
+        return document(destination, fields)
 
-    def _exchange(self, request):
-        import json
-        import select as io
-        from time import monotonic
-
-        deadline = monotonic() + 90
-        for _ in range(8):
-            self.process.stdin.write(json.dumps(request).encode() + b"\n")
-            self.process.stdin.flush()
-            if not io.select([self.process.stdout], [], [], max(0, deadline - monotonic()))[0]:
-                raise Refused("Worker timeout.")
-            line = self.process.stdout.readline(65537)
-            if not line or len(line) > 65536:
-                raise Refused("Worker unavailable.")
-            message = json.loads(line)
-            if "result" in message:
-                result = message["result"]
-                work.require(
-                    result
-                    in {
-                        "confirmed",
-                        "check_pending",
-                        "check_passed",
-                        "check_unknown",
-                        "visible",
-                        "absent",
-                        "unknown",
-                        "submitted",
-                        "waiting",
-                        "finished",
-                        "waiting_for_owner",
-                        "delivery_uncertain",
-                        *work.EXCEPTIONS,
-                    }
+    def _step(self, action, options):
+        work.require(self.gateway is not None)
+        if action == "claim":
+            work.require(not self.packet and not options)
+            claim = self.gateway.call("claim")
+            if "workflow" in claim:
+                self.packet = claim
+                self.rule = claim["workflow"]
+                self.pending = ("GET", claim.get("check_url", claim["destination"]), None)
+            reply = claim
+        else:
+            work.require(self.packet and not self.pending)
+            if action == "field":
+                work.require(set(options) == {"field"})
+                name = next(
+                    c["name"] for c in self.rule["controls"] if c["field"] == options["field"]
                 )
-                return result
-            work.require(self.gateway is not None)
-            request = self.gateway.call(message["action"], message["packet"], **message["options"])
+                reply = self.gateway.call("field", self.packet, field=options["field"])
+                self.values[name] = reply["value"]
+                self.packet = reply
+            elif action == "admit":
+                work.require(not options and self.values)
+                reply = self.gateway.call("admit", self.packet)
+                self.packet = reply
+                if reply.get("admitted"):
+                    self.pending = (
+                        "POST",
+                        self.rule["origin"] + self.rule["submit"],
+                        self.values.copy(),
+                    )
+            else:
+                work.require(action == "result" and set(options) == {"outcome", "receipt"})
+                reply = self.gateway.call("result", self.packet, **options)
+                self.packet = self.rule = None
+                self.values.clear()
+        return {
+            k: v
+            for k, v in reply.items()
+            if k
+            in {
+                "destination",
+                "workflow",
+                "check_url",
+                "check_reference",
+                "reference",
+                "waiting",
+                "finished",
+                "value",
+                "waiting_for_owner",
+                "admitted",
+                "recorded",
+            }
+        }
+
+    def _exchange(self, request, statuses):
+        deadline = time.monotonic() + 90
+        expected = None
+        try:
+            for _ in range(10):
+                message = exchange(self.sock, request, deadline)
+                if set(message) == {"result"}:
+                    result = message["result"]
+                    work.require(result in statuses and self.pending is None)
+                    work.require(self.job or result == expected)
+                    return result
+                work.require(expected is None)
+                if set(message) == {"document"}:
+                    request = self._document(**message["document"])
+                else:
+                    work.require(set(message) == {"action", "options"} and self.gateway is not None)
+                    request = self._step(message["action"], message["options"])
+                    expected = request.get("recorded") or next(
+                        (
+                            state
+                            for state in ("waiting", "waiting_for_owner", "finished")
+                            if request.get(state)
+                        ),
+                        None,
+                    )
+        except Exception:
+            self.close()
+            raise Refused("Worker unavailable.") from None
+        self.close()
         raise Refused("Transition limit.")
 
     def advance(self):
-        return self._exchange("advance")
+        return self._exchange(
+            "advance",
+            {
+                "check_pending",
+                "check_passed",
+                "check_unknown",
+                "submitted",
+                "owner_submission_required",
+                "waiting",
+                "finished",
+                "waiting_for_owner",
+                "delivery_uncertain",
+                *work.EXCEPTIONS,
+            },
+        )
 
     def visit(self, job):
-        return self._exchange({k: job[k] for k in ("action", "url", "reference", "workflow")})
+        self.job = job
+        self.pending = ("GET", job["url"], None)
+        result = self._exchange(
+            {k: job[k] for k in ("action", "url", "reference", "workflow")},
+            {"confirmed", "unknown"}
+            if job["action"] == "confirm"
+            else {"visible", "absent", "unknown", "blocked"},
+        )
+
+        self.job = None
+        return result
 
     def close(self):
-        import subprocess
+        self.job = None
+        self.sock.close()
+        self.packet = self.rule = self.pending = None
+        self.values.clear()
 
-        try:
-            self.process.stdin.close()
-        except BrokenPipeError:
-            pass
-        try:
-            self.process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait()
-        self.process.stdout.close()
+
+def document(url, fields):
+    try:
+        with connect(RELAY, 11002) as sock:
+            return exchange(sock, dict(url=url, fields=fields), time.monotonic() + 26, FRAME)
+    except (ValueError, OSError):
+        # An interrupted POST is uncertain. Only an initial GET may retry.
+        return {"status": 503, "body": ""}
 
 
 def main():

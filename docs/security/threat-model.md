@@ -193,7 +193,7 @@ together. Spokeo follows the standard discovery checks. Shared routes stay out o
 
 ## Post-0.5 controlled removal work (design before implementation)
 
-A distinct operator switch and a code-reviewed workflow index (empty in the release)
+A distinct operator switch and a code-reviewed workflow index
 gate the built-in executor. Never derive an executable rule from the catalog, a
 model, page content or an inbox. The household approval names the exact listing,
 disclosures and endpoints. Bind a separately selected removal confirmation and
@@ -270,7 +270,7 @@ An additional product requires both a compiled, current reviewed rule and
 an exact single-product route from the checksummed guided list. Reject
 shared endpoints, sibling scope, ambiguous hosts and mismatched paths.
 No other client acquires a capability from this lookup. The same resolver
-must still agree before any continuation. The release index remains empty.
+must still agree before any continuation. An inspection rule confers no submission authority.
 
 ### Late results and passive notices
 

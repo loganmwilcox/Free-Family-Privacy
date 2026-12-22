@@ -87,6 +87,20 @@ jobs:
           export PATH="$HOME/bin:$PATH"
           python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q --require-hashes -r requirements-dev.txt
           FP_TAG=$(sed -n 's/^FP_TAG=//p' .env) /tmp/venv/bin/python web/tests/household_stack.py
+      - name: Isolated reviewed browser with a local synthetic page
+        run: |
+          docker compose --profile reviewed build renderer relay
+          docker compose --profile reviewed up -d --no-build --wait renderer relay
+          docker compose --profile reviewed exec -T renderer python - <<'PY'
+          import os, socket
+          from pathlib import Path
+          assert os.getuid() == 11001 and socket.if_nameindex() == [(1, "lo")]
+          assert not any(k.startswith("FP_") for k in os.environ)
+          for path in ["/run/secrets", "/run/relay", "/var/run/docker.sock", "/srv/app"]:
+              assert not Path(path).exists()
+          PY
+          docker compose --profile reviewed run -T --no-deps --rm executor python - < tests/renderer_smoke.py
+          docker compose --profile reviewed stop renderer relay
       - name: Running setup again changes nothing
         run: |
           before=$(sha256sum .private/* .env)

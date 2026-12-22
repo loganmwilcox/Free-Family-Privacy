@@ -122,7 +122,7 @@ def run(db, key, goal="submitted"):
     return cmd
 
 
-def test_removal_verify_absence_then_relist(db, standing):
+def test_removal_verify_absence_then_relist(db, standing, monkeypatch):
     row, key, rule = standing
     run(db, key)
     assert row.state == "pending_mail"
@@ -131,7 +131,9 @@ def test_removal_verify_absence_then_relist(db, standing):
     assert row.state == "queued" and LINK not in row.transient
     assert run(db, key)["program"]["start"] == LINK
     assert row.state == "confirmed" and not row.transient
-    row.until = now()
+    # A week later the one-use link has expired. The standing grant is still valid.
+    later = row.until + 1
+    monkeypatch.setattr(visits, "now", lambda: later)
     visits.recover(db)
     assert run(db, key, "absent")["observe"]
     assert row.state == "absent"
@@ -201,3 +203,12 @@ def test_refuse_early_repeat_on_persistent_listing(db, standing):
     with pytest.raises(HTTPException):
         for i in range(4):
             visits.handle(db, key, proof, dict(op="step", index=i, url=cmd["program"]["start"]))
+
+
+def test_mail_stop_does_not_release_duplicate_guard(db, standing, profile):
+    row, key, rule = standing
+    run(db, key)
+    visits.stop(db, pid=profile.id)
+    assert row.state == "uncertain"
+    with pytest.raises(HTTPException):
+        visits.approve(db, profile, rule, visits.read(row)["values"])

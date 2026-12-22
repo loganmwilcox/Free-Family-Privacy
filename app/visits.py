@@ -98,9 +98,7 @@ def attention(db, row, d, reason=None):
 
 def halt(db, row, reason="stopped"):
     d = read(row)
-    row.state = (
-        "uncertain" if (d["sent"] and row.state in BUSY) or row.state == "uncertain" else reason
-    )
+    row.state = "uncertain" if d["sent"] or row.state == "uncertain" else reason
     d["revoked"] = True
     row.transient = row.storage = None
     attention(db, row, d, "web_uncertain" if row.state == "uncertain" else None)
@@ -145,7 +143,8 @@ def check(db, row, d):
         from app.visit_mail import binding
 
         require(rule.confirmation and now() < d["deadline"])
-        require(binding(db, row.profile_id, d["values"])["revision"] == d["box"]["revision"])
+        box = binding(db, row.profile_id, d["values"])
+        require(all(box[k] == d["box"][k] for k in ("revision", "validity")))
     return rule
 
 
@@ -321,6 +320,8 @@ def finish(db, row, d, rule, msg):
     row.until = now()
     if outcome == "submitted" and d["phase"] == "confirm":
         outcome = "confirmed"
+        d["phase"] = "complete"
+        d.pop("deadline", None)
     elif outcome == "submitted" and rule.confirmation:
         outcome = "pending_mail"
         d["removal_step"] = d["step"] + 1

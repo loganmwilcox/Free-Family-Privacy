@@ -815,3 +815,29 @@ def test_prior_cycle_question_is_visible_and_fences_pending_repeat(db, running, 
     state = autopilot.state(running.id, adult, db)
     assert state["counts"]["review"] == 1
     assert any(r["id"] == earlier.id for r in state["requests"])
+
+
+@pytest.mark.parametrize("state", ["bounced", "skipped"])
+def test_legacy_retry_requires_explicit_approval_and_current_route(db, running, adult, state):
+    from app.crypto import seal, unseal
+
+    row = requests(db)[0]
+    row.state = state
+    details = unseal(row.encrypted, row.context)
+    del details["scope"]
+    row.encrypted = seal(details, row.context)
+    grant = db.get(Grant, running.id)
+    old = autopilot.terms(grant)
+    del old["scope"]
+    grant.encrypted = seal(old, f"grant:{running.id}")
+    db.commit()
+    retry = autopilot.Settle(profile_id=running.id, action="retry")
+    with pytest.raises(HTTPException):
+        autopilot.settle(row.id, retry, adult, db)
+    approve(db, adult, running)
+    assert row.state == state
+    assert autopilot.settle(row.id, retry, adult, db)["state"] == "queued"
+    assert autopilot.matches_scope(row, routes.book()[row.route_id])
+    row.due_at = 1
+    db.commit()
+    assert courier.claim(running.id, now())["id"] == row.id

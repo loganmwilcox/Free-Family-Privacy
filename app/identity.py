@@ -213,6 +213,17 @@ def identifiers(profile: Profile) -> list[dict]:
     return unseal(profile.vault, profile.context)["identifiers"]
 
 
+def discovery_fields(profile: Profile) -> list[dict]:
+    """Opaque matching references are private to the vault and the encrypted case."""
+    vault = unseal(profile.vault, profile.context)
+    refs = vault.get("observation_ids", {})
+    return [
+        {**field, "reference": refs.get(field["id"], field["id"])}
+        for field in vault["identifiers"]
+        if field.get("discover")
+    ]
+
+
 def _summary(user: User, profile: Profile, name: str) -> dict:
     return {
         "id": profile.id,
@@ -318,6 +329,21 @@ def save_profile(
                 item.id = uid()
             fields.append(item.model_dump())
         changed_scope = fields != vault["identifiers"]
+        if changed_scope:
+            # An edit can change a value while keeping the same public form ID.
+            # Preserve the observation reference only while its meaning is unchanged.
+            previous = {f["id"]: f for f in vault["identifiers"]}
+            refs = vault.get("observation_ids", {})
+            vault["observation_ids"] = {
+                f["id"]: refs.get(f["id"], f["id"])
+                if all(
+                    previous.get(f["id"], {}).get(k) == f.get(k)
+                    for k in ("kind", "value", "discover")
+                )
+                else uid()
+                for f in fields
+                if f.get("discover")
+            }
         vault["identifiers"] = fields
     if updates.name is not None or updates.identifiers is not None:
         profile.vault = seal(vault, profile.context)

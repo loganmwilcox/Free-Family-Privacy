@@ -48,11 +48,13 @@ def record(db: Session, profile: Profile, broker_id: str, observation: dict, at:
     _authorized(profile, broker_id)
     if broker_id in SITES:
         raise HTTPException(422, "Use the simulated directory for this fixture")
+    from app.identity import discovery_fields
+
     return manual.log_observation(
         db,
         profile.id,
         operations.broker(broker_id),
-        identifiers(profile),
+        discovery_fields(profile),
         observation,
         at,
         profile.policy_version,
@@ -293,7 +295,7 @@ def _feedback(db, file, group, action, at):
         d.pop("assessment", None)
     if action == "dispute":
         d.pop("observed_urls", None)
-        d.pop("observed_signals", None)
+        d.pop("observed_fields", None)
         c.exposure, c.progress = "disputed", "dismissed"
         c.verification = "limited"
         d.update(
@@ -456,17 +458,21 @@ def purge(db: Session, profile: Profile, cutoff: int):
         if file.data.get("last_valid_at", c.updated_at) >= cutoff:
             data = file.data
             changed = False
-            for key in ("observed_urls", "observed_signals"):
-                if key not in data:
-                    continue
-                kept = {k: at for k, at in data[key].items() if at >= cutoff}
-                if kept == data[key]:
-                    continue
+            dates = data.get("observed_urls", {})
+            current = {url: at for url, at in dates.items() if at >= cutoff}
+            if current != dates:
                 changed = True
-                data[key] = kept
-                if key == "observed_urls":
-                    data["urls"] = sorted(kept)
-                    data.pop("checks", None)
+                data["observed_urls"] = current
+                data["urls"] = sorted(current)
+                data.pop("checks", None)
+            for url, stamps in list(data.get("observed_fields", {}).items()):
+                kept = {ref: at for ref, at in stamps.items() if at >= cutoff}
+                if stamps != kept or (url and url not in data["urls"]):
+                    changed = True
+                    if kept and (not url or url in data["urls"]):
+                        data["observed_fields"][url] = kept
+                    else:
+                        del data["observed_fields"][url]
             if data.get("checks", {}).get("started", cutoff) < cutoff:
                 data.pop("checks")
                 changed = True
@@ -486,6 +492,7 @@ def purge(db: Session, profile: Profile, cutoff: int):
         c.response = "none"
         file.data = {
             "urls": [],
+            "individual_references": True,
             "source": file.data.get("source"),
             "monitor": file.data.get("monitor", "default"),
             "visibility": remaining,

@@ -13,7 +13,7 @@ from app import operations as ops
 from app.auth import User, current_user
 from app.crypto import seal, unseal
 from app.db import audit, get_db, now
-from app.identity import access, identifiers
+from app.identity import access, discovery_fields, identifiers
 from app.models import Capture, CatalogBaseline, Task
 from app.workflows import assisted, manual
 from app.workflows.store import Case, by_broker, find
@@ -113,7 +113,7 @@ def check(body: Check, user: User = ACTOR, db: Session = DB):
     profile, broker = owner(db, user, body)
     if profile.policy_version != body.policy_version:
         raise HTTPException(409, "Profile changed. Review the search again.")
-    fields = identifiers(profile)
+    fields = discovery_fields(profile)
     reading = body.reading
     if reading.original:
         reading.original = manual._source(reading.original, broker["domains"])

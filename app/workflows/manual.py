@@ -70,15 +70,19 @@ def log_observation(
         # An unrelated prior URL cannot inherit another listing's strong match.
         d["urls"] = []
     # Use observation times per listing. A new URL must not refresh an older one.
-    dates = {
-        url: d.get("observed_urls", {}).get(url, d.get("last_valid_at", 0)) for url in d["urls"]
+    dates = {url: d.get("observed_urls", {}).get(url, 0) for url in d["urls"]}
+    allowed = {f["reference"] for f in fields if f.get("discover") and "reference" in f}
+    observations = {
+        url: {ref: stamp for ref, stamp in entries.items() if ref in allowed}
+        for url, entries in d.get("observed_fields", {}).items()
+        if not url or url in dates
     }
-    known = d.get("observed_signals", {}) if d.get("observed_policy") == policy_version else {}
-    added = sorted(set(result.signals) - set(known))
+    known = observations.get(row.url, {})
+    added = sorted({kind for kind, ref in result.references if ref not in known})
     changed = (
         result.status == "confirmed"
         and c.exposure in {"confirmed", "reappeared"}
-        and bool((row.url and row.url not in dates) or (known and added))
+        and bool((row.url and row.url not in dates) or added)
     )
     checks = d.get("checks", {})
     returned = (
@@ -94,8 +98,8 @@ def log_observation(
         d["urls"] = sorted(dates)
     d["observed_urls"] = dates
     if result.status == "confirmed":
-        d["observed_signals"] = {**known, **dict.fromkeys(result.signals, at)}
-        d["observed_policy"] = policy_version
+        observations[row.url] = {**known, **{ref: at for _, ref in result.references}}
+        d["observed_fields"] = observations
     # A sighting after two owner checks is a reported return, never an independent removal.
     d.pop("checks", None)
     d.pop("assessment", None)

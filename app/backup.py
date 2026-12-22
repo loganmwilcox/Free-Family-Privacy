@@ -110,6 +110,9 @@ def restore(db, path: Path):
         .values(status="dead", last_error="review_after_restore", lease=None, lease_until=None)
     )
     db.execute(update(Domain).values(lease=None, available=0))
+    from app.workflows.store import upgrade_references
+
+    upgrade_references(db, now())
     autopilot.after_restore(db)
     ai.after_restore(db)
     notify.after_restore(db)

@@ -328,3 +328,59 @@ def test_new_url_or_contact_alerts_once_without_refreshing_old_evidence(
     assert view["urls"] == [other["url"]]
     assert not any(ROW["url"] in entry.get("urls", []) for entry in view["history"])
     assert ROW["url"] not in File.load(db.scalar(select(cases.Case))).data["observed_urls"]
+
+
+@pytest.mark.parametrize("missing_prefix", [True, False])
+def test_migrate_cumulative_owner_history(db, subject, profile, missing_prefix):
+    from app.workflows import store
+
+    at = now()
+    start = at - (profile.retention_days + 3) * ops.DAY
+    first = ROW["url"]
+    second = first + "-recent"
+    file = store.by_broker(db, profile.id, "spokeo", start)
+    file.case.exposure = "confirmed"
+    file.data.update(source="owner", urls=[first], last_valid_at=start)
+    file.save(db, "owner_observation", start)
+    file.data.pop("individual_references")
+    file.data.update(urls=[first, second], last_valid_at=at - 10, due_at=at + 77)
+    file.case.progress = "submitted"
+    file.save(db, "owner_observation", at - 10)
+    if missing_prefix:
+        db.delete(db.scalar(select(cases.Evidence).filter_by(case_id=file.case.id, sequence=1)))
+        db.flush()
+    store.upgrade_references(db, at)
+    seq = file.case.sequence
+    store.upgrade_references(db, at + 1)
+    assert seq == file.case.sequence
+    cases.purge(db, profile, at - profile.retention_days * ops.DAY)
+    view = cases.case_states(db, profile)[0]
+    assert view["progress"] == "submitted" and view["due_at"] == at + 77
+    assert view["urls"] == ([] if missing_prefix else [second])
+    assert not any(first in e.get("urls", []) for e in view["history"])
+
+
+def test_second_number_and_changed_value_are_distinct_but_private(db, adult, profile):
+    phone1 = "615-555-0101"
+    phone2 = "615-555-0102"
+    fields = FIELDS + [dict(kind="phone", value=v, discover=True) for v in (phone1, phone2)]
+    identity.save_profile(db, adult, profile, {"identifiers": fields})
+    db.commit()
+
+    def log(value):
+        case = cases.record(db, profile, "spokeo", dict(ROW, phone=value), now())
+        assert value not in json.dumps(File.load(case).data)
+        return sum(
+            e["event"] == "additional_exposure"
+            for e in cases.case_states(db, profile)[0]["history"]
+        )
+
+    assert log(phone1) == 0
+    assert log(phone2) == 1
+    assert log(phone1) == 1
+    saved = identity.identifiers(profile)
+    saved[-1]["value"] = "615-555-0103"
+    identity.save_profile(db, adult, profile, {"identifiers": saved})
+    db.commit()
+    assert log(saved[-1]["value"]) == 2
+    assert log(saved[-1]["value"]) == 2

@@ -868,6 +868,9 @@ def settle(
     db: Session = Depends(get_db, scope="function"),
 ):
     profile = _owner(db, user, body.profile_id)
+    if body.action == "retry":
+        profile = ops.guard(db, profile)
+        plan, _, _ = standing(db, profile)
     row = db.scalar(select(Outreach).filter_by(profile_id=profile.id, id=rid).with_for_update())
     if not row:
         raise HTTPException(404, "Request unavailable")
@@ -877,6 +880,28 @@ def settle(
         row.state = "resolved"
         close_task(db, row)
     elif body.action == "retry" and row.state in ("bounced", "skipped"):
+        route = allowed_routes(plan).get(row.route_id)
+        if (
+            not route
+            or paused(db, route)
+            or held_brokers(db, profile.id).intersection(route.brokers)
+        ):
+            raise HTTPException(
+                409, "Review the approved destinations, pauses and unresolved requests first."
+            )
+        if not matches_scope(row, route):
+            details = unseal(row.encrypted, row.context)
+            if (
+                plan["scope"].get(route.id) != route_scope(route)
+                or details["brokers"] != list(route.brokers)
+                or details["names"] != list(route.names)
+            ):
+                raise HTTPException(
+                    409,
+                    "The original scope changed. Leave this request on hold and review the current plan.",
+                )
+            # A legacy request may only be rebound to the same explicitly approved mailbox and brands.
+            row.encrypted = seal({**details, "scope": route_scope(route)}, row.context)
         row.state = "queued"
         row.attempts = 0
         row.due_at = now()

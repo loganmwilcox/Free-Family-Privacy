@@ -1,6 +1,7 @@
 """Local synthetic discovery, action, index tracking and PDF checks with keyboard and axe."""
 
 import argparse
+import base64
 import os
 import re
 import shutil
@@ -77,6 +78,30 @@ def run(origin: str, out: Path | None):
         expect(button(dialog, "Close")).to_be_enabled()
         page.keyboard.press("Escape")
         expect(dialog).to_have_count(0)
+        # A synthetic image generated inside Chromium. No local or broker image is read.
+        page.get_by_role("button", name=re.compile("^Spokeo ")).first.click()
+        button(dialog, "View case").click()
+        active = page.get_by_role("dialog").last
+        active.get_by_text("Private screenshots", exact=True).press("Enter")
+        pixel = page.evaluate("""() => {
+            const c = document.createElement("canvas");
+            c.width = 12; c.height = 12;
+            return c.toDataURL().split(",")[1];
+        }""")
+        active.locator('input[name="crop"]').set_input_files(
+            {"name": "fixture.png", "mimeType": "image/png", "buffer": base64.b64decode(pixel)}
+        )
+        active.get_by_label("I have permission", exact=False).check()
+        button(active, "Save redacted screenshot").click()
+        button(active, "View screenshot").click()
+        expect(active.get_by_role("img", name=re.compile("owner-redacted"))).to_be_visible()
+        assert active.locator("img.private-crop").evaluate("e=>e.complete && e.naturalWidth===12")
+        button(active, "Delete screenshot").click()
+        button(page, "Delete").click()
+        expect(button(active, "Save redacted screenshot")).to_be_visible()
+        button(active, "Close").click()
+        expect(dialog).to_have_count(1)
+        button(dialog, "Close").click()
         button(page, "Track search result").click()
         for engine in ("Bing", "DuckDuckGo", "Yahoo", "Google"):
             dialog.get_by_label("Search engine").select_option(label=engine)
@@ -120,7 +145,7 @@ def run(origin: str, out: Path | None):
         browser.close()
     assert not issues, issues
     print(
-        "Passed assisted check, review queue, engine guidance, report download and five axe views."
+        "Passed assisted check, evidence round trip, review queue, engine guidance, report download and five axe views."
     )
 
 

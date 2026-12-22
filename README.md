@@ -13,15 +13,15 @@
 [![License](https://img.shields.io/badge/license-free_for_noncommercial_use-104ef7)](LICENSE.md)
 ![Telemetry](https://img.shields.io/badge/telemetry-none-0a8f63)
 
-### **[Set it up](#set-it-up)** · **[How it works](#how-it-works)** · **[Is it safe?](#your-data-stays-yours)** · **[Questions](#questions)**
+### **[Set it up](#set-it-up)** · **[What runs by itself](#what-runs-by-itself)** · **[How it works](#how-it-works)** · **[Is it safe?](#your-data-stays-yours)** · **[Questions](#questions)**
 
 </div>
 
 **Data brokers** are companies that collect your name, address, phone number and relatives, then sell them. That is how strangers, scammers and spam callers find you.
 
-**Family Privacy helps you ask them to stop.** Start with local monitoring or a pilot of one to three email contacts. A separate recurring plan can send requests, sort replies, remind nonresponders and repeat every six months.
+**Family Privacy asks them to stop, and keeps asking.** Approve one letter. The app emails it to hundreds of brokers from your own address, sorts the replies, reminds the ones that ignore you and starts again every six months. You hear from it when something needs you.
 
-You choose who gets which details. The app runs on a computer in your home and brings exceptions back to you. No subscription or account with us is required.
+It is free and runs on a computer in your home. There is no subscription and no account with us.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autopilot-dark.webp">
@@ -33,23 +33,24 @@ You choose who gets which details. The app runs on a computer in your home and b
 > [!NOTE]
 > **This is an early release.** Everything is tested with invented people and local mail servers. It has not yet been measured against real brokers. If you pay for a removal service, keep it until you have compared the two.
 
-## Post-0.5 development preview
+## What runs by itself
 
-Try the [offline planner](docs/operations/planner.md) to draft one voluntary
-request and save an encrypted local plan. It sends nothing. The new
-[built-in browser and follow-up loop](docs/operations/reviewed-removals.md)
-ran on controlled services with invented data. One approval covered 20
-listings in two worker sessions. A matching private verification result
-resumed the interrupted form automatically. The optional Compose worker can inspect the public
-PeopleFinders form and hand it back to its owner. Only an archived copy was
-tested. There are **zero qualified live submissions**. The worker is off by default. See the
-[development report](docs/post-05-report.md) before considering a trial.
+| Job | Who | Your part |
+| --- | :---: | --- |
+| Email requests to 493 registered brokers, or up to 977 contacts if you tick every group | 🟢 App | Approve once |
+| Sort replies, send one reminder, repeat every six months | 🟢 App | Nothing |
+| Remind you to check a site again | 🟢 App | Look, then record what you see |
+| Click a confirmation link a broker emails you | 🟡 You | Usually one click. The app shows the message under **Needs you** |
+| Opt-out forms on people-search sites | 🟡 You | Follow a short checklist, 19 priority sites first |
+| CAPTCHAs, logins and ID checks | 🟡 You | The app never tries to get around them |
+
+**In short:** email is set and forget. Web forms are not, yet. A [built-in browser](docs/operations/reviewed-removals.md) that sends forms for you works on test sites, but no real site is approved for it, so it ships switched off. You can also [try your own AI agent](docs/operations/browser-tasks.md), which is experimental and off by default.
 
 ## What you get
 
 | | |
 | --- | --- |
-| 🚀 **Approve once** | Read the exact letter, choose what it shares, and press start. It goes out slowly from your own email address. |
+| 🚀 **Approve once** | Read the exact letter, choose what it shares, and press start. It goes out slowly from your own email address, over two to four weeks. |
 | 📬 **Answers, sorted** | Replies become *done*, *no record*, *waiting* or *needs you*. |
 | 🔁 **It keeps asking** | One reminder if nobody answers, then a new round every six months. |
 | ✅ **Help with the stubborn sites** | Some people-search sites only accept their own web form. You get a short list with direct links and your details ready to paste. |
@@ -143,12 +144,21 @@ When you see **Ready**, open **<http://127.0.0.1:3101>** in your browser.
 
 ### Step 3 · Turn it on
 
-1. **Sign in** with the local account created during installation. Scan the square code with your authenticator app and enter its code.
-2. Choose **Start setup**. Save the details you want to use, review local search permissions and set a monitoring schedule. You can stop here without connecting a mailbox.
-3. For email requests, **connect a dedicated mailbox** with a provider app password. The app checks sign-in and inbox access. Start with one to three selected recipients. Review the exact addresses, brands, legal wording and details in each letter.
-4. **Approve the pilot** or save the choices for later. Check replies in **Autopilot**. Repeating mail and broader coverage require a separate approval. Use **Action Center** for pending decisions and browser tasks.
+1. **Sign in** with the account you just made. Scan the square code with your authenticator app and type the code it shows.
+2. Choose **Start setup** and add the details brokers may have about you. You can stop here and use only the local tools.
+3. **Connect a mailbox** with an app password from your email provider. A separate address for this is a good idea. The table below shows which providers work.
+4. **Choose how to start:**
 
-See the [walkthrough](docs/privacy/onboarding.md). Upgrading from 0.4.0 requires fresh mail approval. Re-select and test any everyday email alert destination. Review the [backup exclusions](docs/operations/recovery.md) before upgrading.
+   | Choose | What happens |
+   | --- | --- |
+   | **Recurring requests** | Set and forget. Requests, reminders and repeats run by themselves. Tick more broker groups for wider reach, and **Include new brokers** to cover ones added later |
+   | **Supervised pilot** | One letter each to one to three brokers you pick. Nothing repeats. Good for a first look |
+
+5. **Read the letter and approve it.** That's it. You can close the page.
+
+To hear when something needs you, open **Autopilot → Alerts** and pick your everyday email or phone.
+
+More detail is in the [walkthrough](docs/privacy/onboarding.md). Upgrading from an older version? Read [recovery](docs/operations/recovery.md) first, because you will need to approve your letter again.
 
 > [!IMPORTANT]
 > **Copy the `.private` folder to a USB stick and keep it somewhere safe.** It holds your keys. Without it, nobody can open your backups, including you.
@@ -250,8 +260,8 @@ Every request stays in one list, so you can always see who answered.
 | Route | Reach | On by default |
 | --- | ---: | :---: |
 | **Registered brokers.** Uses the privacy contact each broker filed with the California regulator | 493 contacts | ✅ |
-| **Corroborated brokers.** Privacy mailbox on the broker's own domain, found in two directories | 47 contacts | ✅ |
-| **Extended reach.** Privacy mailbox on the broker's own domain, found in one directory | 356 contacts | ✅ |
+| **Corroborated brokers.** Privacy mailbox on the broker's own domain, found in two directories | 47 contacts | Your choice |
+| **Extended reach.** Privacy mailbox on the broker's own domain, found in one directory | 356 contacts | Your choice |
 | **European brokers** | 81 contacts | Your choice |
 | **Guided web forms.** 19 priority sites plus a longer list | 246 rows, 179 distinct URLs | Checklist |
 | **California DROP.** The state's own service for California residents, linked in the app | 600+ brokers | Link |
@@ -261,9 +271,9 @@ One contact often covers several brands. The catalog has **2,161 entries**, and 
 ## Your data stays yours
 
 - **Encrypted at rest.** Names, addresses, passwords and history are sealed with a key that stays on your computer. Someone who controls that computer could still read them, so turn on disk encryption.
-- **One way out.** The app and database have no internet access. A separate mail service does, and its code connects only to your mail provider and to an AI or alert service you turn on. The local assistant connection has no tool that sends anything.
+- **One way out.** The app and database have no internet access. A separate mail service does, and its code connects only to your mail provider and to an AI or alert service you turn on. The optional built-in browser adds a second, equally narrow one. It is off by default. The local assistant connection has no tool that sends anything.
 - **You choose what is shared.** Phone numbers and street addresses stay out of the letter unless you tick them.
-- **Nobody is watching.** No telemetry, no analytics. AI is off by default; if you opt in with a cloud API key (Gemini, OpenAI, or Claude), your saved details are removed from each reply before it is sent. This is best effort, so a nickname or a relative's name can get through.
+- **Nobody is watching.** No telemetry, no analytics. AI is off by default; if you turn on a cloud service (Gemini, OpenAI or Claude), your saved details are removed from each reply before it is sent. This is best effort, so a nickname or a relative's name can get through.
 - **Replies are treated as hostile.** Links are never opened and attachments are never read.
 - **A stop button that works.** Pause one person, one broker or everything.
 
@@ -286,7 +296,7 @@ Yes, some will not have a record of you. That is true of any removal service tha
 <details>
 <summary><b>Why can't it submit the web forms for me?</b></summary>
 <br>
-Most of those sites use a CAPTCHA to block automation, and several forbid it in their terms. The app takes you to the right page and reminds you when to check again. The optional [browser helper](extension/README.md) can fill one approved email on eligible pages. You solve the CAPTCHA and submit. If you use an AI agent, it can try reviewed forms and hand individual challenges back to you. See [browser tasks](docs/operations/browser-tasks.md).
+Many of those sites use a CAPTCHA to block automation, and each form has to be checked before the app can be trusted to send it. That work is under way, but no real site has passed yet. Until then the app takes you to the right page and reminds you when to check again. The optional <a href="extension/README.md">browser helper</a> can type your approved email for you.
 </details>
 
 <details>
@@ -325,10 +335,11 @@ Each adult should have their own account and approve their own letter. The app d
 | --- | --- |
 | Setting up | [Installation](docs/deployment/install.md) · [Autopilot](docs/operations/autopilot.md) · [Backup, restore and troubleshooting](docs/operations/recovery.md) |
 | Switching or comparing | [Import a report from another service](docs/migration/importing.md) |
+| Web forms | [Browser tasks and AI agents](docs/operations/browser-tasks.md) · [Built-in browser](docs/operations/reviewed-removals.md) · [Offline planner](docs/operations/planner.md) |
 | Using it | [Checks, reports and the local assistant](docs/operations/privacy-operations.md) |
 | Security | [Report a problem](SECURITY.md) · [Threat model](docs/security/threat-model.md) · [Privacy impact](docs/privacy/impact.md) |
 | Brokers | [How contacts qualify](docs/brokers/coverage.md) · [Data sources](app/catalog/README.md) |
-| Development | [Architecture](docs/architecture/system.md) · [Tests](docs/testing/validation.md) · [What is proven](docs/release-qualification.md) · [Status and next steps](docs/implementation-ledger.md) · [Changes](CHANGELOG.md) |
+| Development | [Architecture](docs/architecture/system.md) · [Tests](docs/testing/validation.md) · [What is proven](docs/release-qualification.md) · [Status and next steps](docs/implementation-ledger.md) · [Development report](docs/post-05-report.md) · [Changes](CHANGELOG.md) |
 
 ## Contributing
 

@@ -11,7 +11,7 @@
 | Extended | On the broker's own domain and in one directory | 356 |
 | European | As above, for brokers mainly active in Europe | 81 |
 
-Personal mailboxes of named employees are left out, even when filed. A filed contact always wins over a directory. Brokers that share a mailbox get one request. Local overlays cannot add a recipient. Every group except European is selected by default, and an adult can untick any of them.
+Personal mailboxes of named employees are left out, even when filed. A filed contact always wins over a directory. Brokers that share a mailbox get one request. Local overlays cannot add a recipient. Only the registered group is selected by default. An adult can tick any of the others.
 
 Filing shows who published the contact. It does not show that the mailbox works or that the broker complies. No route has been tested live, so every `contact_validated` flag below remains zero.
 

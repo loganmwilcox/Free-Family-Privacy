@@ -41,10 +41,14 @@ def certificate(path):
 
 
 class MailServer:
-    """`sent` holds what brokers received. `inbox` holds (uid, raw message)."""
+    """`sent` holds what brokers received. `inbox` holds (uid, raw message).
+
+    Set `spam` to a list to advertise a junk folder.
+    """
 
     def __init__(self, cert, password="app-password"):
         self.sent, self.inbox, self.fetched = [], [], []
+        self.spam = None
         self.password, self.validity, self.next_uid = password, 7, 1
         self.refusal = b"535 5.7.8 no\r\n"
         self.rcpt, self.drop_after_data = "250 ok", False
@@ -58,8 +62,10 @@ class MailServer:
             self.listeners.append(listener)
             threading.Thread(target=self._serve, args=(listener, handler), daemon=True).start()
 
-    def receive(self, raw: bytes):
-        self.inbox.append((self.next_uid, raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")))
+    def receive(self, raw: bytes, spam=False):
+        (self.spam if spam else self.inbox).append(
+            (self.next_uid, raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        )
         self.next_uid += 1
 
     def close(self):
@@ -131,6 +137,7 @@ class MailServer:
     def _imap(self, conn):
         f = self.context.wrap_socket(conn, server_side=True).makefile("rwb", 0)
         f.write(b"* OK ready\r\n")
+        folder = self.inbox
         while line := f.readline():
             tag, _, rest = line.strip().partition(b" ")
             command = rest.upper()
@@ -139,9 +146,15 @@ class MailServer:
             elif command.startswith(b"LOGIN"):
                 good = rest.endswith(f'"{self.password}"'.encode())
                 f.write(tag + (b" OK in\r\n" if good else b" NO bad credentials\r\n"))
+            elif command.startswith(b"LIST"):
+                f.write(b'* LIST (\\HasNoChildren) "/" "INBOX"\r\n')
+                if self.spam is not None:
+                    f.write(b'* LIST (\\HasNoChildren \\Junk) "/" "Bulk"\r\n')
+                f.write(tag + b" OK done\r\n")
             elif command.startswith(b"EXAMINE"):
+                folder = self.spam if b"BULK" in command else self.inbox
                 f.write(
-                    f"* {len(self.inbox)} EXISTS\r\n* OK [UIDVALIDITY {self.validity}] v\r\n"
+                    f"* {len(folder)} EXISTS\r\n* OK [UIDVALIDITY {self.validity}] v\r\n"
                     f"* OK [UIDNEXT {self.next_uid}] n\r\n".encode()
                     + tag
                     + b" OK [READ-ONLY] done\r\n"
@@ -149,7 +162,7 @@ class MailServer:
             elif found := re.match(rb"UID FETCH (\d+)(?::(\d+))? \((.+)\)$", rest, re.I):
                 low, high = int(found[1]), int(found[2] or found[1])
                 headers = b"HEADER.FIELDS" in found[3]
-                for seq, (uid, raw) in enumerate(self.inbox, 1):
+                for seq, (uid, raw) in enumerate(list(folder), 1):
                     if not low <= uid <= high:
                         continue
                     if headers:

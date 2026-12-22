@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Family Privacy form helper</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Form helper</h1>
+      <section id="setup">
+        <p>In Family Privacy, open Autopilot and choose <b>Copy for browser helper</b>. Paste it here.</p>
+        <label for="package">Copied package</label>
+        <textarea id="package" rows="4" autocomplete="off" spellcheck="false"></textarea>
+        <button id="load" class="primary">Load</button>
+      </section>
+      <section id="work" hidden>
+        <p id="site"></p>
+        <fieldset>
+          <legend>Use these details</legend>
+          <div id="fields"></div>
+        </fieldset>
+        <button id="fill" class="primary">Fill this page</button>
+        <button id="next">Next site</button>
+        <button id="forget">Forget my details</button>
+        <p class="small">Check every field and submit yourself. Then tick the site off in Family Privacy.</p>
+      </section>
+      <p id="status" role="status"></p>
+    </main>
+    <script src="core.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

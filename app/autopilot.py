@@ -72,6 +72,8 @@ class Mailbox(Base):
     checked_at: Mapped[int | None] = mapped_column(BigInteger)
     validity: Mapped[int | None] = mapped_column(BigInteger)
     cursor: Mapped[int] = mapped_column(BigInteger, default=0)
+    spam_validity: Mapped[int | None] = mapped_column(BigInteger)
+    spam_cursor: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class Grant(Base):
@@ -187,7 +189,7 @@ class Switch(Subject):
 
 
 class Settle(Subject):
-    action: Literal["resolve", "skip", "retry"]
+    action: Literal["resolve", "skip", "retry", "reopen"]
 
 
 class Done(Subject):
@@ -236,9 +238,12 @@ def digest(fields: list[dict], sender: str, plan: dict) -> str:
         "routes": sorted(plan["routes"]),
         "scope": plan.get("scope"),
         "existing": plan.get("existing"),
-        "jurisdiction": plan.get("jurisdiction", "voluntary"),
-        "warmup": plan.get("warmup", True),
     }
+    material |= {k: plan[k] for k in ("jurisdiction", "warmup") if k in plan}
+    rule = jurisdictions.get(plan.get("jurisdiction"))
+    if rule.code != "voluntary":
+        # A corrected citation is a different letter.
+        material["law"] = [rule.law, rule.citation, rule.response_days]
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
 
 
@@ -294,6 +299,30 @@ def letter(
             "",
         ]
     )
+
+
+def daily_cap(plan: dict, started: int, at: int) -> int:
+    """Ramp up over four days so a fresh mailbox is not throttled as spam."""
+    if not plan.get("warmup", True) or at >= started + 4 * DAY:
+        return plan["daily"]
+    return min(plan["daily"], 10 if at < started + 2 * DAY else 20)
+
+
+def warm_from(grant: Grant, plan: dict) -> int:
+    return plan.get("warm_from", grant.granted_at)
+
+
+def sending_days(count: int, plan: dict, started: int, at: int) -> int:
+    days = 0
+    while count > 0:
+        count -= daily_cap(plan, started, at + days * DAY)
+        days += 1
+    return days
+
+
+def overdue(row: Outreach, plan: dict, at: int) -> bool:
+    limit = jurisdictions.get(plan.get("jurisdiction")).response_days * DAY
+    return row.state in WAITING and bool(row.sent_at) and row.sent_at <= at - limit
 
 
 def _selected(groups) -> list[str]:
@@ -642,6 +671,7 @@ def state(
                 "sent_at": row.sent_at,
                 "reminded_at": row.reminded_at,
                 "reply": details["reply"],
+                "can_escalate": row.state == "denied" or overdue(row, plan or {}, now()),
             }
         )
     states = [f["value"] for f in fields if f["kind"] == "state"]
@@ -650,11 +680,7 @@ def state(
         "address": mailbox_settings(box)["address"] if box else None,
         "mailbox_error": box.error if box else None,
         "checked_at": box.checked_at if box else None,
-        "plan": {
-            k: v for k, v in plan.items() if k not in ("digest", "routes", "scope", "existing")
-        }
-        if plan
-        else None,
+        "plan": {k: v for k, v in plan.items() if k in Plan.model_fields} if plan else None,
         "granted_at": grant.granted_at if grant else None,
         "fields": [
             {"id": f["id"], "kind": f["kind"], "value": _mask(f["kind"], f["value"])}
@@ -789,6 +815,15 @@ def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dic
     return plan, fields, sender
 
 
+def _warm_start(db: Session, profile: Profile, sender: str) -> int:
+    """Editing a plan must not send an established mailbox back to the slow start."""
+    grant = db.get(Grant, profile.id)
+    if not grant:
+        return now()
+    old = terms(grant)
+    return warm_from(grant, old) if old.get("sender", sender) == sender else now()
+
+
 @router.post("/preview")
 def preview(
     body: Plan,
@@ -799,10 +834,11 @@ def preview(
     profile = ops.guard(db, _owner(db, user, body.profile_id))
     plan, fields, sender = _proposal(db, profile, body)
     rule = jurisdictions.get(plan["jurisdiction"])
+    started = _warm_start(db, profile, sender)
     return {
         "token": plan["digest"],
         "recipients": len(plan["routes"]),
-        "days": -(-len(plan["routes"]) // plan["daily"]),
+        "days": sending_days(len(plan["routes"]), plan, started, now()),
         "reminder_days": rule.response_days,
         "subject": subject_line("your-reference"),
         "letter": letter(("Example Broker",), fields, sender, jurisdiction=plan["jurisdiction"]),
@@ -817,9 +853,10 @@ def enable(
 ):
     _available()
     profile = ops.guard(db, _owner(db, user, body.profile_id))
-    plan, _, _ = _proposal(db, profile, body)
+    plan, _, sender = _proposal(db, profile, body)
     if plan["digest"] != body.token:
         raise HTTPException(409, "Something changed. Review the letter again before approving.")
+    plan |= {"sender": sender, "warm_from": _warm_start(db, profile, sender)}
     grant = db.get(Grant, profile.id)
     if not grant:
         grant = Grant(profile_id=profile.id, summary_at=now(), next_send_at=0)
@@ -905,7 +942,12 @@ def settle(
         row.state = "queued"
         row.attempts = 0
         row.due_at = now()
+        # A new send starts a new waiting period.
+        row.sent_at = row.reminded_at = None
         close_task(db, row)
+    elif body.action == "reopen" and row.sent_at and row.state in SETTLED:
+        # The reply was sorted wrongly. Wait for a real outcome, reminder included.
+        row.state = "acknowledged"
     else:
         raise HTTPException(409, "This request has already moved on. Refresh and try again.")
     audit(db, user.id, profile.id, "autopilot." + row.state, row.id)
@@ -928,6 +970,8 @@ def escalate(
     grant = db.get(Grant, profile.id)
     box = db.get(Mailbox, profile.id)
     plan = terms(grant) if grant else {}
+    if row.state != "denied" and not overdue(row, plan, now()):
+        raise HTTPException(409, "This broker still has time to answer.")
     fields = [f for f in identifiers(profile) if f["kind"] in SHAREABLE]
     try:
         person = full_name(fields)

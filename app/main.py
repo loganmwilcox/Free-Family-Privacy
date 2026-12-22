@@ -56,7 +56,7 @@ async def lifecycle(_):
 
 app = FastAPI(
     title="Family Privacy",
-    version="0.3.0",
+    version="0.4.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,

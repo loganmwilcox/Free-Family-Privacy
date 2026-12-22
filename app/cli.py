@@ -101,7 +101,7 @@ def main():
             print(
                 json.dumps(
                     dict(
-                        version="0.3.0",
+                        version="0.4.0",
                         demo=settings.demo,
                         engine=db.get_bind().dialect.name,
                         controls=settings.controls,

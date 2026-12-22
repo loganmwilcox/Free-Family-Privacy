@@ -252,6 +252,7 @@ export type Outreach = {
   cycle: number;
   sent_at: number | null;
   reminded_at: number | null;
+  can_escalate: boolean;
   reply: {
     from: string;
     category: string;
@@ -317,12 +318,13 @@ export type AIState = {
 };
 export type NotificationState = {
   enabled: boolean;
-  provider: "ntfy" | "pushover" | "discord" | "slack" | "webhook";
+  provider: "email" | "ntfy" | "pushover" | "discord" | "slack" | "webhook";
   status: "idle" | "pending" | "ok" | "failed";
   error: string | null;
   on_attention: boolean;
   on_error: boolean;
   topic: string;
+  email_id: string;
   has_secret: boolean;
 };
 export type AutopilotPlan = {

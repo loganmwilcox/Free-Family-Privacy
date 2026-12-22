@@ -33,11 +33,11 @@ Open **Overview** for active exposures, unresolved checks, reported returns and 
 | | |
 | --- | --- |
 | 🚀 **Approve once** | Read the exact letter, optionally cite your state or regional privacy law (20 US states + EU/UK GDPR + Canada), and start. Requests go out from your own email address with automatic warm-up. |
-| 📬 **Reads replies — even when subjects change** | Answers are sorted into done, no record, waiting, or needs you across Inbox and Spam, with plain-English summaries, expiring confirmation alerts, and portal links. |
-| ✨ **Optional AI boost (off by default)** | Connect local Ollama or bring your own API key for Google Gemini, ChatGPT (OpenAI), or Claude to summarize tricky replies. Personal details are scrubbed locally before cloud calls. |
-| 🔔 **Zero-PII phone alerts** | Optional push notifications (ntfy, Pushover, Discord, Slack, or webhook) ping you when a confirmation link arrives — sending counts only, never personal or broker details. |
+| 📬 **Reads replies — even when subjects change** | Answers are sorted into done, no record, waiting, or needs you across Inbox and Spam, with plain-English summaries, your deadlines, and links to the broker's own site. |
+| ✨ **Optional AI boost (off by default)** | Connect local Ollama or bring your own API key for Google Gemini, ChatGPT (OpenAI), or Claude to summarize tricky replies. Saved personal details are removed locally before cloud calls, as far as they can be recognized. |
+| 🔔 **Alerts when you are needed** | Optional alerts to your everyday email or phone (ntfy, Pushover, Discord, Slack, or webhook). They contain counts only, never personal or broker details. |
 | 🔁 **Keeps going** | Automatic reminders after the statutory window (30–45 days), 1-click follow-up/appeal drafts, and a fresh round every six months because brokers buy data again. |
-| ✅ **Handles the holdouts** | People-search sites with web forms are ranked with a 1-click quick-copy bar, plus a tracker for free official opt-outs (California DROP, Google Results About You, OptOutPrescreen, LexisNexis, Acxiom, Do Not Call). |
+| ✅ **Handles the holdouts** | People-search sites with web forms are ranked with a quick-copy bar and an optional [browser helper](extension/README.md) that fills the form while you stay in charge, plus a tracker for free official opt-outs (Google Results About You, OptOutPrescreen, LexisNexis, Acxiom, Do Not Call). |
 | 👨‍👩‍👧 **Made for a household** | Each adult gets a separate, encrypted profile. Nobody can open another person's details, not even the administrator. |
 
 <picture>
@@ -149,9 +149,9 @@ One contact often covers several brands. The catalog has **2,161 entries**. Of t
 ## Your data stays yours
 
 - **Encrypted at rest.** Names, addresses, passwords and history are sealed with a key that only your computer has.
-- **One way out.** The app and database have no internet access. The isolated courier handles mail and any separately enabled assistant or alert providers. Local MCP has no outbound tools.
+- **One way out.** The app and database have no internet access. A separate mail process does, and its code connects only to your mail provider and to an AI or alert service you turn on.
 - **You choose what is shared.** Phone numbers and street addresses stay out of the letter unless you tick them.
-- **Nobody is watching.** No telemetry, no analytics. AI is off by default; if you opt in with a cloud API key (Gemini, OpenAI, or Claude), your personal details are scrubbed locally before sending.
+- **Nobody is watching.** No telemetry, no analytics. AI is off by default; if you opt in with a cloud API key (Gemini, OpenAI, or Claude), your saved details are removed from each reply before it is sent. This is best effort, so a nickname or a relative's name can get through.
 - **Replies are treated as hostile.** Links are never opened and attachments are never read.
 - **A stop button that works.** Pause one person, one broker or everything.
 
@@ -172,9 +172,9 @@ Yes, some will not have a record of you. That is true of any removal service tha
 </details>
 
 <details>
-<summary><b>Why can't it fill in the web forms for me?</b></summary>
+<summary><b>Why can't it submit the web forms for me?</b></summary>
 <br>
-Most of those sites use a CAPTCHA to block automation, and several forbid it in their terms. The app takes you to the right page instead and reminds you when to check again.
+Most of those sites use a CAPTCHA to block automation, and several forbid it in their terms. The app takes you to the right page and reminds you when to check again. The optional [browser helper](extension/README.md) types your details. You solve the CAPTCHA and submit.
 </details>
 
 <details>

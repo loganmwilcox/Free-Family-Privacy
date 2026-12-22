@@ -1,5 +1,32 @@
 # Change log
 
+## 0.4.0 · 2026-12-22 · Review fixes, everyday email alerts and a browser helper
+
+### Added
+
+* **Alerts to your everyday email.** A count of replies that need you, sent through the connected mailbox to an address you already saved.
+* **[Browser helper](extension/README.md).** An optional extension that fills web-form opt-outs with details you choose. You solve any challenge and submit.
+* **Not settled.** Reopen a request when a reply was sorted wrongly.
+* Indiana, Kentucky and Rhode Island. The list now has the 20 states that 0.3.0 announced. It had 17.
+
+### Fixed
+
+* **Redaction before cloud AI.** A saved middle name, a short surname, a reformatted address, a birth date or a link could reach the provider. Redaction is now broader and described as best effort.
+* **AI only sees matched replies.** It used to see mail that matched no request. It can no longer supply links or mark a question or refusal as settled. Any fault falls back to local rules.
+* **AI providers.** Retired models and settings that current models reject are gone. Type any model name. The default Ollama address now works from the container.
+* **Matching without a reference** trusted a forgeable sender. It now needs a DMARC or DKIM pass recorded by your mail provider.
+* **Spam** was read again every 15 minutes, which repeated its effects. Each message is read once and matched by reference only.
+* **Links and deadlines.** Links appear only for the broker's own site or a known privacy portal, with the host shown. "We will respond within 45 days" is no longer shown as your deadline.
+* **Alerts** lost during an outage or quiet period are sent later. A mailbox that stops working while reading now alerts you too.
+* **Citations** for Minnesota and Maryland pointed to the wrong sections.
+* Editing a plan no longer restarts the warm-up. Retry no longer triggers an immediate reminder. An "overdue" follow-up is offered only once it is overdue.
+* California DROP is no longer listed for people outside California.
+* Release workflow actions are pinned to exact commits.
+
+### Upgrading
+
+Run `./update.sh`, which makes a backup first. One migration (`c5d1a7f3e920`) adds five columns. A letter without a cited law that was approved in 0.2.0 stays approved. If you approved in 0.3.0, Autopilot may ask you to approve once more. If you use AI, open its settings, choose a model and save.
+
 ## 0.3.0 · 2026-12-22 · Smarter Autopilot, Opt-In AI & Multi-State Rights
 
 ### Added

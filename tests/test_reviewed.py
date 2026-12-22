@@ -376,11 +376,12 @@ def test_link_correlation_and_crash(controlled, home, site, monkeypatch):
     assert not any("/confirm" in path for _, _, path, _ in site.seen)
 
 
-def test_twenty_selections_across_two_batches(controlled, home, site, monkeypatch):
-    """Test-only rules for extra products. A real site never supplies its own rule."""
+@pytest.fixture
+def twenty(controlled, home, site, monkeypatch):
+    """Invent extra form rules and a closed list of 20 confirmed targets."""
     from app import routes
 
-    make, start, server = controlled
+    make, start, _ = controlled
     commission(home, make, start)
     site.seen.clear()
     extra = []
@@ -426,8 +427,96 @@ def test_twenty_selections_across_two_batches(controlled, home, site, monkeypatc
     monkeypatch.setattr(work, "destinations", lambda: routes_before)
     home.confirm(*extra)
     selected = BROKERS[:4] + extra
+    return selected
+
+
+def test_twenty_one_approval_no_interventions(controlled, home, site, twenty, monkeypatch):
+    make, start, server = controlled
+    grant = start(twenty, "bounded")
+    assert grant["sessions"] == [16, 4] and grant["token"] is None
+    port = site.resolve("controlled.test")[0][1]
+    monkeypatch.setattr(
+        executor.PrivateBrowser, "_entrypoint", lambda _: ["tests.reviewed_pipe", str(port)]
+    )
+    executor.cycle(executor.PrivateBrowser)
+    assert len(site.posts()) == len({host for _, host, _, _ in site.posts()}) == 20
+    summary = home.status()
+    assert not summary["tasks"]
+    assert [(c["claims"], c["budget"]) for c in summary["session"]["sessions"]] == [
+        (16, 32),
+        (4, 8),
+    ]
+    # Both worker sessions have ended. A delayed and duplicated message is one effect.
+    at = now() + 3600
+    monkeypatch.setattr(courier, "now", lambda: at)
+    monkeypatch.setattr(followups, "now", lambda: at)
+    monkeypatch.setattr(database, "now", lambda: at)
+    server.receive(message(at - 5))
+    server.receive(message(at - 5))
+    assert courier.poll_removals(home.profile.id) == 1
+    executor.cycle(executor.PrivateBrowser)
+    assert sum(path.startswith("/confirm") for _, _, path, _ in site.seen) == 1
+    assert len(site.posts()) == 20
+    assert sum(r["confirmation"] == "completed" for r in home.status()["followups"]) == 1
+    print("One approval, two sessions, 20/20 accepted without help, 1/1 delayed confirmation")
+
+
+def test_manifest_binds_order_expiry_and_membership(controlled, home, twenty, client, monkeypatch):
+    from tools.browser_client import Refused
+
+    plan = home.plan("removal", twenty, method="builtin", mode="bounded")
+    preview = client.post("/api/browser/preview", json=plan).json()
+    assert preview["sessions"] == [16, 4]
+    for changes in (
+        dict(method="coordinated"),
+        dict(method="local"),
+        dict(mode="supervised"),
+        dict(targets=plan["targets"] * 2),
+        dict(targets=plan["targets"] + [plan["targets"][0]]),
+    ):
+        assert not client.post("/api/browser/preview", json=plan | changes).is_success
+    for targets in (plan["targets"][::-1], plan["targets"][:-1]):
+        assert not client.post(
+            "/api/browser/start",
+            json=plan
+            | dict(
+                targets=targets,
+                token=preview["token"],
+                acknowledged=True,
+                verification=home.credentials(),
+            ),
+        ).is_success
+    assert home.status()["session"]["mode"] == "supervised" and not home.status()["tasks"]
+    _, start, _ = controlled
+    grant = start(twenty, "bounded")
+    gid = grant["grant_id"]
+    with database.Sessions() as db:
+        g = db.get(work.BrowserGrant, home.profile.id)
+        children = list(work.unseal(g.encrypted, work._context(g))["children"])
+    first, second = [executor.Dispatcher(builtin=gid, child=c) for c in children]
+    with pytest.raises(Refused):
+        executor.Dispatcher(builtin=gid).call("claim")
+    packet = first.call("claim")
+    with pytest.raises(Refused):
+        second.call("field", packet, field="email")
+    assert second.call("claim")["broker_id"] == twenty[16]
+    monkeypatch.setattr(work, "now", lambda: grant["expires"])
+    for child in (first, second):
+        with pytest.raises(Refused):
+            child.call("claim")
+
+
+def test_twenty_selections_one_approval_with_interruptions(
+    controlled, home, site, monkeypatch, twenty
+):
+    make, start, server = controlled
+    selected = twenty
     site.pages["/opt-out"] = '<div class="captcha">Challenge</div>'
-    first = start(selected[:16], "bounded")
+    first = start(selected, "bounded")
+    assert first["sessions"] == [16, 4]
+    with database.Sessions() as db:
+        g = db.get(work.BrowserGrant, home.profile.id)
+        children = list(work.unseal(g.encrypted, work._context(g))["children"])
     tasks = home.status()["tasks"]
     assert home.decide(
         next(t["id"] for t in tasks if t["broker_id"] == selected[3]), "cancel"
@@ -443,7 +532,7 @@ def test_twenty_selections_across_two_batches(controlled, home, site, monkeypatc
         mail.encrypted = seal({"brokers": [selected[4]]}, mail.context)
         db.add(mail)
     # Abandon one claim before disclosure. Resume only after the fenced lease expires.
-    dispatcher = executor.Dispatcher(builtin=first["grant_id"])
+    dispatcher = executor.Dispatcher(builtin=first["grant_id"], child=children[0])
     first_claim = dispatcher.call("claim")
     at = now()
     monkeypatch.setattr(work, "now", lambda: at + 190)
@@ -462,7 +551,11 @@ def test_twenty_selections_across_two_batches(controlled, home, site, monkeypatc
         and states[-1] == "finished"
     )
     remaining = home.status()["tasks"]
-    assert {r["result"] for r in remaining} == {"human_required", "scope_changed"}
+    assert {r["broker_id"] for r in remaining if r["state"] == "queued"} == set(selected[16:])
+    assert {r["result"] for r in remaining if r["state"] != "queued"} == {
+        "human_required",
+        "scope_changed",
+    }
     # The adult completes the challenge out of band and explicitly signals resume.
     site.pages["/opt-out"] = FORM
     assert home.decide(
@@ -470,8 +563,7 @@ def test_twenty_selections_across_two_batches(controlled, home, site, monkeypatc
     ).is_success
     assert browser.advance() == "submitted"
     browser.close()
-    second = start(selected[16:], "bounded")
-    browser = make(executor.Dispatcher(builtin=second["grant_id"]))
+    browser = make(executor.Dispatcher(builtin=first["grant_id"], child=children[1]))
     assert [browser.advance() for _ in range(5)] == ["submitted"] * 4 + ["finished"]
     assert len(site.posts()) == len({host for _, host, _, _ in site.posts()}) == 18
     # The first session is gone. The exact follow-up grant survives it.
@@ -522,7 +614,10 @@ def test_hidden_change_after_supervised_fill(controlled, home, site, monkeypatch
     assert browser.task is None and not browser.values and not site.posts()
 
 
-def test_reviewed_mobile_plan(controlled, client):
+@pytest.mark.parametrize("large", [False, True])
+def test_reviewed_mobile_plan(controlled, client, request, large):
+    if large:
+        request.getfixturevalue("twenty")
     from pathlib import Path
 
     from playwright.sync_api import expect, sync_playwright
@@ -558,6 +653,10 @@ def test_reviewed_mobile_plan(controlled, client):
         page.get_by_label("Confirm one removal link").check()
         page.get_by_label("Check my listing later").first.check()
         page.get_by_role("button", name="Review session").click()
+        if large:
+            expect(page.get_by_text("One approval for 20 sites")).to_be_visible()
+            expect(page.get_by_text("Session 2 · Site 20 of 20")).to_be_visible()
+            expect(page.get_by_role("button", name="Start removal plan")).to_be_visible()
         expect(page.get_by_text("Use one removal link", exact=False)).to_be_visible()
         expect(page.get_by_text("Revisit this listing", exact=False)).to_be_visible()
         page.evaluate(AXE.read_text())

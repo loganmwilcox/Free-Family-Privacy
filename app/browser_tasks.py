@@ -24,6 +24,8 @@ from app.workflows import assisted, directory, manual, recipes, removal, reviewe
 
 router = APIRouter(prefix="/api/browser")
 ACTIVE = ("queued", "leased", "waiting", "admitted")
+SESSION_SIZE = 16
+PLAN_SIZE = 2 * SESSION_SIZE
 LEASE = 180
 APPROVAL = 300  # How long one filled form may wait for the owner.
 GRADUATE = 2  # Requests the owner must see arrive before approving a whole batch.
@@ -80,7 +82,7 @@ class Target(Input):
 
 
 class Plan(Subject):
-    targets: list[Target] = Field(min_length=1, max_length=16)
+    targets: list[Target] = Field(min_length=1, max_length=PLAN_SIZE)
     method: Literal["helper", "handoff", "local", "hosted", "builtin", "coordinated"]
     mode: Literal["review", "supervised", "bounded"]
     audience: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$")
@@ -369,6 +371,14 @@ def _scope(db, p, target, method, mode, capabilities):
 
 
 def _plan(db, p, body):
+    grouped = len(body.targets) > SESSION_SIZE
+    if grouped:
+        require(
+            body.method == "builtin"
+            and body.mode == "bounded"
+            and all(t.purpose == "removal" for t in body.targets),
+            "Only a bounded built-in removal plan can span sessions.",
+        )
     require(
         len({t.broker_id for t in body.targets}) == len(body.targets),
         "Choose one operation per site.",
@@ -387,6 +397,12 @@ def _plan(db, p, body):
     require(
         specs, "No task matches those capabilities. Check the client or choose another operation."
     )
+    if grouped:
+        require(not meta["excluded"], "Review every target in this plan.")
+        # These boundaries, ordering, scopes and attempt ceilings are part of the signed preview.
+        meta["sizes"] = [
+            len(specs[i : i + SESSION_SIZE]) for i in range(0, len(specs), SESSION_SIZE)
+        ]
     meta["purposes"] = sorted({spec["purpose"] for spec in specs})
     scope = meta | dict(owner=p.owner_id, policy=p.policy_version, profile=p.id, targets=specs)
     raw = json.dumps(scope, sort_keys=True, separators=(",", ":")).encode()
@@ -515,7 +531,12 @@ def preview(
 ):
     p = ops.guard(db, _owner(db, user, body.profile_id))
     meta, specs, token = _plan(db, p, body)
-    return {"targets": specs, "token": token, "excluded": meta["excluded"]}
+    return {
+        "targets": specs,
+        "token": token,
+        "excluded": meta["excluded"],
+        "sessions": meta.get("sizes", [len(specs)]),
+    }
 
 
 @router.post("/start")
@@ -596,6 +617,13 @@ def start(
         expires=min(request.state.session.expires, at + body.minutes * 60),
         digest=_digest(secret),
     )
+    if "sizes" in meta:
+        meta["children"] = {}
+        for offset in range(0, len(ids), SESSION_SIZE):
+            members = ids[offset : offset + SESSION_SIZE]
+            meta["children"][uid()] = dict(
+                tasks=members, claims=0, budget=len(members) * body.attempts, expires=g.expires
+            )
     g.encrypted = seal(
         meta | dict(owner=user.id, policy=p.policy_version, tasks=ids, paired=False, claims=0),
         _context(g),
@@ -605,6 +633,7 @@ def start(
     return {
         "grant_id": gid,
         "expires": g.expires,
+        "sessions": meta.get("sizes", [len(ids)]),
         "token": secret if body.method in AGENT | {"coordinated"} else None,
     }
 
@@ -802,7 +831,7 @@ def _packet(db, g, t, w, d, state, until, **result):
     }
 
 
-def _claim(db, g, p, meta, rows, at):
+def _claim(db, g, p, meta, rows, at, session):
     if any(w.state in ("leased", "admitted", "waiting") for t, w in rows):
         return {"waiting": True}
     future = False
@@ -816,12 +845,15 @@ def _claim(db, g, p, meta, rows, at):
         try:
             require(
                 d["attempts"] < d["limit"]
-                and meta["claims"] < len(meta["tasks"]) * meta["attempts"]
+                and session["claims"] < len(session["tasks"]) * meta["attempts"]
             )
             _current(db, p, meta, d)
         except HTTPException:
             _end(db, t, w, d, "scope_changed")
             continue
+        if session is not meta:
+            require(session["claims"] < session["budget"])
+            session["claims"] += 1
         meta["claims"] += 1
         d["attempts"] += 1
         until = min(g.expires, at + LEASE)
@@ -1004,21 +1036,44 @@ def _record(db, p, t, w, d, outcome, at, receipt=None):
     return {"recorded": outcome}
 
 
-def run(db, key, step, *, owner=None, session_id=None, builtin=None, executor=False, receipt=None):
+def _session(meta, child, at):
+    """Return only the task set and counters for this private worker session."""
+    if "children" not in meta:
+        require(child is None)
+        return meta
+    session = meta["children"].get(child)
+    require(session and session["expires"] > at and 0 < len(session["tasks"]) <= SESSION_SIZE)
+    return session
+
+
+def run(
+    db,
+    key,
+    step,
+    *,
+    owner=None,
+    session_id=None,
+    builtin=None,
+    executor=False,
+    receipt=None,
+    child=None,
+):
     g, p, meta = _authorize(db, key=key, owner=owner, session_id=session_id, builtin=builtin)
     require(executor == (meta["method"] in EXECUTOR))
     require(builtin or owner is not None or meta["paired"])
     at = now()
     recover(db, at)
+    session = _session(meta, child, at)
     minute = at // 60
-    meta["calls"] = meta.get("calls", 0) + 1 if meta.get("minute") == minute else 1
-    meta["minute"] = minute
-    require(meta["calls"] <= CALLS, "Wait a minute before continuing.")
+    session["calls"] = session.get("calls", 0) + 1 if session.get("minute") == minute else 1
+    session["minute"] = minute
+    require(session["calls"] <= CALLS, "Wait a minute before continuing.")
     rows = _rows(db, p.id, g.id)
     require(all(t.id in meta["tasks"] for t, w in rows))
+    rows = [(t, w) for t, w in rows if t.id in session["tasks"]]
     if step.action == "claim":
         require(step.model_dump(exclude_unset=True, exclude={"profile_id"}) == {"action": "claim"})
-        result = _claim(db, g, p, meta, rows, at)
+        result = _claim(db, g, p, meta, rows, at, session)
     else:
         require(step.grant_id == g.id)
         found = next(((t, w) for t, w in rows if t.id == step.task_id), None)
@@ -1107,6 +1162,15 @@ def status(
         meta = unseal(g.encrypted, _context(g))
         session = {k: meta[k] for k in ("mode", "method", "audience", "paired", "claims")} | dict(
             expires=g.expires,
+            sessions=[
+                dict(
+                    sites=len(child["tasks"]),
+                    claims=child["claims"],
+                    budget=child["budget"],
+                    expires=child["expires"],
+                )
+                for child in meta.get("children", {}).values()
+            ],
             id=g.id,
             current=g.session_id == request.state.session.id
             and meta["policy"] == p.policy_version

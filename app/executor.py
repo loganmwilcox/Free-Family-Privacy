@@ -13,9 +13,10 @@ from tools.browser_client import Refused
 
 
 class Dispatcher:
-    def __init__(self, *, builtin=None, key=None):
+    def __init__(self, *, builtin=None, key=None, child=None):
         work.require(bool(builtin) != bool(key))
-        self.builtin, self.key = builtin, key
+        work.require(child is None or builtin)
+        self.builtin, self.key, self.child = builtin, key, child
 
     def call(self, action, packet=None, *, receipt=None, **kwargs):
         work.require(action in ("claim", "field", "admit", "result"))
@@ -28,7 +29,13 @@ class Dispatcher:
         try:
             with database.Sessions.begin() as db:
                 return work.run(
-                    db, self.key, step, builtin=self.builtin, executor=True, receipt=receipt
+                    db,
+                    self.key,
+                    step,
+                    builtin=self.builtin,
+                    child=self.child,
+                    executor=True,
+                    receipt=receipt,
                 )
         except HTTPException:
             raise Refused("Authority ended.") from None
@@ -53,17 +60,17 @@ def cycle(browser_factory):
     if not settings.builtin or settings.demo:
         return
     with database.Sessions() as db:
-        ids = [
-            g.id
-            for g in db.scalars(select(BrowserGrant).where(BrowserGrant.expires > database.now()))
-            if unseal(g.encrypted, work._context(g))["method"] == "builtin"
-        ]
-    for gid in ids:
-        browser = browser_factory(Dispatcher(builtin=gid))
+        sessions = []
+        for grant in db.scalars(select(BrowserGrant).where(BrowserGrant.expires > database.now())):
+            meta = unseal(grant.encrypted, work._context(grant))
+            if meta["method"] == "builtin":
+                sessions.extend((grant.id, child) for child in meta.get("children", [None]))
+    for gid, child in sessions:
+        browser = browser_factory(Dispatcher(builtin=gid, child=child))
         try:
             import time
 
-            for _ in range(16):
+            for _ in range(work.SESSION_SIZE):
                 state = browser.advance()
                 while state == "waiting_for_owner":
                     time.sleep(3)

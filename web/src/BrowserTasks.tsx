@@ -25,7 +25,11 @@ type Plan = {
   minutes: number;
   attempts: number;
 };
-type Preview = { token: string; targets: (Route & { disclosure: Record<string, string> })[] };
+type Preview = {
+  sessions: number[];
+  token: string;
+  targets: (Route & { disclosure: Record<string, string> })[];
+};
 type Task = {
   id: string;
   broker_id: string;
@@ -40,6 +44,7 @@ type Task = {
   released?: string[];
 };
 type Session = {
+  sessions: { sites: number; claims: number; budget: number; expires: number }[];
   id: string;
   mode: string;
   method: string;
@@ -185,6 +190,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
   const ready = routes.filter((o) => o.ready);
   const waiting = routes.filter((o) => !o.ready);
   const earned = data.demo || status.accepted >= status.graduate;
+  const largePlan = builtin && earned && chosen === "removal";
   const blocked = busy || profileBlocked(data);
   if (review) {
     const { plan, preview } = review;
@@ -224,7 +230,23 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
           if (result) started(result.token && plan.audience + ":" + result.token);
         }}
       >
-        <h3>Review this session</h3>
+        <h3>{preview.sessions.length > 1 ? "Review this removal plan" : "Review this session"}</h3>
+        {preview.sessions.length > 1 && (
+          <div className="inset stack">
+            <strong>One approval for {plan.targets.length} sites</strong>
+            <p>
+              The built-in browser works through these groups separately. Both expire together after
+              at most {plan.minutes} minutes. Revoking the plan stops both groups.
+            </p>
+            {preview.sessions.map((size, i) => (
+              <p key={i}>
+                Session {i + 1} · {size} sites · up to {size * plan.attempts} attempts, at most{" "}
+                {plan.attempts} per site
+              </p>
+            ))}
+            <small>If a request may have been sent, it stops for review.</small>
+          </div>
+        )}
         <p>
           {plan.audience} · {plan.minutes} minutes ·{" "}
           {plan.targets[0].purpose !== "removal"
@@ -246,8 +268,14 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             </ul>
           </div>
         ) : (
-          preview.targets.map((t) => (
+          preview.targets.map((t, i) => (
             <div className="inset" key={t.broker_id}>
+              {preview.sessions.length > 1 && (
+                <small>
+                  Session {i < preview.sessions[0] ? 1 : 2} · Site {i + 1} of{" "}
+                  {preview.targets.length}
+                </small>
+              )}
               <strong>
                 {t.scope.map(brokerName).join(", ")} · {labels[t.purpose]}
               </strong>
@@ -299,7 +327,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
         </Check>
         <div className="buttons">
           <button className="primary" disabled={blocked}>
-            Start session
+            {preview.sessions.length > 1 ? "Start removal plan" : "Start session"}
           </button>
           <button type="button" onClick={() => setReview(undefined)}>
             Change choices
@@ -340,8 +368,9 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             minutes: Number(f.get("minutes")),
             attempts: 2,
           };
-          if (!plan.targets.length || plan.targets.length > 16) {
-            setIssue("Choose between one and 16 sites.");
+          const limit = largePlan && plan.mode === "bounded" ? 32 : 16;
+          if (!plan.targets.length || plan.targets.length > limit) {
+            setIssue(`Choose between one and ${limit} sites.`);
             return;
           }
           setIssue("");
@@ -426,14 +455,23 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             )}
           </>
         )}
-        <fieldset key={method + chosen + ready.length} className="browser-sites">
+        <fieldset
+          key={method + chosen + ready.length + String(largePlan)}
+          className="browser-sites"
+        >
           <legend>Ready now</legend>
+          {largePlan && ready.length > 16 && (
+            <p>
+              Review up to 32 sites at once with whole-list approval. Individual review is limited
+              to 16 sites.
+            </p>
+          )}
           {ready.map((r, i) => (
             <Check
               name="site"
               key={r.broker_id}
               value={r.broker_id}
-              defaultChecked={chosen !== "research" && i < 16}
+              defaultChecked={chosen !== "research" && i < (largePlan ? 32 : 16)}
             >
               {brokerName(r.broker_id)}
             </Check>
@@ -705,6 +743,12 @@ export function BrowserTasks() {
                 ? "Expires " + timestamp(session.expires)
                 : "Expired or unavailable in this window"}
             </p>
+            {session.sessions.map((group, i) => (
+              <small key={i}>
+                Session {i + 1} · {group.sites} sites · {group.claims} of {group.budget} attempts
+                used
+              </small>
+            ))}
             {token && session.current && (
               <div className="inset stack">
                 <strong>Connect your agent</strong>

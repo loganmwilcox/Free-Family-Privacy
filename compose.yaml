@@ -47,6 +47,7 @@ x-isolated: &isolated
 services:
   renderer:
     <<: *isolated
+    image: family-privacy-renderer:${FP_TAG:-local}
     build: {context: ., target: renderer}
     network_mode: none
     security_opt: ["no-new-privileges:true", "seccomp=./deploy/chromium-seccomp.json"]
@@ -61,6 +62,7 @@ services:
       start_period: 15s
   relay:
     <<: *isolated
+    image: family-privacy-relay:${FP_TAG:-local}
     build: {context: ., target: relay}
     networks: [reviewed_egress]
     volumes: [relay_socket:/run/relay]

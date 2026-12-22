@@ -58,7 +58,9 @@ docker compose --profile reviewed stop renderer relay
 The host must allow Linux user namespaces with the supplied seccomp profile.
 If Chromium cannot start, leave the feature off. Never disable its sandbox.
 The separate reviewed profile and the application switch are both needed
-for a future commissioned dispatcher. Stop `executor` before upgrades,
+for a future commissioned dispatcher. Setup rebuilds the optional images when
+the profile is selected and stops all reviewed services before migration.
+For manual procedures stop `executor` before upgrades,
 restore or rollback. Stop the two isolated services too. Rebuild all three
 images from the same revision before any authorized test. Reconcile admitted
 effects before retrying. Independent review and an authorized pilot remain

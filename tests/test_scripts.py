@@ -80,7 +80,8 @@ def test_update_backs_up_first_and_explains_a_failure(tmp_path, fails):
 
 
 @pytest.mark.parametrize("stopped", [True, False])
-def test_setup_stops_writers_before_migrating(tmp_path, stopped):
+@pytest.mark.parametrize("reviewed", [True, False])
+def test_setup_stops_writers_before_migrating(tmp_path, stopped, reviewed):
     # An older update.sh runs this file after downloading it, so the stop belongs here.
     log = tmp_path / "log"
     (tmp_path / "bin").mkdir()
@@ -88,7 +89,7 @@ def test_setup_stops_writers_before_migrating(tmp_path, stopped):
     (tmp_path / ".private" / "vault.key").touch()
     (tmp_path / ".env").write_text("FP_TAG=local\nFP_ORIGIN=http://127.0.0.1:3101\n")
     for name, body in {
-        "docker": 'echo "$*" >> "$LOG"; case "$*" in *" stop "*) [ "$STOPPED" = True ] ;; esac',
+        "docker": 'echo "$*" >> "$LOG"; case "$*" in "compose config --services") echo "$SERVICES" ;; *" stop "*) [ "$STOPPED" = True ] ;; esac',
         "id": "echo 1000",
     }.items():
         path = tmp_path / "bin" / name
@@ -103,12 +104,16 @@ def test_setup_stops_writers_before_migrating(tmp_path, stopped):
             "PATH": f"{tmp_path}/bin:{os.environ['PATH']}",
             "LOG": str(log),
             "STOPPED": str(stopped),
+            "SERVICES": "api\nexecutor" if reviewed else "api",
         },
         capture_output=True,
         timeout=10,
     )
     calls = log.read_text().splitlines()
-    stop = calls.index("compose --profile autopilot stop courier worker api")
+    stop = calls.index(
+        "compose --profile autopilot --profile reviewed stop executor renderer relay courier worker api"
+    )
+    assert ("compose build renderer relay" in calls[:stop]) == reviewed
     starts = [i for i, call in enumerate(calls) if call.startswith("compose up")]
     assert (result.returncode == 0) == stopped
     assert starts == ([stop + 1] if stopped else [])

@@ -22,13 +22,15 @@ from pathlib import Path
 from fastapi import HTTPException
 from sqlalchemy import func, or_, select, update
 
-from app import autopilot, mail
+from app import ai, autopilot, jurisdictions, mail, notify, routes
 from app import db as database
 from app import operations as ops
+from app.ai import AIConfig
 from app.autopilot import Grant, Mailbox, Outreach
 from app.config import settings
 from app.db import audit, now
-from app.identity import Profile
+from app.identity import Profile, identifiers
+from app.notify import NotificationConfig
 from app.operations import DAY
 
 ALIVE = Path("/tmp/courier.alive")
@@ -40,6 +42,16 @@ MAX_HEADERS = 400
 MAX_BODIES = 40
 PORTS = {465, 587}
 REFERENCE = re.compile(r"(?:\[FP-|<fp\.)(" + mail.THREAD_ID + r")(?:\]|@)")
+PRIVACY_SUBJECT = re.compile(
+    r"\b(?:privacy|data|opt[ -]?out|delet|remov|suppress|ccpa|cpra|gdpr|dsar|request|ticket|"
+    r"case|verif|confirm|unsubscribe|personal information)\b",
+    re.I,
+)
+EXPIRY_PATTERN = re.compile(
+    r"\b(?:within|expires?\s+in|valid\s+for)\s+(\d{1,3})\s*(hours?|days?)\b", re.I
+)
+URL_PATTERN = re.compile(r"https://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{8,400}")
+SPAM_FOLDERS = ("[Gmail]/Spam", "Spam", "Junk", "Junk Email", "Bulk Mail")
 
 
 class Rejected(Exception):
@@ -318,12 +330,118 @@ def reference(raw: bytes) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
+def _sender_domain(raw: bytes) -> str:
+    try:
+        head = BytesParser(policy=policy.default).parsebytes(raw, headersonly=True)
+        return mail._address(head, "from").rpartition("@")[2].lower()[:253]
+    except Exception:
+        return ""
+
+
+def _subject_text(raw: bytes) -> str:
+    try:
+        head = BytesParser(policy=policy.default).parsebytes(raw, headersonly=True)
+        return str(head.get("subject", ""))[:400]
+    except Exception:
+        return ""
+
+
+def _domain_match(host: str, active_domains: dict[str, str] | None) -> str | None:
+    if not host or not active_domains:
+        return None
+    if host in active_domains:
+        return active_domains[host]
+    parts = host.split(".")
+    for i in range(1, len(parts) - 1):
+        parent = ".".join(parts[i:])
+        if parent in active_domains:
+            return active_domains[parent]
+    return None
+
+
+def _extract_expiry_hours(text: str) -> int | None:
+    match = EXPIRY_PATTERN.search(text)
+    if not match:
+        return None
+    amount = int(match.group(1))
+    hours = amount * 24 if match.group(2).lower().startswith("day") else amount
+    return hours if 1 <= hours <= 720 else None
+
+
+def _extract_portal_url(text: str, sender_host: str) -> str | None:
+    for match in URL_PATTERN.finditer(text):
+        candidate = match.group(0).rstrip(".,);]>'\"")
+        safe = ai._safe_https_url(candidate)
+        if not safe:
+            continue
+        low = safe.lower()
+        if any(
+            kw in low
+            for kw in (
+                "privacy",
+                "optout",
+                "opt-out",
+                "dsar",
+                "request",
+                "confirm",
+                "verify",
+                "portal",
+                "onetrust",
+                "datagrail",
+                "trustarc",
+                "transcend",
+                "ketch",
+                "remove",
+                "suppress",
+            )
+        ) or (sender_host and sender_host in low):
+            return safe
+    return None
+
+
+def _summarize_visible(text: str) -> str:
+    cleaned = ai._clean_text(text, 220)
+    if len(cleaned) <= 200:
+        return cleaned
+    cut = cleaned[:200].rsplit(" ", 1)[0]
+    return (cut or cleaned[:197]) + "…"
+
+
+def _infer_action_type(category: str, text: str, portal_url: str | None) -> str:
+    if category == "denied":
+        return "appeal"
+    if category != "needs_you":
+        return "none"
+    low = text.lower()
+    if re.search(r"driver.s licen[cs]e|passport|government[- ]issued|photo id", low):
+        return "id_requested"
+    if re.search(r"click|confirm|verify|validate", low):
+        return "confirm_email"
+    if portal_url or re.search(r"web form|portal|online form|website", low):
+        return "web_form"
+    return "more_info"
+
+
 def read_reply(raw: bytes) -> tuple[str | None, str, str]:
     """Return our reference, a category and the sending domain."""
+    result = inspect_reply(raw)
+    return result["ref"], result["category"], result["host"]
+
+
+def inspect_reply(
+    raw: bytes,
+    *,
+    active_domains: dict[str, str] | None = None,
+    ai_config: dict | None = None,
+    vault_fields: list[dict] | None = None,
+    sender: str | None = None,
+    ai_invoker=ai.call_provider,
+) -> dict:
+    """Parse, correlate, and classify a broker reply with optional PII-scrubbed AI."""
     if raw.lower().count(b"\ncontent-type:") > 25:
         raise ValueError("Too many parts")
     msg = BytesParser(policy=policy.default).parsebytes(raw)
-    host = mail._address(msg, "from").rpartition("@")[2][:253]
+    host = mail._address(msg, "from").rpartition("@")[2].lower()[:253]
     ref = reference(raw)
     if _bounce(msg):
         if not ref:
@@ -331,8 +449,50 @@ def read_reply(raw: bytes) -> tuple[str | None, str, str]:
             ref = found.pop() if len(found) == 1 else None
         # A delay notice is not a failure.
         delayed = re.search(rb"^action:\s*delayed", raw, re.I | re.M)
-        return ref, "acknowledged" if delayed else "bounced", host
-    return ref, triage(visible(_plain(msg))), host
+        category = "acknowledged" if delayed else "bounced"
+        return {
+            "ref": ref,
+            "category": category,
+            "host": host,
+            "summary": "Delivery delayed; mail server will retry."
+            if delayed
+            else "The broker's email address bounced and could not be delivered.",
+            "action_type": "none",
+            "portal_url": None,
+            "expires_hours": None,
+            "ai_used": False,
+        }
+    plain = _plain(msg)
+    clean_body = visible(plain)
+    if not ref and active_domains:
+        subj = _subject_text(raw)
+        if PRIVACY_SUBJECT.search(subj) or PRIVACY_SUBJECT.search(clean_body[:400]):
+            ref = _domain_match(host, active_domains)
+    if ai_config:
+        analyzed = ai.analyze_reply(ai_config, clean_body, vault_fields, sender, invoker=ai_invoker)
+        if analyzed:
+            return {
+                "ref": ref,
+                "category": analyzed.category,
+                "host": host,
+                "summary": analyzed.summary,
+                "action_type": analyzed.action_type,
+                "portal_url": analyzed.portal_url,
+                "expires_hours": analyzed.expires_hours,
+                "ai_used": True,
+            }
+    category = triage(clean_body)
+    portal_url = _extract_portal_url(plain, host) if category == "needs_you" else None
+    return {
+        "ref": ref,
+        "category": category,
+        "host": host,
+        "summary": _summarize_visible(clean_body),
+        "action_type": _infer_action_type(category, clean_body, portal_url),
+        "portal_url": portal_url,
+        "expires_hours": _extract_expiry_hours(clean_body),
+        "ai_used": False,
+    }
 
 
 def _imap(box: dict):
@@ -368,44 +528,128 @@ def verify(box: dict) -> tuple[int, int]:
         client.logout()
 
 
-def fetch(box: dict, validity: int | None, cursor: int, known: set[str]):
-    """Header-first. Bodies only for a known reference or a bounce notice."""
+def _header_matches(header: bytes, known: set[str], active_domains: dict[str, str] | None) -> bool:
+    if re.search(rb"^from:.*(?:mailer-daemon|postmaster)@", header, re.I | re.M):
+        return True
+    padded = header + b"\r\n\r\n"
+    if reference(padded) in known:
+        return True
+    if active_domains:
+        host = _sender_domain(padded)
+        if _domain_match(host, active_domains) and PRIVACY_SUBJECT.search(_subject_text(padded)):
+            return True
+    return False
+
+
+def _spam_mailbox(client) -> str | None:
+    """Discover a server-advertised Spam/Junk mailbox via LIST (never guess blindly)."""
+    try:
+        status, rows = client.list()
+    except Exception:
+        return None
+    if status != "OK" or not rows:
+        return None
+    for row in rows:
+        if not isinstance(row, bytes):
+            continue
+        line = row.decode("utf-8", "ignore")
+        # Parse: (<flags>) "<delim>" <mailbox>
+        m = re.match(r"^\(([^)]*)\)\s+(?:\"[^\"]*\"|NIL)\s+(.+)$", line.strip())
+        if not m:
+            continue
+        flags, name = m.group(1).lower(), m.group(2).strip().strip('"')
+        if name.upper() == "INBOX":
+            continue
+        if "\\junk" in flags or name.lower() in {f.lower() for f in SPAM_FOLDERS}:
+            return name
+    return None
+
+
+def _scan_spam(
+    client, known: set[str], active_domains: dict[str, str] | None, limit: int = 10
+) -> list[bytes]:
+    """Best-effort read-only check of an advertised Spam/Junk folder for missed broker replies."""
+    folder = _spam_mailbox(client)
+    if not folder:
+        return []
+    found: list[bytes] = []
+    try:
+        status, _ = client.select(f'"{folder}"', readonly=True)
+        if status != "OK":
+            return []
+        _, following = _status(client)
+        if following <= 1:
+            return []
+        start = max(1, following - 60)
+        st, rows = client.uid(
+            "fetch",
+            f"{start}:{following - 1}",
+            "(UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT IN-REPLY-TO REFERENCES)])",
+        )
+        if st != "OK":
+            return []
+        keys = []
+        for row in rows or []:
+            if not isinstance(row, tuple) or not (uid_m := re.search(rb"UID (\d+)", row[0])):
+                continue
+            if _header_matches(row[1][: mail.MAX_HEADER], known, active_domains):
+                keys.append(int(uid_m[1]))
+        for key in sorted(keys)[-limit:]:
+            raw = _body(client, key)
+            if raw:
+                found.append(raw)
+    except Exception:
+        return []
+    return found
+
+
+def fetch(
+    box: dict,
+    validity: int | None,
+    cursor: int,
+    known: set[str],
+    active_domains: dict[str, str] | None = None,
+):
+    """Header-first. Bodies for known references, bounces, or uniquely matched broker domains."""
     client = _imap(box)
     try:
         current, following = _status(client)
         if validity != current:
             # The provider renumbered the mailbox. Look back over recent mail once.
             validity, cursor = current, max(0, following - 1 - MAX_HEADERS)
-        if following and following <= cursor + 1:
-            return validity, cursor, []
-        end = cursor + MAX_HEADERS
-        if following:
-            end = min(end, following - 1)
-        status, rows = client.uid(
-            "fetch",
-            f"{cursor + 1}:{end}",
-            "(UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT IN-REPLY-TO REFERENCES)])",
+        reached = cursor
+        inbox_bodies: list[bytes] = []
+        if not (following and following <= cursor + 1):
+            end = cursor + MAX_HEADERS
+            if following:
+                end = min(end, following - 1)
+            status, rows = client.uid(
+                "fetch",
+                f"{cursor + 1}:{end}",
+                "(UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT IN-REPLY-TO REFERENCES)])",
+            )
+            if status != "OK":
+                raise OSError("Inbox read failed")
+            seen, wanted = cursor, []
+            for row in rows or []:
+                if not isinstance(row, tuple) or not (uid_m := re.search(rb"UID (\d+)", row[0])):
+                    continue
+                key, header = int(uid_m[1]), row[1][: mail.MAX_HEADER]
+                if not cursor < key <= end:
+                    continue
+                seen = max(seen, key)
+                if _header_matches(header, known, active_domains):
+                    wanted.append(key)
+            wanted.sort()
+            # UIDs have gaps, so an empty range still moves forward. Resume after a full batch.
+            reached = end if following else seen
+            if len(wanted) > MAX_BODIES:
+                reached = wanted[MAX_BODIES] - 1
+            inbox_bodies = [raw for key in wanted[:MAX_BODIES] if (raw := _body(client, key))]
+        spam_bodies = (
+            _scan_spam(client, known, active_domains) if len(inbox_bodies) < MAX_BODIES else []
         )
-        if status != "OK":
-            raise OSError("Inbox read failed")
-        seen, wanted = cursor, []
-        for row in rows or []:
-            if not isinstance(row, tuple) or not (uid := re.search(rb"UID (\d+)", row[0])):
-                continue
-            key, header = int(uid[1]), row[1][: mail.MAX_HEADER]
-            if not cursor < key <= end:
-                continue
-            seen = max(seen, key)
-            daemon = re.search(rb"^from:.*(?:mailer-daemon|postmaster)@", header, re.I | re.M)
-            if daemon or reference(header + b"\r\n\r\n") in known:
-                wanted.append(key)
-        wanted.sort()
-        # UIDs have gaps, so an empty range still moves forward. Resume after a full batch.
-        reached = end if following else seen
-        if len(wanted) > MAX_BODIES:
-            reached = wanted[MAX_BODIES] - 1
-        bodies = (_body(client, key) for key in wanted[:MAX_BODIES])
-        return validity, reached, [raw for raw in bodies if raw]
+        return validity, reached, inbox_bodies + spam_bodies
     finally:
         client.logout()
 
@@ -420,6 +664,19 @@ def _body(client, key: int) -> bytes:
 
 
 # --- Transactions -------------------------------------------------------------
+
+
+def _daily_cap(plan: dict, granted_at: int, at: int) -> int:
+    """Optional sender warm-up protects fresh free mailboxes from spam throttling."""
+    target = plan["daily"]
+    if not plan.get("warmup", True):
+        return target
+    elapsed = max(0, at - granted_at)
+    if elapsed < 2 * DAY:
+        return min(target, 10)
+    if elapsed < 4 * DAY:
+        return min(target, 20)
+    return target
 
 
 def claim(profile_id: str, at: int) -> dict | None:
@@ -445,14 +702,16 @@ def claim(profile_id: str, at: int) -> dict | None:
                 or_(Outreach.claimed_at > day, Outreach.reminded_at > day),
             )
         )
-        if used >= plan["daily"]:
+        if used >= _daily_cap(plan, grant.granted_at, at):
             return None
+        jurisdiction = plan.get("jurisdiction", "voluntary")
+        remind_after = jurisdictions.get(jurisdiction).response_days * DAY
         reachable = autopilot.allowed_routes(plan)
         late = select(Outreach).where(
             Outreach.profile_id == profile_id,
             Outreach.state.in_(autopilot.WAITING),
             Outreach.reminded_at.is_(None),
-            Outreach.sent_at <= at - autopilot.REMIND_AFTER,
+            Outreach.sent_at <= at - remind_after,
         )
         fresh = select(Outreach).where(
             Outreach.profile_id == profile_id, Outreach.state == "queued", Outreach.due_at <= at
@@ -475,7 +734,13 @@ def claim(profile_id: str, at: int) -> dict | None:
                     sender,
                     person,
                     ("Reminder: " if reminder else "") + autopilot.subject_line(row.id),
-                    autopilot.letter(route.names, fields, sender, reminder=since),
+                    autopilot.letter(
+                        route.names,
+                        fields,
+                        sender,
+                        reminder=since,
+                        jurisdiction=jurisdiction,
+                    ),
                     None if reminder else row.id,
                 )
                 if reminder:
@@ -496,6 +761,7 @@ def claim(profile_id: str, at: int) -> dict | None:
 
 
 def settle(profile_id: str, job: dict, outcome: str, at: int):
+    notify_sign_in = False
     with database.Sessions.begin() as db:
         row = db.get(Outreach, job["id"], with_for_update=True)
         if not row or row.state != "sending" or row.profile_id != profile_id:
@@ -520,22 +786,32 @@ def settle(profile_id: str, job: dict, outcome: str, at: int):
                 row.state = "queued" if row.attempts < MAX_ATTEMPTS else "bounced"
             row.due_at = at + (DAY if outcome == "limited" else min(DAY, 900 * 4**row.attempts))
         audit(db, None, profile_id, "autopilot.delivery." + outcome, row.id)
-        _mailbox_result(db, profile_id, job["revision"], outcome, at)
+        notify_sign_in = _mailbox_result(db, profile_id, job["revision"], outcome, at)
+    if notify_sign_in:
+        send_notification(
+            profile_id,
+            "Family Privacy: Mailbox needs reconnecting",
+            "Your email provider rejected the saved app password. Open Family Privacy to reconnect.",
+            kind="error",
+        )
 
 
-def _mailbox_result(db, profile_id, revision, outcome, at):
+def _mailbox_result(db, profile_id, revision, outcome, at) -> bool:
     box = db.get(Mailbox, profile_id, with_for_update=True)
     if not box or box.revision != revision:
-        return
+        return False
     if outcome == "sign_in":
+        was_failed = box.status == "failed" and box.error == "sign_in"
         box.status, box.error = "failed", "sign_in"
         ops.task(db, profile_id, "mailbox")
-    elif outcome == "limited":
+        return not was_failed
+    if outcome == "limited":
         box.error, box.retry_at = "limited", at + DAY
     elif outcome in ("retry", "offline"):
         box.error, box.retry_at = "unavailable", at + POLL_EVERY
     else:
         box.error = None
+    return False
 
 
 def send_one(profile_id: str, *, transport=deliver, at: int | None = None) -> bool:
@@ -562,6 +838,32 @@ def send_one(profile_id: str, *, transport=deliver, at: int | None = None) -> bo
     return True
 
 
+def _active_domains(db, profile_id: str) -> dict[str, str]:
+    """Map uniquely active broker domains -> outreach ID for stripped-subject fallback."""
+    book = routes.book()
+    catalog_by_id = ops.inventory()[0]
+    counts_by_host: dict[str, list[str]] = {}
+    cutoff = now() - 180 * DAY
+    for row in db.scalars(
+        select(Outreach).where(
+            Outreach.profile_id == profile_id,
+            Outreach.state.in_(("sent", "acknowledged", "uncertain")),
+            Outreach.sent_at >= cutoff,
+        )
+    ):
+        route = book.get(row.route_id)
+        if not route:
+            continue
+        hosts = {route.mailbox.rpartition("@")[2].lower()}
+        for bid in route.brokers:
+            if rec := catalog_by_id.get(bid):
+                hosts.update(d.lower() for d in rec.get("domains") or () if d)
+        for host in hosts:
+            counts_by_host.setdefault(host, []).append(row.id)
+    # Only correlate when a domain maps unambiguously to a single active request.
+    return {host: ids[0] for host, ids in counts_by_host.items() if len(set(ids)) == 1}
+
+
 def _box(profile_id: str):
     """Mailbox access also needs consent, no pause and no emergency stop."""
     with database.Sessions() as db:
@@ -579,14 +881,22 @@ def _box(profile_id: str):
                 )
             )
         )
-        return row, autopilot.mailbox_settings(row), known
+        domains = _active_domains(db, profile_id) if known else {}
+        ai_row = db.get(AIConfig, profile_id)
+        ai_cfg = (
+            ai.runtime_config(ai_row)
+            if ai_row and ai_row.enabled and ai_row.status == "ok"
+            else None
+        )
+        vault_fields = identifiers(profile) if ai_cfg else None
+        return row, autopilot.mailbox_settings(row), known, domains, ai_cfg, vault_fields
 
 
 def check_mailbox(profile_id: str, *, verifier=verify) -> bool:
     found = _box(profile_id)
     if not found or found[0].status != "pending" or found[0].retry_at > now():
         return False
-    row, box, known = found
+    row, box, known, _, _, _ = found
     try:
         validity, cursor = verifier(box)
         if known:
@@ -606,16 +916,122 @@ def check_mailbox(profile_id: str, *, verifier=verify) -> bool:
     return True
 
 
-def poll(profile_id: str, *, reader=fetch) -> int:
+def check_ai(profile_id: str, *, invoker=ai.call_provider) -> bool:
+    """Verify pending AI provider credentials inside courier (never in API)."""
+    with database.Sessions() as db:
+        profile, row = db.get(Profile, profile_id), db.get(AIConfig, profile_id)
+        if not profile or not row or not row.enabled or row.status != "pending":
+            return False
+        try:
+            ops.guard(db, profile, lock=False)
+        except HTTPException:
+            return False
+        cfg, revision = ai.runtime_config(row), row.revision
+    try:
+        ai.verify_connection(cfg, invoker=invoker)
+        status, err = "ok", None
+    except PermissionError:
+        status, err = "failed", "auth"
+    except RuntimeError:
+        status, err = "failed", "rate_limit"
+    except Exception:
+        status, err = "failed", "unavailable"
+    with database.Sessions.begin() as db:
+        current = db.get(AIConfig, profile_id, with_for_update=True)
+        if current and current.revision == revision:
+            current.status, current.error, current.checked_at = status, err, now()
+            audit(db, None, profile_id, "ai." + status)
+    return True
+
+
+def check_notifications(profile_id: str, *, poster=notify._post_public) -> bool:
+    """Send a zero-PII test alert for newly configured push notifications."""
+    with database.Sessions() as db:
+        profile, row = db.get(Profile, profile_id), db.get(NotificationConfig, profile_id)
+        if not profile or not row or not row.enabled or row.status != "pending":
+            return False
+        try:
+            ops.guard(db, profile, lock=False)
+        except HTTPException:
+            return False
+        cfg, revision = notify.read_config(row), row.revision
+    try:
+        notify.send_alert(
+            cfg,
+            "Family Privacy",
+            "Notifications are connected. You will be alerted when a broker reply needs you.",
+            poster=poster,
+        )
+        status, err = "ok", None
+    except Exception:
+        status, err = "failed", "unavailable"
+    with database.Sessions.begin() as db:
+        current = db.get(NotificationConfig, profile_id, with_for_update=True)
+        if current and current.revision == revision:
+            current.status, current.error = status, err
+            if status == "ok":
+                current.last_sent_at = now()
+            audit(db, None, profile_id, "notifications." + status)
+    return True
+
+
+def send_notification(
+    profile_id: str,
+    title: str,
+    message: str,
+    *,
+    kind: str = "attention",
+    urgent: bool = False,
+    poster=notify._post_public,
+) -> bool:
+    """Deliver a privacy-safe aggregate alert if enabled for this profile."""
+    at = now()
+    with database.Sessions() as db:
+        profile, row = db.get(Profile, profile_id), db.get(NotificationConfig, profile_id)
+        if not profile or not row or not row.enabled or row.status != "ok":
+            return False
+        try:
+            ops.guard(db, profile, lock=False)
+        except HTTPException:
+            return False
+        cfg = notify.read_config(row)
+        if kind == "attention" and not cfg.get("on_attention", True):
+            return False
+        if kind == "error" and not cfg.get("on_error", True):
+            return False
+        if not urgent and row.last_sent_at and at - row.last_sent_at < POLL_EVERY:
+            return False
+        revision = row.revision
+    try:
+        notify.send_alert(cfg, title, message, urgent=urgent, poster=poster)
+    except Exception:
+        return False
+    with database.Sessions.begin() as db:
+        current = db.get(NotificationConfig, profile_id, with_for_update=True)
+        if current and current.revision == revision:
+            current.last_sent_at = at
+    return True
+
+
+def poll(
+    profile_id: str,
+    *,
+    reader=fetch,
+    ai_invoker=ai.call_provider,
+    poster=notify._post_public,
+) -> int:
     found = _box(profile_id)
     if not found or found[0].status != "ok" or not found[2]:
         return 0
-    row, box, known = found
+    row, box, known, active_domains, ai_cfg, vault_fields = found
     at = now()
     if (row.retry_at > at and row.error != "limited") or (row.checked_at or 0) > at - POLL_EVERY:
         return 0
     try:
-        validity, cursor, batch = reader(box, row.validity, row.cursor, known)
+        if reader is fetch:
+            validity, cursor, batch = reader(box, row.validity, row.cursor, known, active_domains)
+        else:
+            validity, cursor, batch = reader(box, row.validity, row.cursor, known)
     except Exception as exc:
         with database.Sessions.begin() as db:
             outcome = "sign_in" if isinstance(exc, SignInFailed) else "retry"
@@ -624,11 +1040,33 @@ def poll(profile_id: str, *, reader=fetch) -> int:
     results = []
     for raw in batch:
         try:
-            results.append(read_reply(raw))
+            results.append(
+                inspect_reply(
+                    raw,
+                    active_domains=active_domains,
+                    ai_config=ai_cfg,
+                    vault_fields=vault_fields,
+                    sender=box["address"],
+                    ai_invoker=ai_invoker,
+                )
+            )
         except Exception:
             # One malformed message must not block the rest. Still tell the adult.
-            results.append((reference(raw), "needs_you", ""))
+            results.append(
+                {
+                    "ref": reference(raw),
+                    "category": "needs_you",
+                    "host": "",
+                    "summary": "A broker replied in a format that needs manual review.",
+                    "action_type": "more_info",
+                    "portal_url": None,
+                    "expires_hours": None,
+                    "ai_used": False,
+                }
+            )
     count = 0
+    new_attention = 0
+    urgent_expiry = False
     with database.Sessions.begin() as db:
         profile = db.get(Profile, profile_id)
         try:
@@ -638,15 +1076,45 @@ def poll(profile_id: str, *, reader=fetch) -> int:
         current = db.get(Mailbox, profile_id, with_for_update=True)
         if not current or current.revision != row.revision:
             return 0
-        for ref, category, host in results:
+        for item in results:
+            ref = item["ref"]
             entry = db.get(Outreach, ref, with_for_update=True) if ref else None
             if entry and entry.profile_id == profile_id and entry.claimed_at:
-                autopilot.note_reply(db, entry, category, host, at)
+                expires_at = (
+                    at + item["expires_hours"] * 3600 if item.get("expires_hours") else None
+                )
+                newly = autopilot.note_reply(
+                    db,
+                    entry,
+                    item["category"],
+                    item["host"],
+                    at,
+                    summary=item.get("summary"),
+                    action_type=item.get("action_type"),
+                    portal_url=item.get("portal_url"),
+                    expires_at=expires_at,
+                    ai_used=bool(item.get("ai_used")),
+                )
+                if newly:
+                    new_attention += 1
+                    if expires_at:
+                        urgent_expiry = True
                 count += 1
         current.validity, current.cursor = validity, cursor
         current.checked_at = at
         if current.retry_at <= at:
             current.error = None
+    if new_attention:
+        plural = "reply needs" if new_attention == 1 else "replies need"
+        extra = " One includes an expiring confirmation window." if urgent_expiry else ""
+        send_notification(
+            profile_id,
+            "Family Privacy: Action needed",
+            f"{new_attention} broker {plural} your attention.{extra} Open Family Privacy to review.",
+            kind="attention",
+            urgent=urgent_expiry,
+            poster=poster,
+        )
     return count
 
 
@@ -718,12 +1186,18 @@ def cycle(*, replenishing=False) -> int:
     with database.Sessions() as db:
         if ops.installation(db).stopped:
             return 0
-        profiles = list(db.scalars(select(Mailbox.profile_id)))
+        profiles = sorted(
+            set(db.scalars(select(Mailbox.profile_id)))
+            | set(db.scalars(select(AIConfig.profile_id)))
+            | set(db.scalars(select(NotificationConfig.profile_id)))
+        )
     recover(now())
     work = 0
     for pid in profiles:
         try:
             work += check_mailbox(pid)
+            work += check_ai(pid)
+            work += check_notifications(pid)
             if replenishing:
                 replenish(pid)
                 summarize(pid)

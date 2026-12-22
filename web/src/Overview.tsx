@@ -261,6 +261,53 @@ export function Trend() {
 
 function MetricStrip() {
   const { data, go } = useHousehold();
+  const pilot = data.autopilot;
+  if (!data.demo && pilot?.approved) {
+    const contacted = pilot.counts.total - pilot.counts.queued - pilot.counts.skipped;
+    const realMetrics = [
+      {
+        name: "Brokers contacted",
+        icon: Radio,
+        color: "blue",
+        count: contacted,
+        page: "Autopilot",
+      },
+      {
+        name: "Settled",
+        icon: ShieldCheck,
+        color: "green",
+        count: pilot.counts.settled,
+        page: "Autopilot",
+      },
+      {
+        name: "Need your action",
+        icon: Clock,
+        color: "gold",
+        count: pilot.counts.attention,
+        page: "Autopilot",
+      },
+      {
+        name: "Quick opt-outs done",
+        icon: Building2,
+        color: "violet",
+        count: pilot.guided_done,
+        page: "Autopilot",
+      },
+    ] as const;
+    return (
+      <section className="metrics" aria-label="Privacy summary">
+        {realMetrics.map((m) => (
+          <button type="button" key={m.name} onClick={() => go(m.page)}>
+            <span>
+              <Tile icon={m.icon} color={m.color} />
+              {m.name}
+            </span>
+            <strong>{m.count.toLocaleString()}</strong>
+          </button>
+        ))}
+      </section>
+    );
+  }
   const metrics = [
     {
       name: "Active exposures",

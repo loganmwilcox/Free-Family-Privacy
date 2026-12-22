@@ -46,9 +46,27 @@ Autopilot is the one component that discloses household data to third parties. I
 | Approval drifts from what is sent | The grant holds a digest of the letter version, chosen fields and their values. Editing any of them stops sending until a new approval. New routes in a release are held unless the adult opted in to them. | An operator who changes the code can change behavior. |
 | Consent is withdrawn mid-run | Emergency stop, profile pause, broker pause, consent and grant are checked in the transaction that claims each message. | A message already handed to the mail provider cannot be recalled. |
 | Duplicate or uncertain delivery | Intent is committed before connecting. Failure before message data is sent is retried. Any failure after that point is recorded as uncertain and never resent in that cycle. One request per adult, mailbox and cycle, enforced by a unique constraint. | A broker may receive nothing and the household sees "uncertain". |
-| Hostile reply | Replies correlate only through a random reference that was sent to one recipient. Text is reduced to a category in memory. No markup is rendered, link followed, attachment opened, or field disclosed in response. | A recipient can lie. "Broker reported done" is a claim, never verified removal. |
-| Mailbox credential theft | App password sealed with the vault key, bound to the profile, never returned by the API. The API and scheduler have no internet route. Only the courier container does. | The courier process holds the vault key and has general egress. Destinations are confined in code to public addresses on ports 465, 587 and 993, not by a network proxy. |
-| Mailbox contents | The courier reads headers of mail that arrives after connection to find replies, in memory. It fetches a body only when a known reference matches, or for a bounce notice. Nothing else is stored. | An app password normally grants the whole mailbox. Use a dedicated address. |
+| Hostile reply | Replies correlate through a random reference sent to one recipient, or (when a broker ticketing system strips the subject) uniquely by verified sender domain against an active recent request with privacy keywords. HTML is stripped to bounded plain text, sealed in the encrypted outreach record, and never rendered as markup. Links are never auto-followed, attachments are never opened, and no field is disclosed in response. | A recipient can lie or spoof headers. "Broker reported done" is a claim, never verified removal. |
+| Mailbox credential theft | App password sealed with the vault key, bound to the profile, never returned by the API. The API and scheduler have no internet route. Only the courier container does. | The courier process holds the vault key and has general egress. Destinations are confined in code to allowlisted mail, AI provider, and notification hosts, not yet by a separate network proxy. |
+| Mailbox contents | The courier reads headers of mail that arrives after connection across `INBOX` and spam/junk folders (read-only) to find replies, in memory. It fetches a body only when a known reference, bounce notice, or active broker domain matches. Only a short plain-text summary and classification are stored, encrypted. | An app password normally grants the whole mailbox. Use a dedicated address. |
+
+## Opt-in AI assistance boundary (v0.3.0)
+
+AI assistance is optional and ships disabled by default. An adult may configure either a local model (Ollama or an OpenAI-compatible loopback endpoint) or Bring-Your-Own-Key (BYOK) cloud provider (Google Gemini, OpenAI, or Anthropic Claude).
+
+| Risk | Control | Residual |
+| --- | --- | --- |
+| Household PII sent to a cloud AI provider | Cloud providers require an explicit per-adult risk acknowledgment before enabling. Local PII scrubbing is enabled by default and replaces known vault names, emails, phones, addresses, and generic contact patterns with placeholders before any outbound request. | Broker emails may contain phrasing or indirect clues that regex redaction does not recognize. Use a local model if zero third-party text sharing is required. |
+| Prompt injection in broker replies | Model responses are parsed as strict, bounded JSON schemas (`category`, short plain-text `summary`, `action_type`, optional `expires_hours`, optional validated HTTPS `portal_url`). Model output can never add a recipient, disclose a field, send mail, follow a link, bypass consent/stops, or promote a claim to verified absence. | A crafted reply can still produce a misleading classification or summary; adults inspect the original email before acting. |
+| API key theft or SSRF | API keys are sealed with the owner's encryption context (`ai:<profile_id>`) and never returned by the API. Cloud hosts are pinned in code (`generativelanguage.googleapis.com`, `api.openai.com`, `api.anthropic.com`) over TLS; local URLs are restricted to loopback/operator-configured hosts. Only `courier` performs outbound calls. | A compromised `courier` container can read configured keys. |
+| Provider outage or cost overrun | Requests have short timeouts, bounded input/output lengths, and automatic fallback to deterministic local rules. | Cloud providers bill per API token under the user's own account. |
+
+## Optional push notification boundary (v0.3.0)
+
+An adult may optionally configure push notifications (ntfy, Pushover, Discord/Slack webhook, or a custom HTTPS webhook) so urgent `Needs you` items (such as expiring confirmation links) surface promptly without opening the app.
+
+* **Zero PII payload:** Notifications transmit only aggregate counts and generic status prompts (for example, `"1 broker reply needs your attention"`). Names, addresses, email contents, and broker identities are never included.
+* **Destination validation:** Webhook URLs must be HTTPS (rejecting private/loopback/metadata IPs) and credentials/URLs are sealed at rest (`notify:<profile_id>`). All delivery runs inside `courier`.
 
 ## Loopback household mode
 
@@ -56,6 +74,6 @@ Autopilot is the one component that discloses household data to third parties. I
 
 ## Incident procedure
 
-Isolate the host and stop workers and outbound mail first. Revoke sessions and outstanding delegations. Record affected time ranges, owner IDs and action IDs in restricted incident notes. Preserve minimal evidence separately. Assume any key available to a compromised process is exposed. Rebuild from reviewed sources, rotate affected secrets, re-encrypt recoverable data offline and restore a known-good backup with external access still disabled. Reconcile uncertain submissions manually. Notify each affected adult and assess any applicable notification duties. Restored authorization may be stale. Reconfirm consent, stops, destinations and pending work before resuming operations.
+Isolate the host and stop workers and outbound mail first. Revoke sessions and outstanding delegations. Record affected time ranges, owner IDs and action IDs in restricted incident notes. Preserve minimal evidence separately. Assume any key available to a compromised process is exposed. Rebuild from reviewed sources, rotate affected secrets (including mailbox app passwords, AI API keys, and notification tokens), re-encrypt recoverable data offline and restore a known-good backup with external access still disabled. Reconcile uncertain submissions manually. Notify each affected adult and assess any applicable notification duties. Restored authorization may be stale. Reconfirm consent, stops, destinations and pending work before resuming operations.
 
-Revisit this model before adding external dispatch, browser networking, document rendering, new AI providers, new delegation permissions or a network-facing deployment.
+Revisit this model before adding live browser networking, document rendering, new delegation permissions or a network-facing deployment.

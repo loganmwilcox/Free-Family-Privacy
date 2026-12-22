@@ -1,5 +1,21 @@
 # Change log
 
+## 0.3.0 · 2026-12-22 · Smarter Autopilot, Opt-In AI & Multi-State Rights
+
+### Added
+
+* **Multi-jurisdiction privacy letters.** Adults can optionally cite their state or regional law (20 US state privacy laws including CCPA/CPRA, VCDPA, CPA, CTDPA, TDPSA, OCPA, NJDPA, TIPA, plus EU/UK GDPR and Canada PIPEDA) with statutory reminder windows (30 or 45 days) and 1-click follow-up/appeal drafts with regulator links.
+* **Optional AI reply assistant (off by default).** Plug in a local Ollama model or bring your own API key for Google Gemini, OpenAI (ChatGPT), or Anthropic Claude. Cloud providers require explicit acknowledgment and automatically scrub household PII locally before sending; deterministic rules remain the fallback.
+* **Zero-PII push notifications.** Optional alerts via ntfy, Pushover, Discord, Slack, or custom HTTPS webhooks when a broker reply needs attention (including urgent expiring confirmations) or a mailbox needs reconnecting—never transmitting names, addresses, or broker names.
+* **Stronger Autopilot reply & delivery engine.** Domain-correlated fallback matching for ticketing systems that strip `[FP-...]` subjects, read-only Spam/Junk folder scanning, encrypted plain-text reply summaries, portal URL & expiry detection, automatic mailbox warm-up (10/day → 20/day → target), and manual retry for bounced/skipped requests.
+* **Easier web-form holdouts & official opt-out hub.** Added a 1-click quick-copy details bar for people-search web forms and a tracked checklist for free official tools (California DROP, Google Results About You, OptOutPrescreen, LexisNexis, Acxiom, National Do Not Call, DMAchoice).
+* **Unified household dashboard.** Overview metrics now display real Autopilot progress (brokers contacted, settled, needing action, quick opt-outs done) once Autopilot is active.
+* **Multi-arch Docker release workflow.** Added `.github/workflows/docker.yml` to publish `linux/amd64` and `linux/arm64` images to GHCR on tagged releases.
+
+### Upgrading
+
+Run `./tools/backup.sh`, then `./update.sh`. One Alembic migration (`b4c9d2e8f1a3`) adds `ai_configs` and `notification_configs`. AI and push notifications ship disabled by default.
+
 ## 0.2.0 · 2026-12-21 · Autopilot
 
 ### Added

@@ -17,12 +17,21 @@ Nothing is sent until an adult connects a mailbox and approves a letter in the a
 
 | When | What |
 | --- | --- |
-| Approval | One request per broker contact is queued, people-search sites first |
-| Every day | Up to 40 requests by default, a few minutes apart |
-| Every 15 minutes | New replies are read and sorted |
-| 45 days without an outcome | One reminder in the same thread |
+| Approval | One request per broker contact is queued, people-search sites first. You can optionally cite your state or regional privacy law. |
+| Every day | Up to 40 requests by default (warming up from 10/day → 20/day over the first 4 days to protect new mailboxes), a few minutes apart |
+| Every 15 minutes | New replies are read across Inbox and server-advertised Spam/Junk folders, matched by reference or unique broker domain, and summarized |
+| 30–45 days without an outcome | One reminder in the same thread (30 days for EU/UK/Canada, 45 days for US/voluntary) |
+| Immediately on `Needs you` | Optional zero-PII phone/desktop alert (ntfy, Pushover, Discord, Slack, or webhook) |
 | Every 30 days | A summary to your own address, with counts only |
 | 180 days after sending | A new request |
+
+## Optional AI reply assistant
+
+Disabled by default. In **Autopilot → Optional AI reply assistant**, you can enable either a local **Ollama** model (nothing leaves your computer) or bring your own API key for **Google Gemini**, **OpenAI / ChatGPT**, or **Anthropic Claude**.
+
+- Enabling a cloud provider requires explicit acknowledgment.
+- Your name, email, phone number, and street address are automatically scrubbed locally before reply text is sent to a cloud model.
+- AI only classifies replies, writes a 1-sentence summary, and spots expiring confirmation windows or web-portal URLs. It can never send mail, change disclosures, or bypass your stops. If the provider is unreachable, Family Privacy falls back automatically to local rules.
 
 ## What each status means
 
@@ -31,24 +40,23 @@ Nothing is sent until an adult connects a mailbox and approves a letter in the a
 | Received | The broker acknowledged the request |
 | Broker reported done | The reply says the data was deleted or suppressed. This is the broker's claim, not proof |
 | No record found | The broker says it has nothing under your details |
-| Needs you | The broker asks for something, such as a confirmation click |
-| Declined | The reply says no. You may be able to appeal |
-| Undeliverable | The address is dead. It is not tried again |
+| Needs you | The broker asks for something, such as a confirmation click or web portal submission |
+| Declined | The reply says no. Use **Draft follow-up** to copy a formal appeal and find the right regulator |
+| Undeliverable | The address is dead. You can manually **Retry** if you believe it was temporary |
 | Delivery unknown | The connection dropped while sending. It is not resent in this round |
 
-Replies are sorted by wording, so a few will land in the wrong place. Open the original in your mailbox before you rely on one. Search for the reference that starts with `FP-`.
+Replies are sorted automatically, so open the original in your mailbox before you rely on one. Search for the reference that starts with `FP-`.
 
 ## When it stops by itself
 
 - You edited a detail that the letter uses. Review and approve again.
 - Your provider refused the app password. Create a new one and reconnect.
 - Your provider's daily limit was reached. Sending resumes after a day.
-- You restored a backup. Reconnect and approve again, because requests sent after that backup are unknown.
+- You restored a backup. Reconnect mailbox, AI, and alert settings and approve again, because requests sent after that backup are unknown.
 
 ## Limits
 
-- Replies that land in the spam folder are not seen. Check it now and then.
-- Links in replies are never opened. If a broker needs a click, you do it.
+- Links in replies are never opened automatically. If a broker needs a click or portal submission, you open it yourself.
 - An app password usually opens the whole mailbox. A separate address limits what it can reach.
-- No live mail provider or broker was contacted during development. Tests use a local TLS mail server.
+- No live mail provider, cloud AI API, or broker was contacted during development. Automated tests use a local TLS mail server and mock provider transports.
 - Autopilot approval is separate from the per-broker permissions on the Family page. Those apply to case workflows only.

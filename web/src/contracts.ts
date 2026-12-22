@@ -234,7 +234,16 @@ export type Outreach = {
   cycle: number;
   sent_at: number | null;
   reminded_at: number | null;
-  reply: { from: string; category: string; at: number } | null;
+  reply: {
+    from: string;
+    category: string;
+    at: number;
+    summary?: string;
+    action_type?: string;
+    portal_url?: string;
+    expires_at?: number;
+    ai_used?: boolean;
+  } | null;
 };
 export type GuidedSite = {
   id: string;
@@ -247,6 +256,57 @@ export type GuidedSite = {
   done_at: number | null;
   due_at: number | null;
 };
+export type Jurisdiction = {
+  code: string;
+  name: string;
+  law: string;
+  citation: string;
+  response_days: number;
+  regulator: string;
+  regulator_url: string;
+  reviewed: string;
+};
+export type OfficialHub = {
+  id: string;
+  name: string;
+  url: string;
+  scope: string;
+  minutes: number;
+  region: string;
+  note: string;
+  done_at: number | null;
+  due_at: number | null;
+};
+export type AIProviderInfo = {
+  id: "ollama" | "gemini" | "openai" | "anthropic";
+  label: string;
+  cloud: boolean;
+  models: string[];
+  summary: string;
+};
+export type AIState = {
+  enabled: boolean;
+  provider: "ollama" | "gemini" | "openai" | "anthropic";
+  model: string;
+  redact_pii: boolean;
+  cloud_acknowledged: boolean;
+  has_key: boolean;
+  base_url: string;
+  status: "idle" | "pending" | "ok" | "failed";
+  error: string | null;
+  checked_at: number | null;
+  providers: AIProviderInfo[];
+};
+export type NotificationState = {
+  enabled: boolean;
+  provider: "ntfy" | "pushover" | "discord" | "slack" | "webhook";
+  status: "idle" | "pending" | "ok" | "failed";
+  error: string | null;
+  on_attention: boolean;
+  on_error: boolean;
+  topic: string;
+  has_secret: boolean;
+};
 export type AutopilotPlan = {
   fields: string[];
   groups: string[];
@@ -254,6 +314,8 @@ export type AutopilotPlan = {
   summary: boolean;
   daily: number;
   repeat_days: number;
+  jurisdiction?: string;
+  warmup?: boolean;
 };
 export type AutopilotState = AutopilotSummary & {
   address: string | null;
@@ -263,6 +325,11 @@ export type AutopilotState = AutopilotSummary & {
   granted_at: number | null;
   fields: { id: string; kind: string; value: string }[];
   groups: { id: string; label: string; detail: string; count: number; default: boolean }[];
+  jurisdictions: Jurisdiction[];
+  suggested_jurisdiction: string | null;
+  official_hubs: OfficialHub[];
+  ai: AIState;
+  notifications: NotificationState;
   requests: Outreach[];
   guided: GuidedSite[];
   california: boolean;

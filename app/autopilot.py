@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 from collections import Counter
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -15,8 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import BigInteger, ForeignKey, Text, UniqueConstraint, func, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from app import ai, jurisdictions, notify, routes
 from app import operations as ops
-from app import routes
 from app.auth import User, current_user
 from app.config import settings
 from app.crypto import seal, unseal
@@ -173,6 +174,8 @@ class Plan(Subject):
     summary: bool = True
     daily: int = Field(default=40, ge=5, le=100)
     repeat_days: Literal[90, 180, 365] = 180
+    jurisdiction: str = Field(default="voluntary", max_length=16)
+    warmup: bool = True
 
 
 class Approve(Plan):
@@ -184,7 +187,7 @@ class Switch(Subject):
 
 
 class Settle(Subject):
-    action: Literal["resolve", "skip"]
+    action: Literal["resolve", "skip", "retry"]
 
 
 class Done(Subject):
@@ -231,6 +234,8 @@ def digest(fields: list[dict], sender: str, plan: dict) -> str:
         "daily": plan["daily"],
         "summary": plan["summary"],
         "routes": sorted(plan["routes"]),
+        "jurisdiction": plan.get("jurisdiction", "voluntary"),
+        "warmup": plan.get("warmup", True),
     }
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
 
@@ -239,7 +244,14 @@ def subject_line(reference: str) -> str:
     return f"Privacy request: delete my data and opt me out [FP-{reference}]"
 
 
-def letter(names, fields: list[dict], sender: str, *, reminder: str | None = None) -> str:
+def letter(
+    names,
+    fields: list[dict],
+    sender: str,
+    *,
+    reminder: str | None = None,
+    jurisdiction: str = "voluntary",
+) -> str:
     person = full_name(fields)
     lines = [f"Name: {person}", f"Email: {sender}"]
     seen = {sender.lower()}
@@ -267,8 +279,7 @@ def letter(names, fields: list[dict], sender: str, *, reminder: str | None = Non
             "3. Keep only the minimum needed to honor this request.",
             "4. Reply to this email with the outcome.",
             "",
-            "Please apply every privacy law that covers me. Where none does, I ask that you",
-            "honor this voluntarily.",
+            jurisdictions.clause(jurisdiction),
             "",
             "Details to find my record:",
             *lines,
@@ -370,8 +381,23 @@ def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
     return created
 
 
-def note_reply(db: Session, row: Outreach, category: str, sender: str, at: int):
-    """Apply one correlated reply. Later mail cannot undo an outcome with a receipt."""
+def note_reply(
+    db: Session,
+    row: Outreach,
+    category: str,
+    sender: str,
+    at: int,
+    *,
+    summary: str | None = None,
+    action_type: str | None = None,
+    portal_url: str | None = None,
+    expires_at: int | None = None,
+    ai_used: bool = False,
+) -> bool:
+    """Apply one correlated reply. Later mail cannot undo an outcome with a receipt.
+
+    Returns True when this reply newly requires the adult's attention.
+    """
     outcome = {
         "done": "done",
         "no_record": "no_record",
@@ -381,22 +407,35 @@ def note_reply(db: Session, row: Outreach, category: str, sender: str, at: int):
         "acknowledged": "acknowledged",
     }[category]
     details = unseal(row.encrypted, row.context)
-    details["reply"] = {"from": sender, "category": category, "at": at}
+    reply_record: dict = {"from": sender, "category": category, "at": at}
+    if summary:
+        reply_record["summary"] = summary[:240]
+    if action_type and action_type != "none":
+        reply_record["action_type"] = action_type
+    if portal_url:
+        reply_record["portal_url"] = portal_url[:512]
+    if expires_at:
+        reply_record["expires_at"] = expires_at
+    if ai_used:
+        reply_record["ai_used"] = True
+    details["reply"] = reply_record
     row.encrypted = seal(details, row.context)
     row.reply_at = at
     if row.state in ("skipped", "queued", "resolved"):
-        return
+        return False
     if outcome == "acknowledged" and row.state not in ("sent", "uncertain", "acknowledged"):
-        return
+        return False
     if outcome == "bounced" and row.state in SETTLED + ATTENTION:
-        return
+        return False
     was = row.state
     row.state = outcome
-    if outcome in ATTENTION and was not in ATTENTION:
+    newly_needs = outcome in ATTENTION and was not in ATTENTION
+    if newly_needs:
         ops.task(db, row.profile_id, "autopilot_reply", details["brokers"][0], reference=row.id)
     elif outcome not in ATTENTION:
         close_task(db, row)
     audit(db, None, row.profile_id, "autopilot." + outcome, row.id)
+    return newly_needs
 
 
 def close_task(db: Session, row: Outreach):
@@ -536,6 +575,8 @@ def state(
                 "reply": details["reply"],
             }
         )
+    states = [f["value"] for f in fields if f["kind"] == "state"]
+    suggested = jurisdictions.suggest(states)
     return overview(db, profile) | {
         "address": mailbox_settings(box)["address"] if box else None,
         "mailbox_error": box.error if box else None,
@@ -556,6 +597,18 @@ def state(
             }
             for key, (label, detail) in routes.GROUPS.items()
         ],
+        "jurisdictions": jurisdictions.catalog(),
+        "suggested_jurisdiction": suggested,
+        "official_hubs": [
+            {
+                **hub,
+                "done_at": checks[hub["id"]].done_at if hub["id"] in checks else None,
+                "due_at": checks[hub["id"]].due_at if hub["id"] in checks else None,
+            }
+            for hub in jurisdictions.OFFICIAL_HUBS
+        ],
+        "ai": ai.ai_state(db, profile),
+        "notifications": notify.notification_state(db, profile),
         "requests": requests,
         "guided": [
             {
@@ -565,10 +618,7 @@ def state(
             }
             for site in routes.guided()
         ],
-        "california": any(
-            f["kind"] == "state" and f["value"].strip().lower() in ("ca", "california")
-            for f in fields
-        ),
+        "california": suggested == "CA",
     }
 
 
@@ -605,8 +655,8 @@ def connect(
         db.delete(row)
         db.flush()
     row = Mailbox(profile_id=profile.id, revision=uid(), status="pending", cursor=0, retry_at=0)
-    # Google shows app passwords in groups of four. The spaces are not part of it.
-    password = body.password.replace(" ", "") if server[1].startswith("smtp.g") else body.password
+    # Major providers display app passwords in space-separated groups.
+    password = body.password.replace(" ", "") if body.provider != "custom" else body.password
     row.encrypted = seal(
         {
             "address": body.address,
@@ -642,8 +692,19 @@ def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dic
     box = db.get(Mailbox, profile.id)
     if not box or box.status != "ok":
         raise HTTPException(409, "Connect your mailbox first")
+    if body.jurisdiction not in jurisdictions.JURISDICTIONS:
+        raise HTTPException(422, "Choose a supported privacy jurisdiction or voluntary")
     plan = body.model_dump(
-        include={"fields", "groups", "include_new", "summary", "daily", "repeat_days"}
+        include={
+            "fields",
+            "groups",
+            "include_new",
+            "summary",
+            "daily",
+            "repeat_days",
+            "jurisdiction",
+            "warmup",
+        }
     )
     plan["groups"] = sorted(set(plan["groups"]))
     plan["routes"] = _selected(plan["groups"])
@@ -662,12 +723,14 @@ def preview(
     _available()
     profile = ops.guard(db, _owner(db, user, body.profile_id))
     plan, fields, sender = _proposal(db, profile, body)
+    rule = jurisdictions.get(plan["jurisdiction"])
     return {
         "token": plan["digest"],
         "recipients": len(plan["routes"]),
         "days": -(-len(plan["routes"]) // plan["daily"]),
+        "reminder_days": rule.response_days,
         "subject": subject_line("your-reference"),
-        "letter": letter(("Example Broker",), fields, sender),
+        "letter": letter(("Example Broker",), fields, sender, jurisdiction=plan["jurisdiction"]),
     }
 
 
@@ -736,10 +799,56 @@ def settle(
     elif body.action == "resolve" and row.state in (*ATTENTION, *WAITING, "bounced", "uncertain"):
         row.state = "resolved"
         close_task(db, row)
+    elif body.action == "retry" and row.state in ("bounced", "skipped"):
+        row.state = "queued"
+        row.attempts = 0
+        row.due_at = now()
+        close_task(db, row)
     else:
         raise HTTPException(409, "This request has already moved on. Refresh and try again.")
     audit(db, user.id, profile.id, "autopilot." + row.state, row.id)
     return {"state": row.state}
+
+
+@router.post("/requests/{rid}/escalate")
+def escalate(
+    rid: str,
+    body: Subject,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Build a copy-ready follow-up, appeal, or regulator escalation draft locally."""
+    profile = _owner(db, user, body.profile_id)
+    row = db.scalar(select(Outreach).filter_by(profile_id=profile.id, id=rid))
+    if not row:
+        raise HTTPException(404, "Request unavailable")
+    details = unseal(row.encrypted, row.context)
+    grant = db.get(Grant, profile.id)
+    box = db.get(Mailbox, profile.id)
+    plan = terms(grant) if grant else {}
+    fields = [f for f in identifiers(profile) if f["kind"] in SHAREABLE]
+    try:
+        person = full_name(fields)
+    except HTTPException:
+        person = "Data Subject"
+    sender = mailbox_settings(box)["address"] if box else "your email address"
+    sent_date = (
+        datetime.fromtimestamp(row.sent_at, UTC).strftime("%B %-d, %Y") if row.sent_at else None
+    )
+    reason = "denied" if row.state == "denied" else "overdue"
+    route = routes.book().get(row.route_id)
+    draft = jurisdictions.escalation_letter(
+        details["names"],
+        person,
+        sender,
+        row.id,
+        sent_date,
+        plan.get("jurisdiction"),
+        reason=reason,
+    )
+    draft["recipient"] = route.mailbox if route else None
+    audit(db, user.id, profile.id, "autopilot.escalation_drafted", row.id)
+    return draft
 
 
 @router.post("/guided")
@@ -749,7 +858,10 @@ def guided(
     db: Session = Depends(get_db, scope="function"),
 ):
     profile = _owner(db, user, body.profile_id)
-    if body.broker_id not in {site["id"] for site in routes.guided()}:
+    known_ids = {site["id"] for site in routes.guided()} | {
+        hub["id"] for hub in jurisdictions.OFFICIAL_HUBS
+    }
+    if body.broker_id not in known_ids:
         raise HTTPException(404, "Unknown site")
     row = db.get(GuidedCheck, (profile.id, body.broker_id))
     if row:

@@ -3,12 +3,14 @@
 from alembic import context
 
 from app import (  # noqa: F401
+    ai,
     auth,
     autopilot,
     cases,
     identity,
     migration,
     models,
+    notify,
     rights,
     targets,
 )

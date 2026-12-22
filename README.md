@@ -28,10 +28,12 @@ It runs on a computer you own. There is no account to create with us and no subs
 
 | | |
 | --- | --- |
-| 🚀 **Approve once** | Read the exact letter, choose what to share, and start. Requests go out from your own email address at a steady pace. |
-| 📬 **Reads the replies** | Answers are sorted into done, no record, waiting, or needs you. You only see the ones that need a person. |
-| 🔁 **Keeps going** | One reminder after 45 days of silence. A fresh round every six months, because brokers buy data again. |
-| ✅ **Handles the holdouts** | People-search sites that insist on a web form are ranked in a checklist with direct links. |
+| 🚀 **Approve once** | Read the exact letter, optionally cite your state or regional privacy law (20 US states + EU/UK GDPR + Canada), and start. Requests go out from your own email address with automatic warm-up. |
+| 📬 **Reads replies — even when subjects change** | Answers are sorted into done, no record, waiting, or needs you across Inbox and Spam, with plain-English summaries, expiring confirmation alerts, and portal links. |
+| ✨ **Optional AI boost (off by default)** | Connect local Ollama or bring your own API key for Google Gemini, ChatGPT (OpenAI), or Claude to summarize tricky replies. Personal details are scrubbed locally before cloud calls. |
+| 🔔 **Zero-PII phone alerts** | Optional push notifications (ntfy, Pushover, Discord, Slack, or webhook) ping you when a confirmation link arrives — sending counts only, never personal or broker details. |
+| 🔁 **Keeps going** | Automatic reminders after the statutory window (30–45 days), 1-click follow-up/appeal drafts, and a fresh round every six months because brokers buy data again. |
+| ✅ **Handles the holdouts** | People-search sites with web forms are ranked with a 1-click quick-copy bar, plus a tracker for free official opt-outs (California DROP, Google Results About You, OptOutPrescreen, LexisNexis, Acxiom, Do Not Call). |
 | 👨‍👩‍👧 **Made for a household** | Each adult gets a separate, encrypted profile. Nobody can open another person's details, not even the administrator. |
 
 <picture>
@@ -145,7 +147,7 @@ One contact often covers several brands. Together, the mail and guided routes re
 - **Encrypted at rest.** Names, addresses, passwords and history are sealed with a key that only your computer has.
 - **One way out.** The app and database have no internet access. A separate mail process does, and its code connects only to your mail provider.
 - **You choose what is shared.** Phone numbers and street addresses stay out of the letter unless you tick them.
-- **Nobody is watching.** No telemetry, no analytics, no cloud AI.
+- **Nobody is watching.** No telemetry, no analytics. AI is off by default; if you opt in with a cloud API key (Gemini, OpenAI, or Claude), your personal details are scrubbed locally before sending.
 - **Replies are treated as hostile.** Links are never opened and attachments are never read.
 - **A stop button that works.** Pause one person, one broker or everything.
 

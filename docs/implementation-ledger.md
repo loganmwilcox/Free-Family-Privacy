@@ -1,5 +1,18 @@
 # Implementation ledger and roadmap
 
+## Version 0.3.0
+
+| Deliverable | Status | Evidence and limits |
+| --- | --- | --- |
+| Multi-jurisdiction letters & escalation drafts | Implemented, tested locally | 20 US state laws, EU/UK GDPR, and Canada PIPEDA with citations, statutory reminder windows (30/45/90 days), and 1-click follow-up/appeal drafts. Defaults to voluntary; adult must explicitly choose a law. Not legal advice. |
+| Domain-fallback reply matching & spam scanning | Implemented, tested locally | Matches stripped-subject ticketing replies uniquely by verified broker domain + privacy subject, scans server-advertised Spam/Junk folders read-only, extracts plain-text summaries, portal URLs, and expiration timers. Tested on local TLS server; not yet measured on live brokers at scale. |
+| Sender warm-up & retry controls | Implemented, tested locally | New mailboxes ramp 10/day → 20/day → configured cap over 4 days (opt-out available). Bounced/skipped requests can be manually retried. |
+| Opt-in AI reply assistant (Ollama, Gemini, OpenAI, Claude) | Implemented, tested with mocks | Off by default. Cloud providers require explicit acknowledgment and local PII redaction. Output strictly validated JSON with deterministic rule fallback. Outbound calls run only inside `courier`. Tested with injected mock providers; live provider accuracy unmeasured. |
+| Zero-PII push notifications | Implemented, tested with mocks | Supports ntfy, Pushover, Discord, Slack, and custom HTTPS webhooks. Sends aggregate counts and generic prompts only. Dispatched exclusively by `courier`. |
+| Quick-copy web-form helper & official opt-out hub | Implemented, tested locally | 1-click owner-vault copy bar and 6-month tracked checklist for CA DROP, Google Results About You, OptOutPrescreen, LexisNexis, Acxiom, National Do Not Call, and DMAchoice. Web-form sites remain user-assisted (no CAPTCHA bypass). |
+| Unified household Overview metrics | Implemented, verified in UI build | Overview displays real Autopilot progress once approved instead of empty case counts. |
+| Live web-form / DSAR portal browser automation | Planned (next phase) | Requires isolated one-assignment browser worker, egress confinement, and human CAPTCHA handoff. |
+
 ## Version 0.2.0
 
 | Deliverable | Status | Evidence and limits |

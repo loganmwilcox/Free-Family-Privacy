@@ -1,0 +1,564 @@
+import { useState } from "react";
+import {
+  BellRing,
+  Bot,
+  Check as Tick,
+  Copy,
+  ExternalLink,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import { problem, request, timestamp, title, useHousehold } from "./api";
+import type { AutopilotState, OfficialHub, State } from "./contracts";
+import { Check, Choice, Modal, Note, Panel, Pill, Row } from "./ui";
+
+type EscalationDraft = {
+  recipient: string | null;
+  subject: string;
+  body: string;
+  regulator: string;
+  regulator_url: string;
+  law: string;
+  citation: string;
+  disclaimer: string;
+};
+
+export function EscalationModal({
+  draft,
+  onClose,
+}: {
+  draft: EscalationDraft;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const full = `${draft.recipient ? "To: " + draft.recipient + "\n" : ""}Subject: ${draft.subject}\n\n${draft.body}`;
+  return (
+    <Modal title="Follow-up & appeal draft" onClose={onClose}>
+      <p>
+        Copy and send this from your own email address if the broker declined or stopped replying.{" "}
+        {draft.disclaimer}
+      </p>
+      <pre className="letter">{full}</pre>
+      <div className="buttons end">
+        <a className="button" href={draft.regulator_url} target="_blank" rel="noreferrer">
+          {draft.regulator} <ExternalLink size={15} />
+        </a>
+        <button
+          className="primary"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(full);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 2500);
+            } catch {
+              // Clipboard may be blocked in restricted browsers; user can select the pre block.
+            }
+          }}
+        >
+          {copied ? <Tick size={16} /> : <Copy size={16} />}
+          {copied ? "Copied" : "Copy email"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export function QuickCopyBar() {
+  const { data } = useHousehold();
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<{ label: string; value: string }[]>([]);
+  const [copied, setCopied] = useState("");
+  const [error, setError] = useState("");
+  if (data.demo || !data.profile.owner) return null;
+
+  const load = async () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    if (items.length) return;
+    try {
+      const state = await request<State>(
+        "state?vault=true&profile_id=" + encodeURIComponent(data.profile.id),
+      );
+      const ids = state.profile.identifiers || [];
+      const first = ids.find((f) => f.kind === "first_name")?.value;
+      const last = ids.find((f) => f.kind === "last_name")?.value;
+      const fullName =
+        ids.find((f) => f.kind === "name")?.value || (first && last ? `${first} ${last}` : "");
+      const list: { label: string; value: string }[] = [];
+      if (fullName) list.push({ label: "Full name", value: fullName });
+      for (const f of ids) {
+        if (["email", "phone", "address", "city", "state"].includes(f.kind)) {
+          list.push({ label: title(f.kind), value: f.value });
+        }
+      }
+      setItems(list);
+      setError("");
+    } catch (e) {
+      setError(problem(e));
+    }
+  };
+
+  return (
+    <div className="stack">
+      <div className="buttons">
+        <button type="button" className="mini" onClick={() => void load()}>
+          <Copy size={15} />
+          {open ? "Hide quick-copy details" : "Quick-copy my details for web forms"}
+        </button>
+      </div>
+      {open && (
+        <div className="inset stack">
+          {error ? (
+            <Note warning>{error}</Note>
+          ) : items.length ? (
+            <div className="buttons">
+              {items.map((item, idx) => (
+                <button
+                  type="button"
+                  key={idx}
+                  className="mini"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(item.value);
+                      setCopied(item.label + idx);
+                      window.setTimeout(() => setCopied(""), 1800);
+                    } catch {
+                      // Ignore clipboard restrictions
+                    }
+                  }}
+                >
+                  {copied === item.label + idx ? <Tick size={14} /> : <Copy size={14} />}
+                  {copied === item.label + idx ? `Copied ${item.label}` : `Copy ${item.label}`}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">Save your details in Family to use quick copy.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function OfficialHubs({
+  pilot,
+  reload,
+}: {
+  pilot: AutopilotState;
+  reload: () => Promise<void>;
+}) {
+  const { data, change, busy } = useHousehold();
+  const hubs = (pilot.official_hubs || []).filter((h) => !(pilot.california && h.id === "ca-drop"));
+  if (!hubs.length) return null;
+  const nowSec = Date.now() / 1000;
+  const finished = (h: OfficialHub) => !!h.done_at && (h.due_at || 0) > nowSec;
+  const doneCount = hubs.filter(finished).length;
+  return (
+    <Panel
+      title="Free official opt-out tools"
+      action={
+        <Pill status={doneCount === hubs.length ? "completed" : "pending"}>
+          {doneCount} of {hubs.length} done
+        </Pill>
+      }
+    >
+      <p>
+        High-impact free services run by Google, credit bureaus, and regulators. Knock these out
+        once for broad protection alongside Autopilot.
+      </p>
+      <div className="rows">
+        {hubs.map((h) => (
+          <Row
+            key={h.id}
+            icon={
+              <input
+                type="checkbox"
+                aria-label={"Done with " + h.name}
+                checked={finished(h)}
+                disabled={busy}
+                onChange={async (e) => {
+                  await change("autopilot/guided", {
+                    profile_id: data.profile.id,
+                    broker_id: h.id,
+                    done: e.target.checked,
+                  });
+                  await reload();
+                }}
+              />
+            }
+            title={h.name}
+            detail={
+              <>
+                <strong>{h.scope}.</strong>{" "}
+                {finished(h) ? "Recheck " + timestamp(h.due_at) : h.note}
+              </>
+            }
+            end={
+              <a className="button mini" href={h.url} target="_blank" rel="noreferrer">
+                Open <ExternalLink size={15} />
+              </a>
+            }
+          />
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+const aiErrors: Record<string, string> = {
+  auth: "Your AI provider rejected the API key. Double-check the key and save again.",
+  rate_limit: "Your AI provider rate-limited the test check. Wait a moment and save again.",
+  unavailable: "Could not reach the AI provider. Check the server or API settings and try again.",
+  restored: "Restored from backup. Re-enable AI if you want it active.",
+};
+
+export function AICard({ pilot, reload }: { pilot: AutopilotState; reload: () => Promise<void> }) {
+  const { data, change, busy } = useHousehold();
+  const cfg = pilot.ai;
+  const [provider, setProvider] = useState(cfg?.provider || "ollama");
+  const currentMeta = cfg?.providers.find((p) => p.id === provider) || cfg?.providers[0];
+  const [model, setModel] = useState(cfg?.model || currentMeta?.models[0] || "llama3.2");
+  const [apiKey, setApiKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState(cfg?.base_url || "http://127.0.0.1:11434");
+  const [acked, setAcked] = useState(cfg?.cloud_acknowledged || false);
+
+  if (!cfg || pilot.simulated) return null;
+
+  const statusPill = !cfg.enabled
+    ? { status: "gray", text: "Off" }
+    : cfg.status === "ok"
+      ? { status: "active", text: "Connected" }
+      : cfg.status === "pending"
+        ? { status: "pending", text: "Checking…" }
+        : { status: "denied", text: "Check failed" };
+
+  return (
+    <Panel
+      title="Optional AI reply assistant"
+      action={<Pill status={statusPill.status}>{statusPill.text}</Pill>}
+    >
+      <p>
+        <Sparkles size={16} aria-hidden="true" /> Automatically reads tricky broker replies in plain
+        English, spots expiring confirmation links, and finds web-form redirects. Works with a
+        private local model (Ollama) or your own API key for Google Gemini, ChatGPT, or Claude.
+      </p>
+      {cfg.status === "failed" && cfg.error && (
+        <Note warning>{aiErrors[cfg.error] || aiErrors.unavailable}</Note>
+      )}
+      <form
+        className="stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const body: Record<string, unknown> = {
+            profile_id: data.profile.id,
+            enabled: true,
+            provider,
+            model: model.trim(),
+            redact_pii: true,
+            cloud_acknowledged: currentMeta?.cloud ? acked : false,
+          };
+          if (currentMeta?.cloud && apiKey.trim()) body.api_key = apiKey.trim();
+          if (!currentMeta?.cloud) body.base_url = baseUrl.trim();
+          if (await change("ai", body, { success: "AI settings saved. Checking connection…" })) {
+            setApiKey("");
+            await reload();
+          }
+        }}
+      >
+        <div className="fields">
+          <label>
+            AI service
+            <Choice
+              value={provider}
+              onChange={(e) => {
+                const next = e.target.value as typeof provider;
+                setProvider(next);
+                const meta = cfg.providers.find((p) => p.id === next);
+                if (meta?.models[0]) setModel(meta.models[0]);
+              }}
+            >
+              {cfg.providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </Choice>
+          </label>
+          <label>
+            Model
+            <Choice
+              value={currentMeta?.models.includes(model) ? model : "__custom"}
+              onChange={(e) => {
+                if (e.target.value !== "__custom") setModel(e.target.value);
+              }}
+            >
+              {(currentMeta?.models || []).map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+              {!currentMeta?.models.includes(model) && <option value="__custom">{model}</option>}
+            </Choice>
+          </label>
+          {currentMeta?.cloud ? (
+            <label className="full">
+              API key {cfg.has_key && cfg.provider === provider ? "(saved — enter to replace)" : ""}
+              <input
+                type="password"
+                autoComplete="off"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                required={!(cfg.has_key && cfg.provider === provider)}
+                placeholder="Paste your provider API key"
+                maxLength={512}
+              />
+            </label>
+          ) : (
+            <label className="full">
+              Local Ollama URL
+              <input
+                type="url"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder="http://127.0.0.1:11434"
+                maxLength={256}
+              />
+            </label>
+          )}
+        </div>
+        {currentMeta && <p className="muted">{currentMeta.summary}</p>}
+        {currentMeta?.cloud && (
+          <>
+            <Note>
+              <ShieldCheck size={16} aria-hidden="true" /> <strong>Privacy protection:</strong>{" "}
+              Before sending any broker reply to {currentMeta.label}, Family Privacy automatically
+              strips your name, email, phone number, and address locally. AI can never send emails
+              or change what you approved.
+            </Note>
+            <Check required checked={acked} onChange={(e) => setAcked(e.target.checked)}>
+              I understand that redacted broker reply text will be sent to {currentMeta.label} using
+              my own API key, and I want to enable this.
+            </Check>
+          </>
+        )}
+        <div className="buttons">
+          <button className="primary" disabled={busy}>
+            <Bot size={16} />
+            {cfg.enabled ? "Save & re-test AI" : "Enable & test AI"}
+          </button>
+          {cfg.enabled && (
+            <button
+              type="button"
+              className="negative"
+              disabled={busy}
+              onClick={async () => {
+                if (
+                  await change(
+                    "ai/disable",
+                    { profile_id: data.profile.id },
+                    { success: "AI assistant disabled." },
+                  )
+                )
+                  await reload();
+              }}
+            >
+              Turn off AI
+            </button>
+          )}
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+export function NotificationsCard({
+  pilot,
+  reload,
+}: {
+  pilot: AutopilotState;
+  reload: () => Promise<void>;
+}) {
+  const { data, change, busy } = useHousehold();
+  const cfg = pilot.notifications;
+  const [provider, setProvider] = useState(cfg?.provider || "ntfy");
+  const [topic, setTopic] = useState(cfg?.topic || "");
+  const [url, setUrl] = useState("");
+  const [token, setToken] = useState("");
+  const [userKey, setUserKey] = useState("");
+  const [onAttention, setOnAttention] = useState(cfg?.on_attention ?? true);
+  const [onError, setOnError] = useState(cfg?.on_error ?? true);
+
+  if (!cfg || pilot.simulated) return null;
+
+  const generateTopic = () => {
+    const bytes = new Uint8Array(9);
+    window.crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    setTopic("fp-" + hex);
+  };
+
+  const pill = !cfg.enabled
+    ? { status: "gray", text: "Off" }
+    : cfg.status === "ok"
+      ? { status: "active", text: "Connected" }
+      : cfg.status === "pending"
+        ? { status: "pending", text: "Sending test…" }
+        : { status: "denied", text: "Failed" };
+
+  return (
+    <Panel title="Phone & desktop alerts" action={<Pill status={pill.status}>{pill.text}</Pill>}>
+      <p>
+        <BellRing size={16} aria-hidden="true" /> Get notified right away when a broker asks for a
+        quick confirmation click. Alerts contain counts only — never your name, address, or broker
+        names.
+      </p>
+      {cfg.status === "failed" && (
+        <Note warning>Could not send the test notification. Double-check your details below.</Note>
+      )}
+      <form
+        className="stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const body: Record<string, unknown> = {
+            profile_id: data.profile.id,
+            enabled: true,
+            provider,
+            on_attention: onAttention,
+            on_error: onError,
+          };
+          if (provider === "ntfy") {
+            body.topic = topic.trim();
+            if (url.trim()) body.url = url.trim();
+            if (token.trim()) body.token = token.trim();
+          } else if (provider === "pushover") {
+            body.token = token.trim();
+            body.user_key = userKey.trim();
+          } else {
+            body.url = url.trim();
+            if (token.trim()) body.token = token.trim();
+          }
+          if (
+            await change("notifications", body, {
+              success: "Saved. Sending a privacy-safe test alert…",
+            })
+          ) {
+            setToken("");
+            setUserKey("");
+            await reload();
+          }
+        }}
+      >
+        <div className="fields">
+          <label>
+            Alert service
+            <Choice
+              value={provider}
+              onChange={(e) => setProvider(e.target.value as typeof provider)}
+            >
+              <option value="ntfy">ntfy (free mobile app — easiest)</option>
+              <option value="pushover">Pushover</option>
+              <option value="discord">Discord webhook</option>
+              <option value="slack">Slack webhook</option>
+              <option value="webhook">Custom HTTPS webhook</option>
+            </Choice>
+          </label>
+          {provider === "ntfy" && (
+            <label>
+              Private topic name
+              <div className="buttons">
+                <input
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  placeholder="fp-random-secret-topic"
+                />
+                <button type="button" className="mini" onClick={generateTopic}>
+                  Generate
+                </button>
+              </div>
+            </label>
+          )}
+          {provider === "pushover" && (
+            <>
+              <label>
+                Application token
+                <input
+                  type="password"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  required
+                  autoComplete="off"
+                />
+              </label>
+              <label>
+                User key
+                <input
+                  type="password"
+                  value={userKey}
+                  onChange={(e) => setUserKey(e.target.value)}
+                  required
+                  autoComplete="off"
+                />
+              </label>
+            </>
+          )}
+          {["discord", "slack", "webhook"].includes(provider) && (
+            <label className="full">
+              Webhook URL (HTTPS)
+              <input
+                type="url"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                required
+                placeholder="https://..."
+                autoComplete="off"
+              />
+            </label>
+          )}
+        </div>
+        {provider === "ntfy" && (
+          <p className="muted">
+            Install the free <strong>ntfy</strong> app on iOS or Android and subscribe to the exact
+            private topic above.
+          </p>
+        )}
+        <Check checked={onAttention} onChange={(e) => setOnAttention(e.target.checked)}>
+          Alert me when a broker reply needs my attention
+        </Check>
+        <Check checked={onError} onChange={(e) => setOnError(e.target.checked)}>
+          Alert me if my mailbox sign-in stops working
+        </Check>
+        <div className="buttons">
+          <button className="primary" disabled={busy}>
+            Save & send test alert
+          </button>
+          {cfg.enabled && (
+            <button
+              type="button"
+              className="negative"
+              disabled={busy}
+              onClick={async () => {
+                if (
+                  await change(
+                    "notifications/remove",
+                    { profile_id: data.profile.id },
+                    { success: "Alerts turned off." },
+                  )
+                )
+                  await reload();
+              }}
+            >
+              Turn off alerts
+            </button>
+          )}
+        </div>
+      </form>
+    </Panel>
+  );
+}

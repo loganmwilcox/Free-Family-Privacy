@@ -17,7 +17,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from starlette.formparsers import MultiPartParser
 from starlette.staticfiles import StaticFiles
 
-from app import auth, autopilot, identity, mail, migration, rights, scheduler, targets
+from app import ai, auth, autopilot, identity, mail, migration, notify, rights, scheduler, targets
 from app import db as database
 from app import operations as ops
 from app.auth import User, current_user
@@ -40,7 +40,7 @@ async def lifecycle(_):
 
 app = FastAPI(
     title="Family Privacy",
-    version="0.2.0",
+    version="0.3.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -134,7 +134,7 @@ async def conflict(_, exc):
     return error(409, "State changed. Refresh before retrying.")
 
 
-for module in (auth, autopilot, identity, rights, migration, targets):
+for module in (ai, auth, autopilot, identity, notify, rights, migration, targets):
     app.include_router(module.router)
 
 

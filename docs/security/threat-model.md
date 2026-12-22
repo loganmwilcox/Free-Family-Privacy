@@ -4,6 +4,23 @@ This is the security design. It specifies boundaries and abuse tests. A control 
 
 ## Standing opt-outs and qualification
 
+A directory entry establishes a potential contact only. A fallback needs
+independent evidence for the same operation in the reviewed recipe and an
+approved letter. Require the requested primary product and no product outside
+the approved and current group. Pin the mailbox, filings, products and letter
+version. Repeat these checks on stored plans and recheck the original web
+authority at courier claim and before DATA. Never send after web admission,
+on a changed destination or on a revoked grant. A partial or shared response
+cannot settle other listings. A reply cannot authorize another channel.
+
+Treat a removal email that opens a form as a separate effect. Bind its one-use
+navigation, approved listing, fields, exact POST and positive receipt to the
+same unexpired request and mailbox. Reject sign-in and recovery mail, ambiguous
+or delayed links and changed UID validity. Commit intent before each write.
+A lost response holds the case. Keep browser state and bearer links inside
+the original grant and out of backups, logs and model messages. A fixture can
+exercise these paths without granting a release recipe any new authority.
+
 These rules supersede the historical worker limits below for versioned opt-out
 recipes. The owner approves their own identity, exact fields, site and script
 hosts, terms, cadence and any model or external browser disclosure. The grant

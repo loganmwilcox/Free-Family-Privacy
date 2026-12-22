@@ -15,11 +15,14 @@ python3.12 -m venv .venv
 .venv/bin/ruff format --check app tests tools migrations web/tests
 .venv/bin/pytest -q
 .venv/bin/python web/tests/enrollment.py
+.venv/bin/python web/tests/onboarding.py
+.venv/bin/python web/tests/notification_digests.py
+.venv/bin/pytest -q -s tests/test_browser_tasks.py -k reference_client_batch
 .venv/bin/python web/tests/autopilot.py
 .venv/bin/python -m app.registry
 ```
 
-`tests/test_isolation.py` tries every API route as another adult. Add each new route there or the suite fails. CI also runs a clean Compose install, an in-place upgrade from 0.3.0 with synthetic data, the browser journeys on the upgraded installation, worker recovery, and restores of the old archive with both versions.
+`tests/test_isolation.py` tries every API route as another adult. Add each new route there or the suite fails. CI also runs a clean Compose install, an in-place upgrade from 0.4.0 with synthetic data, the browser journeys on the upgraded installation, worker recovery, and restores of the old archive with both versions.
 
 An alternative tested installer is `uv venv --python 3.12` followed by `uv pip sync --require-hashes requirements-dev.txt`. The two requirements locks include all transitive versions for the supported environment. Review regenerated locks, upstream notices and image digests before accepting upgrades.
 
@@ -33,7 +36,7 @@ Use a new checkout with a new demo key directory and **new** `fp-test-*` project
 umask 077
 export COMPOSE_FILE=compose.yaml:compose.demo.yaml
 export COMPOSE_PROJECT_NAME=fp-test-$(date -u +%Y%m%d%H%M%S)
-export FP_PORT=3102 FP_TAG=check FP_DEMO_TAG=check
+export FP_PORT=3102 FP_TAG=check FP_DEMO_TAG=check FP_DEMO_AGENTS=true
 export FP_UID="$(id -u)" FP_GID="$(id -g)"
 python3 -m app.bootstrap --directory .private/demo
 mkdir -p backups/demo .private/captures
@@ -47,6 +50,10 @@ base="http://127.0.0.1:$FP_PORT"
 .venv/bin/python web/tests/accessibility.py "$base"
 .venv/bin/python web/tests/removal.py "$base" --out .private/captures
 .venv/bin/python web/tests/browser_flows.py "$base"
+.venv/bin/python web/tests/privacy_operations.py "$base"
+.venv/bin/python web/tests/listing_import.py "$base"
+.venv/bin/python web/tests/browser_tasks.py "$base"
+.venv/bin/python web/tests/agent_stack.py "$base"
 ./tools/backup.sh
 ./tools/support.sh
 ./tools/demo-recovery.sh

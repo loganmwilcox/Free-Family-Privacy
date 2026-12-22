@@ -133,15 +133,70 @@ def test_popup_flow_starts_private_details_unticked(page):
     popup.get_by_text("This page: Atlas").wait_for()
     assert popup.get_by_label("Email: avery@mail.test").is_checked()
     assert not popup.get_by_label("Phone: 555-0100").is_checked()
-    popup.get_by_role("button", name="Fill this page").click()
-    popup.get_by_text("Filled: email.").wait_for()
-    assert "phone" not in [f["kind"] for f in popup.evaluate("calls[0]")]
-    popup.get_by_role("button", name="Next site").click()
-    popup.wait_for_function("calls.length === 2")
-    assert popup.evaluate("calls[1]") == "https://www.atlas.test/optout"
+    popup.get_by_role("button", name="Open approved page").click()
+    popup.wait_for_function("calls.length === 1")
+    assert popup.evaluate("calls[0]") == "https://www.atlas.test/optout"
     popup.evaluate("window.tab = {id: 8, url: 'https://elsewhere.test/'}")
     popup.get_by_role("button", name="Fill this page").click()
     popup.get_by_text("not on your list").wait_for()
-    assert popup.evaluate("calls.length") == 2
+    assert popup.evaluate("calls.length") == 1
+    popup.evaluate("window.tab = {id: 7, url: 'https://www.atlas.test/optout'}")
+    popup.get_by_role("button", name="Fill this page").click()
+    popup.get_by_text("Filled: email.").wait_for()
+    assert "phone" not in [f["kind"] for f in popup.evaluate("calls[1]")]
+    popup.get_by_label("Copied package").wait_for()
+    popup.get_by_label("Copied package").fill(json.dumps(PACKAGE))
+    popup.get_by_role("button", name="Load").click()
     popup.get_by_role("button", name="Forget my details").click()
     popup.get_by_label("Copied package").wait_for()
+
+
+def test_scoped_handoff_expires_and_refuses_drift(page):
+    import time
+
+    page.goto("https://www.atlas.test/optout")
+    page.evaluate(CORE + "; Object.assign(window, {parsePackage, matchSite, fillPage})")
+    expires = int(time.time()) + 150
+    body = dict(
+        family_privacy_helper=2,
+        expires=expires,
+        sites=PACKAGE["sites"][:1],
+        fields=PACKAGE["fields"][2:3],
+    )
+    parse = "t => {try{return parsePackage(t)}catch{return null}}"
+    kit = page.evaluate(parse, json.dumps(body))
+    assert kit and kit["expires"] == expires
+    for invalid in (
+        {"expires": 1},
+        {"fields": PACKAGE["fields"]},
+        {"sites": PACKAGE["sites"]},
+        {"sites": [{"url": "https://atlas.test/x?bad=1", "name": "Test"}]},
+    ):
+        assert page.evaluate(parse, json.dumps(body | invalid)) is None
+    for url in (
+        "https://www.atlas.test/other",
+        "https://atlas.test/optout",
+        "https://www.atlas.test/optout?source=x",
+    ):
+        assert not page.evaluate("([url,k])=>!!matchSite(url,k.sites)", [url, kit])
+    no_fill = page.evaluate("k => fillPage(k.fields,'https://www.atlas.test/x',k.expires)", kit)
+    assert no_fill == [] and page.locator("input[type=email]").input_value() == ""
+    assert page.evaluate("k=>fillPage(k.fields,location.href,1)", kit) == []
+    page.evaluate("document.querySelector('form').action='https://other.test/'")
+    assert page.evaluate("k=>fillPage(k.fields,location.href,k.expires)", kit) == []
+    page.evaluate("document.querySelector('form').removeAttribute('action')")
+    # A default GET form would put the approved address in the URL.
+    fill = "k=>fillPage(k.fields,location.href,k.expires)"
+    assert page.evaluate(fill, kit) == []
+    page.evaluate("document.querySelector('form').method='post'")
+    assert page.evaluate(fill, kit) == []  # Unexpected credential prompt.
+    page.evaluate("document.querySelector('input[type=password]').remove()")
+    page.evaluate("document.querySelector('button').setAttribute('formmethod','get')")
+    assert page.evaluate(fill, kit) == []
+    page.evaluate("document.querySelector('button').removeAttribute('formmethod')")
+    result = page.evaluate(fill, kit)
+    assert (
+        result == ["email"] and page.locator("input[type=email]").input_value() == "avery@mail.test"
+    )
+    assert not page.evaluate("window.sent")
+    assert page.locator("[data-family-review]").count() > 0

@@ -5,7 +5,7 @@ import "./style.css";
 import { AppContext, pages, problem, request, RequestError } from "./api";
 import type { ChangeOptions, Page } from "./api";
 import type { State, User } from "./contracts";
-import { Enrollment } from "./Enrollment";
+import { Enrollment, FirstRunHelp } from "./Enrollment";
 import { Shell } from "./Shell";
 import { Brand, ErrorNotice } from "./ui";
 
@@ -251,6 +251,7 @@ function App() {
                 </label>
                 <button className="primary">Sign in</button>
               </form>
+              {!demo && <FirstRunHelp />}
               {demo && <button onClick={() => login()}>Open synthetic demo</button>}
             </>
           )}

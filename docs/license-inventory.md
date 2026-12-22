@@ -1,5 +1,8 @@
 # Third-party license inventory
 
+The 0.5.0 browser gateway and reference clients use the existing runtime and test dependencies. The import adapters interpret a small schema.org vocabulary locally. No additional dataset, third-party code, SDK, model or remote context was bundled. Existing source attribution, data licenses and checksums remain in effect.
+
+
 Engineering record, 2026-12-21. This is a source and redistribution checklist, not a legal opinion. Source revisions and digests are in the [catalog notes](../app/catalog/README.md). See [third-party notices](../THIRD_PARTY_NOTICES.md) for packaged materials. Never infer that a repository license grants rights to access a broker's site, send a request, process another person's records or reuse third-party content merely linked by that repository.
 
 ## Data included in this application

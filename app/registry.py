@@ -59,12 +59,15 @@ CAPABILITIES = (
     "removal_supported",
     "automated",
     "assisted",
+    "agent_assisted",
     "verifiable",
     "broker_confirmation_only",
     "tested",
     "unsupported",
     "retired",
 )
+# Keep local evidence and restrictions separate from live integration flags.
+EVIDENCE = ("local_discovery", "synthetic_tested", "restricted", "unavailable")
 
 
 def _read(path: str) -> list[dict]:
@@ -137,7 +140,7 @@ def _new(identifier: str, row: dict) -> dict:
         "contact_status": "quarantined",
         "lead": row.get("lead"),
         "confidence": "directory_only",
-        **dict.fromkeys(CAPABILITIES, False),
+        **dict.fromkeys((*CAPABILITIES, *EVIDENCE), False),
         "cataloged": True,
         "unsupported": True,
     }
@@ -181,6 +184,23 @@ def _filings(records: dict):
 
 
 def _research(records: dict, pilots: dict):
+    from app.workflows.assisted import ADAPTERS
+
+    # A product can accept an offline export without permitting any site access.
+    # Only reviewed IDs are eligible. Overlays cannot register new adapters.
+    for bid, adapter in ADAPTERS.items():
+        record = records[bid]
+        record["restricted"] = adapter.health == "restricted"
+        record["unavailable"] = bid in HOLDS or adapter.health == "changed"
+        record["local_discovery"] = (
+            adapter.health in {"needs_review", "archived_form"}
+            and bid not in HOLDS
+            and record["category"] == "People Search Site"
+            and len(record["domains"]) == 1
+        )
+        record["synthetic_tested"] = record["local_discovery"]
+        record["adapter_reviewed_on"] = adapter.reviewed_on
+
     for item in [*pilots.values(), *_read("reviews.json")]:
         record = records[item["id"]]
         if item.get("filing"):
@@ -399,7 +419,9 @@ def reconcile(name: str, domain: str | None = None) -> str | None:
 
 def coverage(records: list[dict]) -> dict:
     return {
-        "capabilities": {key: sum(bool(r.get(key)) for r in records) for key in CAPABILITIES},
+        "capabilities": {
+            key: sum(bool(r.get(key)) for r in records) for key in (*CAPABILITIES, *EVIDENCE)
+        },
         "tiers": dict(Counter(r["tier"] for r in records)),
         "registry_host_matches": sum(bool(r.get("registry_filings")) for r in records),
         "standard_leads": dict(
@@ -609,6 +631,21 @@ def reconciliation_report(records: list[dict]) -> dict:
     }
 
 
+def route_channels() -> dict[str, set[str]]:
+    """Project available handoffs independently of any operational qualification."""
+    from app import browser_tasks, routes
+
+    # A shared portal can be a lead for a related brand, but cannot grant a
+    # browser action for that brand. Count only the explicitly named targets.
+    handoffs = browser_tasks.destinations()
+    return {
+        "mail_route": {bid for route in routes.book().values() for bid in route.brokers},
+        "guided_route": {bid for site in routes.guided() for bid in (site["id"], *site["covers"])},
+        "browser_research": {r["broker_id"] for r in handoffs if r["purpose"] == "research"},
+        "manual_helper": {r["broker_id"] for r in handoffs if r["purpose"] == "removal"},
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Inspect a catalog or reconcile a public broker CSV offline"
@@ -621,6 +658,10 @@ def main():
     catalog = _with_inventory(args.inventory) if args.inventory else _catalog()
     records = list(catalog.records.values())
     result = coverage(records)
+    channels = route_channels()
+    result["route_channels"] = {
+        kind: len(ids.intersection(catalog.records)) for kind, ids in channels.items()
+    }
     if result["sources"].get("inventory"):
         result["inventory_reconciliation"] = reconciliation_report(records)
     if args.matrix:
@@ -637,8 +678,24 @@ def main():
             },
             "scope": "Unverified catalog candidates. No permission to contact a broker.",
         }
+        fields = (
+            "id",
+            "name",
+            "tier",
+            "domains",
+            "aliases",
+            "parent",
+            "same_filing",
+            "possible_shared_route",
+            "reviewed_on",
+            "adapter_reviewed_on",
+            *CAPABILITIES,
+            *EVIDENCE,
+        )
         result["matrix"] = [
-            {key: r[key] for key in ("id", "name", "tier", *CAPABILITIES)} for r in records
+            {key: r.get(key) for key in fields}
+            | {kind: r["id"] in ids for kind, ids in channels.items()}
+            for r in records
         ]
     print(json.dumps(result, indent=2, ensure_ascii=False))
 

@@ -66,7 +66,7 @@ AI assistance is optional and ships disabled by default. An adult may configure 
 An adult may optionally configure alerts (their own everyday email address, ntfy, Pushover, Discord/Slack webhook, or a custom HTTPS webhook) so urgent `Needs you` items (such as expiring confirmation links) surface promptly without opening the app.
 
 * **Zero PII payload:** Notifications transmit only aggregate counts and generic status prompts (for example, `"1 broker reply needs your attention"`). Names, addresses, email contents, and broker identities are never included.
-* **Everyday email:** Alerts go from the adult's connected mailbox to an email address already saved in that adult's encrypted profile. The API accepts only the identifier of a saved address, never free text. The wording is fixed and holds a count only. Removing the address stops the alerts. This channel cannot report that the mailbox itself is broken.
+* **Everyday email:** Alerts go from the adult's connected mailbox to an email address already saved in that adult's encrypted profile. The API accepts only the identifier of a saved address, never free text. The wording is fixed and holds a count only. Removing or changing the address stops the alerts. A new address requires fresh selection and testing. Aggregate digests can reveal the timing and volume of activity. Quiet hours suppress routine alerts, with a separate opt-in for urgent confirmations. This channel cannot report that the mailbox itself is broken.
 * **Destination validation:** Webhook URLs must be HTTPS (rejecting private/loopback/metadata IPs) and credentials/URLs are sealed at rest (`notify:<profile_id>`). All delivery runs inside `courier`.
 
 ## Browser helper boundary
@@ -74,9 +74,9 @@ An adult may optionally configure alerts (their own everyday email address, ntfy
 The optional helper in `extension/` fills opt-out forms in the adult's own browser. It is not part of the server and has no connection to it.
 
 * **Permissions:** `activeTab`, `scripting` and `storage`. No host permissions, background process, remote code or network requests. It can touch a page only after the adult clicks its icon on that page.
-* **Data path:** The adult copies a package from the app and pastes it into the helper. It stays in browser session memory and is gone when the browser closes. The clipboard holds personal details until something else is copied.
-* **Destination:** It fills only when the current page is HTTPS and its host is on the pasted opt-out list. It fills visible, empty text fields and never submits, ticks consent boxes, answers a challenge or touches passwords, payment or government ID fields.
-* **Disclosure:** The adult chooses which details to use. Phone, street address and birth date start unticked. Residual: a site can read a field as soon as it is filled, before submission.
+* The current handoff has one approved email, an exact HTTPS destination and at most three minutes of use. The extension checks the URL in the popup and on the page, rejects password prompts and form overrides and requires one same-destination POST form. The owner handles unknown fields, consent, challenges and submission.
+* Pasted text is untrusted. The offline extension cannot authenticate the origin of a clipboard package or see a later stop. The app records possible delivery before releasing the handoff. Opening a page can reveal an IP address. A page can read a field before submission or change after inspection. Check the domain, use a clean browser and clear clipboard history.
+* A successful fill clears the stored package. Expiry is enforced on use. Old single-site packages can still carry more fields and have a weaker host check in the popup. The in-page check requires the exact destination. Use a fresh package.
 
 ## Loopback household mode
 
@@ -101,3 +101,43 @@ Revisit this model before adding live browser networking, document rendering, ne
 * The browser decodes a pre-redacted, bounded PNG locally. The API accepts grayscale samples with exact dimensions and byte count and re-encodes on view. Evidence binds profile, broker, case, phase and time. A malicious or careless owner could upload identifying pixels. Encryption and metadata removal cannot correct a bad redaction. Daily retention prunes each listing and capture by observation time. Commission and restore convert older cumulative references using provable first appearances and remove unprovable copies. Private backups have their own expiry.
 * Household totals use authenticated case state, current ownership and explicit grants. The UI rechecks while visible each minute and on return to the tab. Background checks cannot extend idle time. Already displayed counts, local screenshots and unencrypted downloads cannot be recalled. Each assistant grant binds the current owner, active MFA session, expiry and policy. Only a digest of the bearer secret is stored. The API container retains its ordinary database and vault privileges. Keep the operator and stdio bridge trusted. Treat every client message as hostile and never return free text from a broker or model.
 * Autopilot binds a grant to the chosen fields, sender, terms, current mailbox routes, groups, filings and brand scope. Future contacts are opt-in. Unresolved delivery or review holds also apply to queued overlapping recipients across cycles. The courier checks the sealed request and fresh consent after intent, after SMTP authentication and before DATA. This narrows the race window. Withdrawal cannot interrupt a delivery already in flight. Unknown delivery requires human reconciliation even if a later reply claims success.
+
+## Browser tasks and guardians (0.5.0)
+
+A browser, model, connector, operator of a hosted service and every page they read may be
+hostile. A site can read a filled field immediately. It can redirect, change a form, invent a
+receipt or ask the model for another person's details. The app must supply authority, destination
+and scope from an owner review of a shipped recipe. Never accept a client-selected URL, new
+field, raw evidence or instruction as authority. Treat results as reports. Preserve the existing
+independent evidence requirements. A person handles authentication, CAPTCHA, payment and any
+unexpected request.
+
+Keep the existing assistant read-only. A separately enabled stdio service runs within the
+trusted API boundary. Its client receives only a restricted pipe through a trusted launcher.
+Do not give it credentials, a Docker socket, a shell or an application session. Bind one-time
+pairing to an audience, owner, live MFA session, profile policy, exact task set, attempt and
+time limits. A provider label cannot attest to a remote client. Negotiation may only narrow capabilities. Limit hosted clients to
+explicitly acknowledged public route research with no personal fields. No paid tool calls.
+Only isolated fictional sites can exercise automated form submission or confirmation. Hostile
+clients can still misuse anything already disclosed or navigate independently outside the app.
+Neither a pause nor revocation can recall a disclosure, clipboard copy or in-flight submission.
+
+Use the owner's existing task and case records. Serialize claims and approval checks, fence
+each operation with a fresh proof and check stops again before disclosing data or admitting an
+action. A manual handoff that may have led to submission needs a durable intent first. An
+interruption after admission creates an uncertainty hold across retries, channels and restores.
+Exclude browser grants from logical backups. Keep broker data and scope sealed, log event codes only, and
+prune completed records. Continue unrelated work on a blocked task.
+
+A guardian's authority never follows from sharing, administrator status or matching identifiers.
+Isolate dependent records from adult discovery, campaigns, delegates, assisted disclosure and
+agents. Require explicit review of authority and expiry. Revoke access on transition or restore.
+See the [guardian procedure](../privacy/dependents.md) for the limits of local declaration.
+
+## Changed consent and external dependencies
+
+Pilot authorization pins one to three filed destinations, controller membership, exact details and letter, jurisdiction and the current mailbox revision. Claims and pre-DATA checks exclude reminders and later cycles. Replacing a connection, changing policy or changing reviewed scope prevents reuse. Drafts are private preferences only. Re-select a legacy alert destination and approve old mail plans again. A pilot still reveals details to each recipient, even if that recipient had no prior record.
+
+CSV and JSON-LD are hostile inputs. Parse at most 64 KiB and 20 rows against a fixed vocabulary without resolving contexts, formulas, links or redirects. Bind original references to one approved broker domain. Reject conflicts and ambiguous batches. Preserve earlier observations and deadlines, invalidate any old permission derived from a listing and require a fresh owner check for sensitive work. A matching lead can still be wrong.
+
+The courier remains the only process with general internet routing in the household stack. A destination-aware control independent of its code remains desirable. A static IP list cannot reliably distinguish shared hosting, changing DNS or user-selected SMTP, IMAP and HTTPS services. A future operator-controlled gateway would need enforced routing, independent DNS resolution at connect time, address and port restrictions, TLS identity checks, revalidation on every redirect, fail-closed outages and privacy-safe diagnostics. Validate provider compatibility and recovery before deployment. No new network worker or proxy ships here. The app cannot constrain an external browser's separate network or recall any copied data.

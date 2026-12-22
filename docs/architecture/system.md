@@ -42,9 +42,11 @@ The Playwright contract test intercepts every request in an offline context with
 | `mailboxes`, `autopilot_grants`, `outreach`, `guided_checks` | Sealed mail credential, digest-bound approval, one row per adult, contact and cycle, and the web-form checklist. Request state is separate from cases and never counts as verified absence. |
 | `messages`, `import_batches` | Deduplicated encrypted review summaries and staged or mapped historical claims. An imported assertion has no authority to update case observations. |
 | `jobs`, `domain_limits`, `tasks` | Recurring work with due times and lease tokens, controller admission limits and human tasks with unique open keys. Job arguments contain opaque keys. |
+| `browser_grants`, `browser_work` | An expiring owner-session grant and a one-to-one extension of the shared task. Only the gateway sees the private pipe secret. A browser lease and outcome survive a crash. |
+| `dependents` | Encrypted local guardian reviews bound to one adult account and profile. No mail, delegation, agent or external action. |
 | `installation`, `reports`, `audit` | Authenticated mode sentinel, stops and heartbeat. Encrypted aggregates. Minimal event codes and opaque IDs in the audit trail. |
 
-Database IDs, counts, broker relationships, timestamps, account handles and status metadata remain visible. A key plus compromised database is a privacy incident. AES-GCM envelopes use random nonces and context-specific keys via HKDF, including row and subject scope. A distinct Fernet key protects the complete logical backup. Never store both keys beside an archive. Loss of either can make recovery impossible.
+Database IDs, counts, broker relationships, timestamps, account handles and status metadata remain visible. A key plus compromised database is a privacy incident. AES-GCM envelopes use random nonces and context-specific keys via HKDF, including row and subject scope. A distinct Fernet key protects the logical backup. See the [excluded records](../operations/recovery.md#upgrading-to-050). Never store both keys beside an archive. Loss of either can make recovery impossible.
 
 ## Authorization and processing
 

@@ -612,6 +612,8 @@ def verify(box: dict) -> tuple[int, int]:
     client = _imap(box)
     try:
         validity, following = _status(client)
+        if validity <= 0 or following <= 0:
+            raise OSError("Mailbox does not support a reliable read position")
         return validity, max(0, following - 1)
     finally:
         client.logout()
@@ -804,10 +806,14 @@ def claim(profile_id: str, at: int) -> dict | None:
             Outreach.profile_id == profile_id, Outreach.state == "queued", Outreach.due_at <= at
         )
         for reminder, query in ((True, late.order_by(Outreach.sent_at)), (False, fresh)):
+            if reminder and plan.get("pilot"):
+                continue
             if not reminder:
                 query = query.order_by(Outreach.due_at, Outreach.id)
             query = query.where(Outreach.route_id.in_(reachable))
             for row in db.scalars(query.with_for_update(skip_locked=True)):
+                if plan.get("pilot") and (row.sent_at or row.cycle != 1):
+                    continue
                 route = reachable.get(row.route_id)
                 if not route or autopilot.paused(db, route):
                     continue
@@ -923,6 +929,7 @@ def _authorize_delivery(profile_id, job):
             or row.profile_id != profile_id
             or row.state != "sending"
             or row.claimed_at != job["claim"]
+            or (plan.get("pilot") and (job["reminder"] or row.sent_at or row.cycle != 1))
             or not autopilot.matches_scope(row, route)
             or autopilot.held_brokers(db, profile_id, exclude=row.id).intersection(route.brokers)
             or not box
@@ -1092,20 +1099,59 @@ def _channel(db, profile, row: NotificationConfig) -> dict | None:
     cfg = notify.read_config(row)
     if cfg["provider"] == "email":
         box = db.get(Mailbox, profile.id)
-        to = notify.saved_email(profile, cfg.get("email_id"))
+        to = notify.approved_email(profile, cfg)
         if not box or box.status != "ok" or box.retry_at > now() or not to:
             return None
-        cfg |= {"to": to, "box": autopilot.mailbox_settings(box)}
+        cfg |= {"to": to, "box": autopilot.mailbox_settings(box), "mailbox_revision": box.revision}
     return cfg
 
 
-def _push(cfg: dict, title: str, message: str, *, urgent=False, poster, transport) -> bool:
+def _push(
+    profile_id, revision, cfg, title, message, *, urgent=False, test=False, poster, transport
+) -> bool:
+    def authorize():
+        # Refresh authorization after slow handshakes, including before SMTP DATA.
+        with database.Sessions() as db:
+            profile, row = db.get(Profile, profile_id), db.get(NotificationConfig, profile_id)
+            if (
+                not settings.email
+                or settings.demo
+                or not profile
+                or not row
+                or not row.enabled
+                or row.revision != revision
+                or row.status != ("pending" if test else "ok")
+                or (not test and not urgent and notify.quiet(cfg, now()))
+            ):
+                raise Withdrawn
+            ops.guard(db, profile, lock=False)
+            if cfg["provider"] == "email":
+                current = _channel(db, profile, row)
+                if (
+                    not current
+                    or current["to"] != cfg["to"]
+                    or current["mailbox_revision"] != cfg["mailbox_revision"]
+                ):
+                    raise Withdrawn
+
     try:
+        authorize()
         if cfg["provider"] == "email":
             sender = cfg["box"]["address"]
-            transport(cfg["box"], compose(cfg["to"], sender, "Family Privacy", title, message))
+            message = compose(cfg["to"], sender, "Family Privacy", title, message)
+            if transport is deliver:
+                transport(cfg["box"], message, authorize=authorize)
+            else:
+                transport(cfg["box"], message)
         else:
-            notify.send_alert(cfg, title, message, urgent=urgent, poster=poster)
+
+            def post(url, data, headers):
+                if poster is notify._post_public:
+                    poster(url, data, headers, authorize=authorize)
+                else:
+                    poster(url, data, headers)
+
+            notify.send_alert(cfg, title, message, urgent=urgent, poster=post)
         return True
     except Exception:
         return False
@@ -1125,9 +1171,12 @@ def check_notifications(profile_id: str, *, poster=notify._post_public, transpor
     if not cfg:
         return False
     sent = _push(
+        profile_id,
+        revision,
         cfg,
         "Family Privacy: Alerts are on",
-        "Alerts are connected. You will hear from us when a broker reply needs you.",
+        "Your test alert arrived. Open Family Privacy to review your preferences.",
+        test=True,
         poster=poster,
         transport=transport,
     )
@@ -1140,60 +1189,115 @@ def check_notifications(profile_id: str, *, poster=notify._post_public, transpor
 
 
 def _alert_sign_in(profile_id: str, *, poster=notify._post_public) -> bool:
-    """The mailbox is what broke, so an email alert cannot report this."""
-    with database.Sessions() as db:
-        profile, row = db.get(Profile, profile_id), db.get(NotificationConfig, profile_id)
-        if not profile or not row or not row.enabled or row.status != "ok":
+    """Remember the failed connection if quiet hours or rate limiting defer the alert."""
+    with database.Sessions.begin() as db:
+        row = db.get(NotificationConfig, profile_id, with_for_update=True)
+        box = db.get(Mailbox, profile_id)
+        if (
+            not box
+            or box.error != "sign_in"
+            or not row
+            or not row.enabled
+            or row.status != "ok"
+            or row.provider == "email"
+            or not notify.read_config(row).get("on_error", True)
+        ):
             return False
-        try:
-            ops.guard(db, profile, lock=False)
-        except HTTPException:
-            return False
-        cfg = _channel(db, profile, row)
-    if not cfg or cfg["provider"] == "email" or not cfg.get("on_error", True):
-        return False
-    return _push(
-        cfg,
-        "Family Privacy: Mailbox needs reconnecting",
-        "Your email provider rejected the saved app password. Open Family Privacy to reconnect.",
-        poster=poster,
-        transport=deliver,
-    )
+        notify.checkpoint(row, failed_connection=box.revision)
+    return alert(profile_id, poster=poster)
 
 
 def alert(profile_id: str, *, poster=notify._post_public, transport=deliver) -> bool:
-    """Tell the adult how many new replies need them. Retries until one alert gets through."""
+    """One bounded delivery attempt. No network I/O under the database lock."""
     at = now()
     with database.Sessions.begin() as db:
         profile = db.get(Profile, profile_id)
         row = db.get(NotificationConfig, profile_id, with_for_update=True)
-        if not profile or not row or not row.enabled or row.status != "ok" or not row.owed:
+        if not profile or not row or not row.enabled or row.status != "ok":
+            return False
+        if (row.last_sent_at or 0) > at - POLL_EVERY:
             return False
         try:
             ops.guard(db, profile, lock=False)
         except HTTPException:
             return False
-        if (row.last_sent_at or 0) > at - POLL_EVERY:
+        settings_now = notify.read_config(row)
+        urgent = bool(row.owed and row.urgent and settings_now.get("urgent_alerts"))
+        if notify.quiet(settings_now, at) and not urgent:
+            return False
+        failed = settings_now.get("failed_connection")
+        if failed:
+            box = db.get(Mailbox, profile_id)
+            if not box or box.revision != failed or box.error != "sign_in":
+                notify.checkpoint(row, failed_connection=None)
+                row.error = None
+                failed = None
+
+        interval = notify.DIGEST_INTERVAL.get(settings_now.get("digest"))
+        digest_due = interval and settings_now.get("next_digest_at", at + interval) <= at
+        revision = row.revision
+        if row.owed:
+            kind = "replies"
+            count = row.owed
+            subject = "1 broker reply needs" if count == 1 else f"{count} broker replies need"
+            extra = " At least one has an expiring confirmation." if row.urgent else ""
+            title = "Family Privacy: Action needed"
+            message = f"{subject} your attention.{extra} Open Family Privacy to review."
+        elif failed:
+            kind = "mailbox"
+            title = "Family Privacy: Mailbox needs reconnecting"
+            message = "Your email provider rejected the saved app password. Open Family Privacy to reconnect."
+        elif digest_due:
+            kind = "digest"
+            count = notify.due_count(db, profile_id, at)
+            if not count:
+                notify.checkpoint(row, next_digest_at=at + interval)
+                row.error = None
+                return False
+            subject = "1 item needs" if count == 1 else f"{count} items need"
+            title = "Family Privacy: " + settings_now["digest"].title() + " digest"
+            message = f"{subject} your attention. Open Family Privacy to review."
+        else:
             return False
         if not (cfg := _channel(db, profile, row)):
             return False
-        count, urgent, revision = row.owed, row.urgent, row.revision
-        row.last_sent_at = at
-    subject = "1 broker reply needs" if count == 1 else f"{count} broker replies need"
-    extra = " At least one has an expiring confirmation." if urgent else ""
+        # Also fence two SQLite workers where SELECT FOR UPDATE is a no-op.
+        claimed = db.execute(
+            update(NotificationConfig)
+            .where(
+                NotificationConfig.profile_id == profile_id,
+                NotificationConfig.revision == revision,
+                NotificationConfig.last_sent_at == row.last_sent_at,
+            )
+            .values(last_sent_at=at)
+        )
+        if not claimed.rowcount:
+            return False
     sent = _push(
-        cfg,
-        "Family Privacy: Action needed",
-        f"{subject} your attention.{extra} Open Family Privacy to review.",
-        urgent=urgent,
-        poster=poster,
-        transport=transport,
+        profile_id, revision, cfg, title, message, urgent=urgent, poster=poster, transport=transport
     )
-    if sent:
-        with database.Sessions.begin() as db:
-            row = db.get(NotificationConfig, profile_id, with_for_update=True)
-            if row and row.revision == revision:
-                row.owed, row.urgent = max(0, row.owed - count), False
+    with database.Sessions.begin() as db:
+        row = db.get(NotificationConfig, profile_id, with_for_update=True)
+        if row and row.revision == revision and row.last_sent_at == at:
+            row.error = None if sent else "unavailable"
+            if sent:
+                if kind == "replies":
+                    row.owed = max(0, row.owed - count)
+                    if not row.owed:
+                        row.urgent = False
+                elif (
+                    kind == "mailbox" and notify.read_config(row).get("failed_connection") == failed
+                ):
+                    notify.checkpoint(row, failed_connection=None)
+                elif kind == "digest":
+                    notify.checkpoint(row, next_digest_at=at + interval)
+            if sent or kind == "digest":
+                audit(
+                    db,
+                    None,
+                    profile_id,
+                    "notifications." + kind + (".sent" if sent else ".deferred"),
+                )
     return sent
 
 
@@ -1273,7 +1377,7 @@ def poll(
             )
     count = 0
     new_attention = 0
-    urgent_expiry = False
+    urgent_expiry = 0
     with database.Sessions.begin() as db:
         profile = db.get(Profile, profile_id)
         try:
@@ -1301,7 +1405,7 @@ def poll(
                 )
                 if newly:
                     new_attention += 1
-                    urgent_expiry |= (item.get("expires_at") or 0) > at
+                    urgent_expiry += int((item.get("expires_at") or 0) > at)
                 count += 1
         current.validity, current.cursor = validity, cursor
         current.spam_validity, current.spam_cursor = spam["validity"], spam["cursor"]
@@ -1310,9 +1414,13 @@ def poll(
             current.error = None
         alerts = db.get(NotificationConfig, profile_id, with_for_update=True)
         if new_attention and alerts and alerts.enabled:
-            if notify.read_config(alerts).get("on_attention", True):
+            prefs = notify.read_config(alerts)
+            if prefs.get("on_attention", True):
                 alerts.owed += new_attention
-                alerts.urgent = alerts.urgent or urgent_expiry
+            elif prefs.get("urgent_alerts"):
+                alerts.owed += urgent_expiry
+            if alerts.owed and urgent_expiry:
+                alerts.urgent = True
     alert(profile_id, poster=poster, transport=transport)
     return count
 

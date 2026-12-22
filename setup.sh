@@ -71,7 +71,8 @@ docker compose --profile autopilot stop courier worker api
 docker compose up -d --wait --no-build
 
 if [ "$account" = yes ] && ! docker compose exec -T api python -m app.cli has-users; then
-  say "Create your account"
+  say "Create your household and first private profile"
+  echo "Each adult needs a separate account. Enter your own private passphrase when prompted."
   created=""
   while [ -z "$created" ]; do
     printf 'Choose a username (3 or more letters, numbers or dashes): '
@@ -86,7 +87,8 @@ cat <<EOF
 Next:
   1. Open $address and sign in.
   2. Scan the code with an authenticator app.
-  3. Open Autopilot and follow the three steps.
+  3. Choose Start setup on Overview. Set up local checks first.
+     Email and browser agents are optional. Review a small pilot before expanding.
 
 Copy the .private folder somewhere safe and offline. Your backups cannot be
 opened without it.

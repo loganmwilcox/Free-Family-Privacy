@@ -183,3 +183,19 @@ def test_deletion_cascades_profile_data_only(db, adult):
 def test_reject_invalid_identity_fields(field):
     with pytest.raises(ValidationError):
         Identifier.model_validate(field)
+
+
+def test_shared_address_and_phone_are_incomplete_for_discovery(db, adult, profile):
+    fields = [
+        dict(kind=k, value=v, discover=True)
+        for k, v in [
+            ("name", "Test Member"),
+            ("phone", "2025550102"),
+            ("address", "1 Example Street"),
+        ]
+    ]
+    save_profile(db, adult, profile, {"identifiers": fields})
+    assert profile_state(db, adult, profile)["completeness"] < 100
+    fields.append(dict(kind="birth_year", value="1982", discover=True))
+    save_profile(db, adult, profile, {"identifiers": fields})
+    assert profile_state(db, adult, profile)["completeness"] == 100

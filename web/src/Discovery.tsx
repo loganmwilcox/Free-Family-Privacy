@@ -9,8 +9,120 @@ type Plan = {
   truncated: boolean;
 };
 
-export function Discovery({ bid, finding }: { bid: string; finding?: Case }) {
+type Assessment = NonNullable<Case["assessment"]> & {
+  candidates?: { url: string; signals: string[] }[];
+};
+
+const explanations: Record<string, string> = {
+  candidate: "Matching details found. Check each listing yourself before recording a finding.",
+  possible_return:
+    "This file may show a return. Check the source now, since the file could predate your last search.",
+  empty_export: "The file lists no results. A fresh public search is still needed.",
+  ambiguous: "The details don’t establish a match. Check the record and your discovery settings.",
+  technical_failure:
+    "The file could not be read safely. Check the format, listing domain and row count.",
+};
+
+function ListingImport({ bid, seen }: { bid: string; seen?: Assessment }) {
   const { data, change, busy } = useHousehold();
+  const [reading, setReading] = useState(false);
+  const [error, setError] = useState("");
+  const [authorized, setAuthorized] = useState(false);
+  const blocked = profileBlocked(data, bid);
+  return (
+    <>
+      <details className="operations">
+        <summary>Compare a saved listing file</summary>
+        <form
+          className="stack"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const file = new FormData(form).get("listings");
+            if (!(file instanceof File) || blocked || !authorized) return;
+            setReading(true);
+            setError("");
+            try {
+              if (!/\.(csv|json|jsonld)$/i.test(file.name) || file.size > 65536 || !file.size)
+                throw Error();
+              const evidence = new TextDecoder("utf-8", { fatal: true }).decode(
+                await file.arrayBuffer(),
+              );
+              if (!form.isConnected) return;
+              const result = await change("discovery/import", {
+                profile_id: data.profile.id,
+                policy_version: data.profile.policy_version,
+                broker_id: bid,
+                format: /\.csv$/i.test(file.name) ? "csv" : "jsonld",
+                authorized,
+                evidence,
+              });
+              if (result) {
+                form.reset();
+                setAuthorized(false);
+              }
+            } catch {
+              setError("Choose a UTF-8 CSV or JSON-LD file up to 64 KB.");
+            } finally {
+              setReading(false);
+            }
+          }}
+        >
+          <p>
+            Compare up to 20 listings from this site against your approved details. Your household
+            server keeps matching references and the assessment. The file is discarded. No site is
+            visited and no request is sent.
+          </p>
+          <p>
+            Use a CSV with name and URL columns, or a schema.org Person or ItemList in JSON-LD.
+            Include an email and another matching detail, or a phone and birth year. Leave out
+            secrets, tracking links and other people’s details.
+          </p>
+          <label>
+            Saved listings up to 64 KB
+            <input
+              name="listings"
+              type="file"
+              accept=".csv,.json,.jsonld"
+              required
+              disabled={reading || busy || blocked}
+              onChange={() => {
+                setAuthorized(false);
+                setError("");
+              }}
+            />
+          </label>
+          <Check
+            required
+            checked={authorized}
+            disabled={reading || busy || blocked}
+            onChange={(e) => setAuthorized(e.target.checked)}
+          >
+            I have permission to compare this file with my own profile.
+          </Check>
+          {error && <p role="alert">{error}</p>}
+          <button disabled={reading || busy || blocked || !authorized}>Compare listings</button>
+        </form>
+      </details>
+      {seen?.method.startsWith("offline_") && !blocked && (
+        <div role="status" className="inset stack">
+          <strong>File comparison · {timestamp(seen.at)}</strong>
+          <p>{explanations[seen.outcome]}</p>
+          {seen.candidates?.map((lead) => (
+            <div key={lead.url}>
+              <p className="source">{lead.url}</p>
+              <p>{lead.signals.map(title).join(" · ")}</p>
+            </div>
+          ))}
+          <p>Public visibility remains unverified. Review the source before acting.</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function Discovery({ bid, finding }: { bid: string; finding?: Case }) {
+  const { data, change, busy, brokerById } = useHousehold();
   const subject = { profile_id: data.profile.id, broker_id: bid };
   const blocked = profileBlocked(data, bid);
   const [plan, setPlan] = useState<Plan>();
@@ -31,6 +143,13 @@ export function Discovery({ bid, finding }: { bid: string; finding?: Case }) {
           Search only where allowed. Family Privacy builds a private checklist and schedules
           reminders. It never visits a broker or sends your search terms.
         </Note>
+        {brokerById.get(bid)?.local_discovery && (
+          <ListingImport
+            key={[data.profile.id, data.profile.policy_version, bid].join("-")}
+            bid={bid}
+            seen={seen}
+          />
+        )}
         <form
           className="stack"
           onChange={() => setPlan(undefined)}
@@ -120,7 +239,7 @@ export function Discovery({ bid, finding }: { bid: string; finding?: Case }) {
           Save schedule
         </button>
         <h3>Record a check</h3>
-        {seen && (
+        {seen && !seen.method.startsWith("offline_") && (
           <Facts
             items={[
               ["Last check", title(seen.outcome) + " · " + timestamp(seen.at)],

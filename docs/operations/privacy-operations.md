@@ -2,6 +2,10 @@
 
 Start on **Overview**. Select a profile to see its public exposure counts, recent concerns and next steps. Household summaries are available only for your own and explicitly shared profiles. Sharing grants read-only case access. It never grants authority over mail, identifiers, custom targets, exports, screenshots or assistant access.
 
+## First session
+
+Follow [guided setup](../privacy/onboarding.md) to choose local review or a supervised mail pilot. Open [Browser tasks](browser-tasks.md) for the separate optional agent or one-page extension flow. Review [guardian limits](../privacy/dependents.md) before recording a concern about a dependent. In Action Center, prioritize delivery uncertainty, verification and approvals. The [notification controls](autopilot.md) can summarize due work without sending names, broker details or message text.
+
 ## Who does what
 
 | Feature | Family Privacy does locally | The adult does |
@@ -13,7 +17,7 @@ Start on **Overview**. Select a profile to see its public exposure counts, recen
 | Verification | Tracks scope, dates and missing checks. Only the synthetic demonstration has a trusted automated collector | Records what was visible on each surface and date. Owner checks always retain limited confidence |
 | Reporting | Saves encrypted 30-day and 90-day snapshots and generates local count-only PDF and JSON exports | Protects any unencrypted downloads and checks freshness and missing evidence |
 
-**Upgrade notice.** Back up first and follow [recovery](recovery.md). Existing mail plans lack destination fingerprints. Autopilot requires another review and approval before sending. Future brokers are now an explicit choice on each approval. Changed contacts, group membership and product scopes require review. The upgrade prunes legacy listing references whose original dates cannot be established. For retained older listings, the next matching check sets a baseline for comparing individual details. Check older unresolved requests and the sent mailbox before marking a delivery handled. Processing stops cannot recall an already transmitted message.
+**Upgrade notice.** Back up first and follow [recovery](recovery.md). Mail plans need approval against the current mailbox connection. Re-select and test everyday email alerts. Check unresolved requests and the sent mailbox before marking delivery handled. Stopping cannot recall a transmitted message.
 
 ## Check a listing
 
@@ -22,6 +26,10 @@ Start on **Overview**. Select a profile to see its public exposure counts, recen
 3. Open **Discovery and rechecks**. Preview names, aliases and compatible city and state combinations locally. Phone and email searches each require their separate selection as well as discovery permission. The preview shows at most 64 variants plus permitted known URLs. Narrow the filters if truncated. The browser does not run these searches. A search service can retain anything you type there.
 4. Use **Record finding** for a listing you can corroborate. A complete name and at least two independent matching details, including a contact, are required for a strong match. Conflicts, uncertain matches or incomplete searches require review. Results are owner-supplied. Use **Save check** to report blocked, ambiguous or failed results separately. A blank page proves nothing.
 5. From **Exposures**, record drafting, submission, receipt and the actual broker response. A suppression claim or no-record reply can close the request while the public exposure remains unresolved. New corroborated details or URLs prompt review. Check for a pending request before acting.
+
+### Compare a saved listing file
+
+For a supported people-search brand, select **Compare a saved listing file**. Confirm your permission and upload only your own authorized CSV or schema.org JSON-LD evidence. See the [accepted formats](../brokers/adapter-development.md). The server discards the original file after processing. A possible hit prompts one owner review. Conflicting, inaccessible, missing or empty evidence cannot prove a clean search. Check the original source again before any removal. A matching name with a shared address and phone is insufficient.
 
 ### Monitoring and verification
 

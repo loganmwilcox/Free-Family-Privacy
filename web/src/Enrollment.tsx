@@ -12,6 +12,30 @@ type Props = {
   stop: () => Promise<boolean>;
 };
 
+export function FirstRunHelp() {
+  return (
+    <details>
+      <summary>New household or account?</summary>
+      <div className="stack">
+        <p>
+          Each installation is a private household. On the computer that runs Family Privacy, the
+          person setting it up runs <code>./setup.sh</code> in the project folder. Choose a username
+          and enter your own private passphrase when prompted.
+        </p>
+        <p>
+          Joining an existing household? Ask that person to run
+          <code> docker compose exec api python -m app.cli create-user NAME</code> with your new
+          username. Enter your own passphrase at the computer. Each adult has a separate profile.
+        </p>
+        <p>
+          Leave the code blank on your first sign-in. You will pair an authenticator app before
+          opening your profile.
+        </p>
+      </div>
+    </details>
+  );
+}
+
 // An enrollment session is intentionally isolated from the household state provider.
 export function Enrollment({ username, error, busy, signOut, begin, enable, stop }: Props) {
   const [secret, setSecret] = useState("");
@@ -37,8 +61,8 @@ export function Enrollment({ username, error, busy, signOut, begin, enable, stop
             }}
           >
             <p>
-              Scan this with an authenticator app, then enter the six-digit code it shows. The code
-              expires in five minutes.
+              Scan this with an authenticator app, then enter its current six-digit code. Keep the
+              setup key private. This pairing screen expires after five minutes.
             </p>
             <QrCode text={setupLink(secret, username)} />
             <details>
@@ -76,8 +100,9 @@ export function Enrollment({ username, error, busy, signOut, begin, enable, stop
             }}
           >
             <p>
-              Your account needs a second step at sign-in. Confirm your password to see the setup
-              code.
+              Your household account is ready. Confirm your password to pair an authenticator app.
+              This extra sign-in step protects your profile. If you leave now, sign in again to
+              restart pairing.
             </p>
             <label>
               Current password

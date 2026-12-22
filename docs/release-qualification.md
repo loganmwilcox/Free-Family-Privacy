@@ -1,87 +1,48 @@
-# Release qualification · 0.4.0
+# Family Privacy 0.5.0 release qualification
 
-Reviewed 2026-12-22. Every test used invented people and local servers. No broker, search engine, mail provider or AI service was contacted, and no real household data was used.
+**Decision — hold for independent engineering and security review.** This is a candidate for review. Do not merge, publish a release, commission a real broker workflow or use household data for testing. Check CI on the proposed commit and repeat the [validation procedure](testing/validation.md) after any material change.
 
-## Decision
+Tests used fictional profiles, locally generated credentials, loopback TLS mail, intercepted pages and mock transports. Platform documentation was consulted separately. No broker submission, external search, hosted agent connection, real mailbox, paid service or household was used. See the [implementation ledger](implementation-ledger.md), [threat model](security/threat-model.md) and [coverage matrix](brokers/coverage.md). The previous qualification record is available in the 0.4.0 source tree.
 
-**Ready for the owner's final review, if CI is green on the commit being merged.** After merging it is suitable for a supervised trial by one household.
+## What a household can automate
 
-It is **not** proven to remove anything from a real broker. It makes no claim to match a commercial removal service. Keep any service you pay for until you have compared results side by side.
+An adult can save a profile, schedule checks and approve one initial email to each of one to three selected filed contacts. Expanding authorization is a separate decision. The existing recurring courier can handle larger approved groups, sort replies, pace sends, remind and repeat. The scheduler prepares due reviews, watches for reported returns and preserves uncertainty. Local import analysis can surface a lead from an authorized file. Real searches, web submissions, challenges and independent confirmation still require people or separately qualified facilities. Optional alerts summarize due work.
 
-## Critical and high findings
+## Measured exercises
 
-No critical finding. Five high findings, all fixed.
+| Controlled run | Observed result | Interpretation |
+| --- | --- | --- |
+| Mobile first setup, 390 × 844 | From sign-in to local monitoring in 17 controls and 12.2 seconds. Through a one-recipient pilot in 28 controls and 26.8 seconds total, including a deliberate pause and reload | Scripted typing at 35 ms per character. One local letter, no unselected location details. Excludes installation, external account creation and human reading or decision time. The 15-minute human target is unproven |
+| Bounded local removal batch over a real stdio process | 1.12 seconds from the start of client initialization and fixture work. Two of three fictional requests submitted. One hostile page held for a human. Four necessary field releases, zero to the hostile page | No human intervention during the run. One unresolved exception. The fixture browser had all requests intercepted. Includes no real waiting, provider or human latency |
+| Mobile pairing through Compose | Two public-route tasks on PostgreSQL, one form change and one completed review. The operator answered once per task, then revoked | Tests the reference reviewer, owner UI and stdio transport. No website or model was accessed |
+| Supervised confirmation and lost replies | Approval was necessary before the simulated submission. A new grant authorized confirmation. A lost admission stayed uncertain after restore | Neither the client report nor the confirmation established verified public absence |
 
-| Finding | Effect | Correction | Regression test |
-| --- | --- | --- | --- |
-| A forged sender address could settle a request | Anyone could make a request look finished | A reply without its reference needs a DMARC or DKIM pass recorded by the adult's mail provider | `tests/test_v3_features.py` |
-| Cloud AI could receive unrelated mail and unredacted details | Private mail or a name or address could leave the computer, if an adult had turned on cloud AI | Only matched replies are sent. Redaction covers name parts, reformatted addresses, dates and links | `tests/test_v3_features.py` |
-| AI output could dismiss a question and supply a link | A hostile reply could hide a deadline or offer a phishing link | AI cannot settle a question or refusal. Its links are discarded | `tests/test_v3_features.py` |
-| Two development lines had separate database histories | Installing both stopped the upgrade with "multiple heads" | One joining migration, tested from each starting point | PostgreSQL drill below |
-| A listing that came back after two clean checks was reported as an ordinary sighting | The household was not told that data had returned | A lasting mark survives failed checks, profile edits, retention and long gaps | `test_return_is_found_however_long_after_the_absence` |
+These are test samples, not population estimates. A control is a button, form field, checkbox, expansion or choice counted by the journey. Browser startup and setup of the fictional forms are outside the batch timing. A human could spend considerable time reviewing recipient policies, authenticating or reconciling outcomes.
 
-The first three were already corrected on a separate, unmerged branch. That branch is now part of this one.
+## Local evidence
 
-## Medium findings, fixed
-
-| Finding | Regression test |
+| Area | Result |
 | --- | --- |
-| A listing still visible after a broker said "done" raised nothing. The case now opens again after seven days. | `test_listing_that_outlives_a_broker_claim_reopens_the_case` |
-| Same-name relatives at one address and landline could be confirmed as the adult when the listing's birth year could not be checked | `test_listed_birth_year_the_vault_cannot_check_never_confirms` |
-| Mail refused before any content was sent was held as "maybe sent" | `test_refusal_before_message_data_is_not_an_uncertain_send`, `test_failed_permission_check_is_not_an_uncertain_send` |
-| Backups from earlier versions were refused | `test_archive_from_before_additive_columns_restores` |
-| Updates changed the database while the app could still write and send | `test_setup_stops_writers_before_migrating` |
-| Old site instructions looked current. They are now marked after 180 days. | `test_old_site_notes_are_marked_out_of_date` |
-| The release workflow could publish packages through unpinned actions | Pinned to commits |
+| Regression suite | 601 passed. One Starlette test-client deprecation warning about HTTPX. Ruff checks and formatting, ShellCheck, TypeScript, Prettier, production Vite build and offline registry check passed |
+| API security | Cross-owner and delegated access, MFA, CSRF, stops, stale policy, field and destination tampering, replay, racing claims, revocation, lost pipe, expired lease, admission loss, evidence separation and backup invalidation passed |
+| Clean Compose demo | PostgreSQL 17, migration head `f502e6a12bd3`, no Alembic drift. Seven browser suites passed including manual and operational agent queues. Built and restored a new encrypted archive with the emergency stop active |
+| Upgrade and rollback | Migrated 0.4.0 at `df3240b` from `e8b2f6a9c4d3`. Preserved 2 accounts, 32 cases and 2 tasks. Restored the pre-upgrade archive in separate fresh projects under both images. No live downgrade |
+| Household and mail | Two separately authenticated adults over private HTTPS on a clean PostgreSQL database. Enrollment, isolation, read-only MCP, revocation, report and stop passed. Local TLS mail journey passed on SQLite and PostgreSQL. Count-only digests, quiet hours, stale address and revocation passed |
+| Recovery and routing | Restarted PostgreSQL while a scheduled report had an abandoned lease. Exactly one new report was recorded. Inspected API and worker route tables and internal Docker networks. Neither had a default route. Did not probe an external destination |
+| Accessibility | Chromium automated WCAG 2.1 A/AA checks passed across 24 views. Additional mobile setup, digest, guardian, discovery, evidence and queue checks passed. The browser queue test monitors page errors, console warnings, console errors and nonlocal requests. No manual screen-reader or physical device study |
+| Extension | Five tests passed with in-memory forms and a stubbed toolbar API. URL drift, form action changes, GET forms, password prompts, expiry, field minimization and no automatic submission covered |
 
-## Tests
+During integration, broad browser selectors confused two consent controls and assumed the first alert was always a case. The checks now identify the correct consent and case explicitly. Regression tests also caught a legacy pilot cycle, a shared phone and address counting as sufficient, and an extension path that could fill a GET form. Those checks passed after the changes.
 
-| Check | Result |
-| --- | --- |
-| Unit, integration and adversarial tests | 490 passed |
-| Every API route tried as another adult, as a delegate and with another adult's record ids | No access. The suite fails if a new route is left out |
-| Browser journeys: enrollment over TLS, Autopilot with a local mail server, removal, guidance and imports, household operations | 5 of 5 passed |
-| Accessibility, light desktop and dark phone | 24 views, no automated WCAG 2.1 A/AA violations. No manual screen-reader test |
-| PostgreSQL upgrade from 0.3.0 and from both 0.4.0 development lines, with data | Same row counts, schema matches the code, records decrypt |
-| Upgrade failure injected halfway | Rolled back as a whole. The retry succeeded |
-| Downgrade to 0.3.0 and opening it with 0.3.0 code | Passed |
-| Restore of each older archive | Passed. Processing starts stopped |
-| Scheduler: expired leases, retries, duplicate and crashed work | Covered in `tests/test_scheduler.py` |
-| Docker Compose: clean install, upgrade, rollback, worker recovery, two adults over HTTPS, only the courier has internet | Passed in CI on 2026-12-22, commit `abadc3c`. Not repeated by hand, because container images could not be downloaded where this review ran |
+## Coverage and unresolved risks
 
-The PostgreSQL drills above ran on version 16. The CI container upgrade ran on 17, the production version.
+- The unchanged catalog contains 2,161 entries. Local analysis accepts a fixed CSV or JSON-LD structure for 16 products. There are 12 public research routes and seven eligible single-brand helper destinations. These sets overlap. Zero real sites have qualified agent removal, live automated discovery, independent verification or end-to-end operational validation. A filed address or archived page does not validate delivery. Native export compatibility and legal eligibility remain untested.
+- Real browser agents are limited to public instructions. Local fictional forms demonstrate progressive identity disclosure, bounded execution, confirmation and human handoff. The named ChatGPT, Claude and Gemini products have no tested integration here. See [platform evidence and the fallback](operations/browser-tasks.md#platform-compatibility). The external operator must isolate a client, control its network and prevent logging. The gateway cannot recall earlier disclosures, clipboard data or an in-flight request.
+- The browser queue extends shared tasks and cases. Native scheduler and mail records retain their own lease and intent semantics. The application coordinates holds across them. There is no new continuously running browser service. There is no automatic solution for CAPTCHAs, provider authentication or identity proof.
+- The courier's destinations remain constrained by application checks. There is no independent destination firewall. Review that trust boundary, existing best-effort cloud redaction and host key access before a supervised trial. Neither long-duration operation nor delivery to a real provider has been measured.
+- Guardian declarations verify account control only. Local concerns never authorize external dependent operations. No jurisdiction or provider has qualified legal authority, identity proof or age transitions. Logical archives exclude these records. Older backups cannot contain later deliveries. Follow the [recovery procedure](operations/recovery.md#upgrading-to-050).
+- A broker statement, an owner's observation and an agent report are separate evidence. Only successful independent checks of the original and fresh discovery can support verified public absence. Paid, private and internal holdings remain unknown. No comparison with a paid removal service has been established.
 
-## Broker coverage by evidence
+## Review before merge
 
-| Capability | Entries | Evidence |
-| --- | ---: | --- |
-| In the catalog | 2,161 | Attributed public directories and registry |
-| Email request | 1,110 through 977 contacts | 493 contacts filed with the California regulator, 47 in two directories, 437 in one. Sending is tested with a local server only |
-| Guided web form | 257 through 246 sites | Links from directories. The adult submits |
-| Reviewed site instructions | 20 | Archived public pages. 9 archived forms, 8 need review, 2 restricted, 1 on hold |
-| Mail route or guided form | 1,345 | Overlap of the two rows above removed |
-| Automatic search or form submission on a real site | 0 | Demonstration only |
-| Independently verified absence on a real site | 0 | Demonstration only |
-| Contact or removal confirmed with a real broker | 0 | Not attempted |
-
-## Still needs real-world validation
-
-1. Delivery, bounce rate and spam placement with a real mailbox and a small first group of brokers.
-2. Reply sorting on real replies, reviewed privately by the household.
-3. At least two monthly rounds of the adult's own checks on people-search sites, compared with any paid service.
-4. The current state of the 19 priority web forms, and the browser helper on them.
-5. Live AI and alert providers, for anyone who wants them.
-6. A security review by an independent person. Review the courier first, because it holds the vault key and has internet access.
-
-Follow the [owner acceptance procedure](operations/privacy-operations.md#separate-owner-acceptance).
-
-## Material limitations
-
-- "Done" is what a broker reported. The app cannot see inside a broker's systems.
-- Public searches are done by the adult. Two clean rounds are recorded as the adult's own observation, never as independent proof.
-- The courier's destinations are limited in code, not by a separate network filter.
-- Whoever controls the computer and its keys can read the data.
-- A restored backup does not know about letters sent after it was made. See [recovery](operations/recovery.md).
-- Removing details before a cloud AI call is best effort.
-- Law citations have had no legal review.
-- Requests on behalf of children or parents are not supported.
+An independent engineer should reproduce migration, restore, mailbox and browser recovery, confirm no repeat after admission loss and exercise the exception queue with two adults. An independent security reviewer should trace authority from owner approval through each field release, mail handoff, broker stop and result, inspect guardian isolation and evaluate the courier and client network boundaries. Record review outcomes before any release decision.

@@ -1,5 +1,19 @@
 # Change log
 
+## 0.5.0 · Release candidate for independent review
+
+### Household operations
+
+- Guided enrollment, resumable private choices, local monitoring and a supervised, one-round pilot for one to three reviewed recipients.
+- Owner-selected browser tasks with exact destinations, expiring single-page extension packages, private MCP pairing and an instruction handoff. Live agents are limited to public route research. The unattended form demonstration uses fictional sites.
+- Local analysis of authorized CSV and JSON-LD evidence for 16 public listing products, stronger matching of historical identifiers and grouped rechecks.
+- Separate, expiring local guardian reviews. No dependent discovery or disclosure to brokers, agents or mail.
+- Action Center exceptions, count-only agent reporting, daily or weekly digests, quiet hours and optional urgent alerts.
+
+### Upgrade and review
+
+Back up before upgrading. Migrations add encrypted guardian and browser work records. Reapprove mail and reselect and test everyday email alert destinations. Restores invalidate grants and exclude guardian records. See [recovery](docs/operations/recovery.md) and [qualification](docs/release-qualification.md). No new dependency, catalog input or live automation was commissioned.
+
 ## 0.4.0 · 2026-12-22 · Household privacy operations and review fixes
 
 ### Added

@@ -252,8 +252,8 @@ def _completeness(fields: list[dict]) -> tuple[int, list[str]]:
         )
     )
     contact = bool(enabled & {"email", "phone"})
-    corroboration = (
-        bool(enabled & {"address", "birth_year", "birth_date"}) or {"email", "phone"} <= enabled
+    corroboration = bool(enabled & {"birth_year", "birth_date"}) or (
+        "email" in enabled and bool(enabled & {"phone", "address"})
     )
     suggestions = []
     if not full_name:
@@ -261,9 +261,7 @@ def _completeness(fields: list[dict]) -> tuple[int, list[str]]:
     if not contact:
         suggestions.append("A personal email or phone can distinguish people with the same name.")
     if not corroboration:
-        suggestions.append(
-            "A second contact, relevant address or birth year can corroborate a match."
-        )
+        suggestions.append("Use an email with a phone or address, or a birth year with a contact.")
     return round(100 * (3 - len(suggestions)) / 3), suggestions
 
 

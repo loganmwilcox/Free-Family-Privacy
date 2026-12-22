@@ -168,7 +168,7 @@ class Connect(Subject):
 
 
 class Plan(Subject):
-    fields: list[str] = Field(max_length=32)
+    fields: list[Annotated[str, Field(max_length=36)]] = Field(max_length=32)
     groups: list[Literal["filed", "corroborated", "listed", "europe"]] = Field(
         min_length=1, max_length=4
     )
@@ -178,6 +178,15 @@ class Plan(Subject):
     repeat_days: Literal[90, 180, 365] = 180
     jurisdiction: str = Field(default="voluntary", max_length=16)
     warmup: bool = True
+    # None is the existing recurring group plan. An empty pilot must never fall back to it.
+    pilot: list[Annotated[str, Field(max_length=32)]] | None = Field(
+        default=None, min_length=1, max_length=3
+    )
+
+
+class Setup(Subject):
+    action: Literal["finish", "save"]
+    draft: Plan | None = None
 
 
 class Approve(Plan):
@@ -239,7 +248,9 @@ def digest(fields: list[dict], sender: str, plan: dict) -> str:
         "scope": plan.get("scope"),
         "existing": plan.get("existing"),
     }
-    material |= {k: plan[k] for k in ("jurisdiction", "warmup") if k in plan}
+    material |= {
+        k: plan[k] for k in ("jurisdiction", "warmup", "pilot", "mailbox_revision") if k in plan
+    }
     rule = jurisdictions.get(plan.get("jurisdiction"))
     if rule.code != "voluntary":
         # A corrected citation is a different letter.
@@ -350,6 +361,8 @@ def standing(db: Session, profile: Profile) -> tuple[dict, list[dict], str]:
         raise HTTPException(
             409, "Review the updated destination controls and approve the letter again."
         )
+    if plan.get("mailbox_revision") != box.revision:
+        raise HTTPException(409, "Review this mailbox connection and approve the letter again.")
     if digest(fields, sender, plan) != plan["digest"]:
         raise HTTPException(409, "Your details changed. Review Autopilot before it continues.")
     return plan, fields, sender
@@ -363,6 +376,16 @@ def route_scope(route: routes.Route) -> str:
 def allowed_routes(plan: dict) -> dict[str, routes.Route]:
     """Approved mailboxes that still ship. New ones join only with the adult's opt-in."""
     known = set(plan["routes"])
+    if plan.get("pilot") is not None:
+        return {
+            key: route
+            for key in plan["pilot"]
+            if key in known
+            and (route := routes.book().get(key))
+            and route.group == "filed"
+            and route.filings
+            and plan["scope"].get(key) == route_scope(route)
+        }
     existing = set(plan.get("existing", []))
     scopes = plan.get("scope", {})
     return {
@@ -386,14 +409,7 @@ def paused(db: Session, route: routes.Route) -> bool:
 
 def held_brokers(db, pid, *, exclude=None):
     """An unresolved request also blocks other mailboxes and later cycles."""
-    rows = db.scalars(
-        select(Outreach).where(
-            Outreach.profile_id == pid,
-            Outreach.id != exclude,
-            Outreach.state.in_(("sending", "uncertain", *ATTENTION)),
-        )
-    )
-    return {bid for row in rows for bid in unseal(row.encrypted, row.context)["brokers"]}
+    return ops.delivery_holds(db, pid, exclude=exclude)
 
 
 def matches_scope(row, route):
@@ -408,7 +424,7 @@ def matches_scope(row, route):
 def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
     """Create missing requests and start the next cycle when it is due."""
     latest, contacted = {}, {}
-    held = set()
+    held = ops.nonmail_holds(db, profile.id)
     previous = {}
     prior_brokers = set()
     for row in db.scalars(
@@ -428,6 +444,8 @@ def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
     ordered = sorted(allowed_routes(plan).values(), key=lambda r: (r.rank, r.names[0], r.id))
     for position, route in enumerate(ordered):
         row = latest.get(route.id)
+        if plan.get("pilot") and (row or prior_brokers.intersection(route.brokers)):
+            continue  # A pilot is one initial request, never a later cycle or moved contact.
         if held.intersection(route.brokers):
             continue
         if route.id not in plan["routes"] and (
@@ -596,6 +614,8 @@ def overview(db: Session, profile: Profile) -> dict:
         "simulated": settings.demo,
         "enabled": bool(grant and grant.enabled),
         "approved": bool(grant),
+        "pilot": bool(grant and terms(grant).get("pilot")),
+        "local_only": not grant and unseal(profile.vault, profile.context).get("setup") == "local",
         "review": None,
         "mailbox": box.status if box else None,
         "counts": counts(db, profile.id),
@@ -646,7 +666,8 @@ def state(
         c.broker_id: c
         for c in db.scalars(select(GuidedCheck).where(GuidedCheck.profile_id == profile.id))
     }
-    fields = [f for f in identifiers(profile) if f["kind"] in SHAREABLE]
+    vault = unseal(profile.vault, profile.context)
+    fields = [f for f in vault["identifiers"] if f["kind"] in SHAREABLE]
     plan = terms(grant) if grant else None
     requests = []
     seen = set()
@@ -680,6 +701,14 @@ def state(
         "address": mailbox_settings(box)["address"] if box else None,
         "mailbox_error": box.error if box else None,
         "checked_at": box.checked_at if box else None,
+        "has_identifiers": bool(vault["identifiers"]),
+        "policy_version": profile.policy_version,
+        "draft": _draft(db, profile, vault.get("setup")) if not grant else None,
+        "pilot_contacts": [
+            {"id": r.id, "names": r.names, "mailbox": r.mailbox}
+            for r in sorted(book.values(), key=lambda r: (r.rank, r.names[0], r.id))
+            if box and box.status == "ok" and r.group == "filed" and r.filings
+        ],
         "plan": {k: v for k, v in plan.items() if k in Plan.model_fields} if plan else None,
         "granted_at": grant.granted_at if grant else None,
         "fields": [
@@ -767,6 +796,7 @@ def connect(
         f"mailbox:{profile.id}:{row.revision}",
     )
     db.add(row)
+    _save_setup(profile, None)
     audit(db, user.id, profile.id, "mailbox.connected")
     return {"status": "pending"}
 
@@ -783,6 +813,8 @@ def disconnect(
         db.delete(row)
     if grant := db.get(Grant, profile.id):
         grant.enabled = False
+    db.refresh(profile, with_for_update=True)
+    _save_setup(profile, None)
     audit(db, user.id, profile.id, "mailbox.removed")
     return {"ok": True}
 
@@ -806,13 +838,82 @@ def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dic
         }
     )
     plan["groups"] = sorted(set(plan["groups"]))
-    plan["routes"] = _selected(plan["groups"])
+    plan["mailbox_revision"] = box.revision
+    if body.pilot is None:
+        plan["routes"] = _selected(plan["groups"])
+    else:
+        if plan["groups"] != ["filed"] or body.include_new:
+            raise HTTPException(422, "A pilot is limited to the selected registered contacts.")
+        selected = set()
+        for key in body.pilot:
+            route = routes.book().get(key)
+            if not route or route.group != "filed" or not route.filings:
+                raise HTTPException(409, "Review the current list of registered contacts.")
+            if selected.intersection(route.brokers) or paused(db, route):
+                raise HTTPException(409, "Choose separate contacts for active brokers.")
+            selected.update(route.brokers)
+        plan["pilot"] = plan["routes"] = sorted(body.pilot)
+        plan["summary"] = False
     plan["scope"] = {key: route_scope(routes.book()[key]) for key in plan["routes"]}
     plan["existing"] = sorted({bid for r in routes.book().values() for bid in r.brokers})
     fields = _values(profile, plan["fields"])
+    full_name(fields)
     sender = mailbox_settings(box)["address"]
     plan["digest"] = digest(fields, sender, plan)
     return plan, fields, sender
+
+
+def _save_setup(profile: Profile, value: dict | str | None):
+    """Write only while holding the owner profile lock. A checkpoint is never a grant."""
+    vault = unseal(profile.vault, profile.context)
+    if value is None:
+        if "setup" not in vault:
+            return
+        del vault["setup"]
+    else:
+        vault["setup"] = value
+    profile.vault = seal(vault, profile.context)
+
+
+def _draft(db: Session, profile: Profile, saved) -> dict | None:
+    if not isinstance(saved, dict) or saved.get("policy") != profile.policy_version:
+        return None
+    try:
+        body = Plan.model_validate(saved["choices"])
+        plan, _, _ = _proposal(db, profile, body)
+    except (HTTPException, KeyError, ValueError):
+        return None
+    if body.profile_id == profile.id and plan["digest"] == saved.get("digest"):
+        return body.model_dump(exclude={"profile_id"})
+    return None
+
+
+@router.post("/setup")
+def setup(
+    body: Setup,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    profile = ops.guard(db, _owner(db, user, body.profile_id))
+    if db.get(Grant, profile.id):
+        raise HTTPException(409, "You already have a plan. Manage it in Autopilot.")
+    if body.action == "save":
+        _available()
+        if not body.draft or body.draft.profile_id != profile.id:
+            raise HTTPException(422, "Review your profile and choices.")
+        plan, _, _ = _proposal(db, profile, body.draft)
+        _save_setup(
+            profile,
+            {
+                "choices": body.draft.model_dump(),
+                "policy": profile.policy_version,
+                "digest": plan["digest"],
+            },
+        )
+    else:
+        _save_setup(profile, "local")
+    audit(db, user.id, profile.id, "setup." + body.action)
+    return {"ok": True}
 
 
 def _warm_start(db: Session, profile: Profile, sender: str) -> int:
@@ -839,7 +940,18 @@ def preview(
         "token": plan["digest"],
         "recipients": len(plan["routes"]),
         "days": sending_days(len(plan["routes"]), plan, started, now()),
-        "reminder_days": rule.response_days,
+        "reminder_days": None if body.pilot else rule.response_days,
+        "sender": sender,
+        "destinations": [
+            {
+                "mailbox": route.mailbox,
+                "names": route.names,
+                "letter": letter(route.names, fields, sender, jurisdiction=plan["jurisdiction"])
+                if body.pilot
+                else None,
+            }
+            for route in (routes.book()[key] for key in plan["routes"])
+        ],
         "subject": subject_line("your-reference"),
         "letter": letter(("Example Broker",), fields, sender, jurisdiction=plan["jurisdiction"]),
     }
@@ -863,6 +975,7 @@ def enable(
         db.add(grant)
     grant.enabled, grant.granted_at = True, now()
     grant.encrypted = seal(plan, f"grant:{profile.id}")
+    _save_setup(profile, None)
     # Requests queued under an earlier, wider approval must not go out.
     keep = allowed_routes(plan)
     for row in db.scalars(select(Outreach).filter_by(profile_id=profile.id, state="queued")):

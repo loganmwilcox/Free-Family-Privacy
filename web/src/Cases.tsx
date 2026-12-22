@@ -1,3 +1,4 @@
+import { BrowserTasks } from "./BrowserTasks";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -474,24 +475,40 @@ function TaskDetails({ task, close }: { task: Task; close: () => void }) {
         {task.case_id && data.cases.some((c) => c.id === task.case_id) && (
           <button onClick={() => setDetails(true)}>View case</button>
         )}
-        {data.profile.owner && task.status === "open" && (
+        {task.kind === "guardian_review" && (
+          <button onClick={() => go("Family")}>Review in Family</button>
+        )}
+        {task.browser && (
           <button
-            className="primary"
-            disabled={busy}
-            onClick={async () => {
-              if (
-                await change(
-                  "tasks/" + task.id + "/complete",
-                  { profile_id: data.profile.id },
-                  { success: "Task complete." },
-                )
-              )
-                close();
+            onClick={() => {
+              close();
+              go("Action Center");
             }}
           >
-            Mark done
+            Open browser tasks
           </button>
         )}
+        {data.profile.owner &&
+          !task.browser &&
+          task.kind !== "guardian_review" &&
+          task.status === "open" && (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={async () => {
+                if (
+                  await change(
+                    "tasks/" + task.id + "/complete",
+                    { profile_id: data.profile.id },
+                    { success: "Task complete." },
+                  )
+                )
+                  close();
+              }}
+            >
+              Mark done
+            </button>
+          )}
       </div>
       {task.case_id && details && <CaseDetails id={task.case_id} close={() => setDetails(false)} />}
     </Modal>
@@ -524,14 +541,18 @@ export function ActionQueue({ compact = false }: { compact?: boolean }) {
               icon={<Tile icon={item.icon} color={item.color} />}
               title={item.label}
               detail={[
-                item.finding?.preview?.scope?.map(brokerName).join(" + ") ||
-                  brokerName(item.broker),
+                item.mail
+                  ? "Autopilot"
+                  : item.finding?.preview?.scope?.map(brokerName).join(" + ") ||
+                    brokerName(item.broker),
                 data.profile.name,
                 item.task?.due_at ? "Due " + timestamp(item.task.due_at) : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              onClick={() => (item.task ? setTask(item.task) : setId(item.id))}
+              onClick={() =>
+                item.mail ? go("Autopilot") : item.task ? setTask(item.task) : setId(item.id)
+              }
             />
           ))}
         </div>
@@ -549,6 +570,7 @@ export function Actions() {
   return (
     <>
       <PageTitle title="Action Center" sub="Review matches, approvals and manual steps." />
+      {data.profile.owner && <BrowserTasks />}
       <ActionQueue />
       <Panel title="Completed tasks">
         <PageList

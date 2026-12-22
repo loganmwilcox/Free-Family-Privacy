@@ -33,30 +33,41 @@ The [provider maturity matrix](assisted-coverage.md) covers 20 local handoffs. N
 
 Happierleads is a separate, checksummed company entry with no contact route. MaxPreps retains its prior ID. Reconciliation checks stable IDs and normalized brand and domain pairs. Repeated names on distinct sites require a qualifying domain. Ambiguous names alone never resolve. Preserve the [source projections and notices](../../app/catalog/README.md) when updating coverage.
 
-## Capability matrix
+## Capability matrix · 0.5.0
 
-The offline command below reads local files, performs no network I/O and includes one row per candidate. Omit `--matrix` for aggregate counts. Observe [data licenses](../../app/catalog/README.md) before sharing derivatives.
+The offline command below reads local files, performs no network I/O and includes one row per candidate. Omit `--matrix` for aggregate counts. Observe [data licenses](../../app/catalog/README.md) before sharing derivatives. The counts below reflect the bundled household configuration on 2026-12-22. Browser handoffs are omitted from real entries in demo mode and expire when their site notes go stale.
 
 ```sh
 python -m app.registry --matrix
 ```
 
-| Capability | Bundled real candidates | Evidence needed |
+| Capability | Entries | Scope and evidence |
 | --- | ---: | --- |
-| Cataloged | 2,161 | Traceable candidate identity |
-| Researched | 40 | Dated secondary review and individual human guidance, including 34 standard targets |
-| Contact validated | 0 | Current authoritative destination, ownership and product scope checked |
-| Discoverable | 0 | Permitted, repeatable discovery with recognized error states |
-| Removal supported | 0 | A reviewed, authorized route that reaches a defined outcome |
-| Automated removal | 0 | Tested dispatch within an explicit field and destination grant |
-| Assisted removal | 0 | Tested broker-specific handoff and return path |
-| Independently verifiable | 0 | Repeatable checks with completeness and freshness evidence |
-| Broker confirmation only | 0 | Tested authenticated, correlated response and scope handling |
-| Operationally tested | 0 | Labeled evidence for an authorized live run on the current version |
-| Unsupported | 2,161 | No commissioned integration. Manual tasks and research remain available |
-| Retired | 0 | Authoritative evidence of retirement |
+| Cataloged · `cataloged` | 2,161 | Traceable candidate identity |
+| Route researched · `researched` | 40 | Dated secondary review and human guidance, including 34 standard targets |
+| Contact validated · `contact_validated` | 0 | Requires current destination, ownership and product confirmation |
+| Email request route · `mail_route` | 1,110 | 977 distinct mailboxes. Dispatch needs independent approval |
+| Guided web route · `guided_route` | 257 | 246 sites. Includes associated brands, without asserting shared suppression |
+| Browser research · `browser_research` | 12 | Explicit priority destinations eligible for review without identity disclosure |
+| Assisted form handoff · `manual_helper` | 7 | Eligible for supervised owner help after corroboration and consent. The owner submits |
+| Local discovery · `local_discovery` | 16 | Owner-authorized CSV or JSON-LD analysis of public listing evidence |
+| Synthetic tests · `synthetic_tested` | 16 | Each supported product domain exercised offline with invented data. No real format or website tested |
+| Live discovery · `discoverable` | 0 | Requires permitted, repeatable discovery with recognized error states |
+| Qualified removal · `removal_supported` | 0 | Requires an authorized route reaching a defined outcome |
+| Qualified assisted removal · `assisted` | 0 | Requires live broker-specific handoff and return evidence |
+| Agent-assisted removal · `agent_assisted` | 0 | No real broker permits submission by an agent through this release |
+| Qualified automatic removal · `automated` | 0 | Requires tested dispatch and observed results for a live product |
+| Independent verification · `verifiable` | 0 | Requires repeatable checks with completeness and freshness evidence |
+| Broker confirmation only · `broker_confirmation_only` | 0 | Requires authenticated, correlated response and scope handling |
+| Operationally qualified · `tested` | 0 | Requires labeled evidence for an authorized live run on the current version |
+| Restricted · `restricted` | 2 | Archived access challenges at TruePeopleSearch and FamilyTreeNow |
+| Unavailable · `unavailable` | 1 | Radaris is held pending renewed controller review |
+| Unsupported · `unsupported` | 2,161 | No commissioned integration. Local workflows and research may still be available |
+| Retired · `retired` | 0 | Requires authoritative evidence of retirement |
 
-The categories overlap. Human research notes and local checklists do not qualify as assisted removal. A domain matching a California registration adds a clue, without changing these flags. The UI uses `health` to show whether a domain is known and whether an adapter is healthy. The matrix's `unsupported` includes every real candidate without a commissioned integration, including rows labeled `unverified`. Synthetic fixtures and household custom targets stay outside these published counts.
+The categories overlap. The `route_channels` totals describe available workflows. The `capabilities` totals separate local analysis and tests from live qualification. No field grants authority. Each matrix row includes product domains, aliases, the recorded parent, shared-filing leads and possible shared routes. An absent relationship means unknown. A common portal or filing never enrolls another brand or transfers a finding. For example, Intelius can have a research handoff while a related TruthFinder record lacks its own browser handoff. Synthetic fixtures and private custom targets stay outside these counts.
+
+See [comparing a saved file](adapter-development.md#compare-a-saved-file) for supported structures, identity requirements and the limits of a positive or empty result.
 
 ## Optional inventory overlay
 

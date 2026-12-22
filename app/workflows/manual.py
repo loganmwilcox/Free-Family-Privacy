@@ -107,6 +107,9 @@ def log_observation(
     # A sighting after two owner checks is a reported return, never an independent removal.
     d.pop("checks", None)
     d.pop("assessment", None)
+    d.pop("observation_policy", None)
+    if row.url and result.status == "confirmed":
+        d["observation_policy"] = policy_version
     if returned:
         d.pop("cleared")
     c.health = "healthy"

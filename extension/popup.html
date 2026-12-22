@@ -9,9 +9,17 @@
     <main>
       <h1>Form helper</h1>
       <section id="setup">
-        <p>In Family Privacy, open Autopilot and choose <b>Copy for browser helper</b>. Paste it here.</p>
+        <p>
+          In Family Privacy, open Action Center, start a removal task and choose
+          <b>Copy for browser helper</b>. Paste it here.
+        </p>
         <label for="package">Copied package</label>
-        <textarea id="package" rows="4" autocomplete="off" spellcheck="false"></textarea>
+        <textarea
+          id="package"
+          rows="4"
+          autocomplete="off"
+          spellcheck="false"
+        ></textarea>
         <button id="load" class="primary">Load</button>
       </section>
       <section id="work" hidden>
@@ -21,9 +29,12 @@
           <div id="fields"></div>
         </fieldset>
         <button id="fill" class="primary">Fill this page</button>
-        <button id="next">Next site</button>
+        <button id="next">Open approved page</button>
         <button id="forget">Forget my details</button>
-        <p class="small">Check every field and submit yourself. Then tick the site off in Family Privacy.</p>
+        <p class="small">
+          Check every field and submit yourself. Then record the outcome in
+          Action Center.
+        </p>
       </section>
       <p id="status" role="status"></p>
     </main>

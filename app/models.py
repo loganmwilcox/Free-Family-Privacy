@@ -109,3 +109,30 @@ class AssistantGrant(Base):
     digest: Mapped[str] = mapped_column(unique=True)
     expires: Mapped[int] = mapped_column(BigInteger)
     encrypted: Mapped[str]
+
+
+class BrowserGrant(Base):
+    """One short-lived, explicitly approved batch per adult. Never backed up."""
+
+    __tablename__ = "browser_grants"
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    id: Mapped[str] = mapped_column(unique=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("web_sessions.id", ondelete="CASCADE"))
+    digest: Mapped[str] = mapped_column(unique=True)
+    expires: Mapped[int] = mapped_column(BigInteger)
+    encrypted: Mapped[str]
+
+
+class BrowserWork(Base):
+    """Execution details for an existing task. Completion stays on the task."""
+
+    __tablename__ = "browser_work"
+    task_id: Mapped[str] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True
+    )
+    grant_id: Mapped[str] = mapped_column(index=True)
+    state: Mapped[str]
+    lease_until: Mapped[int] = mapped_column(BigInteger, default=0)
+    encrypted: Mapped[str]

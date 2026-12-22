@@ -73,7 +73,7 @@ def journey(origin, password, server, out):
         click("Save my details")
         expect(page.get_by_text("Do this first: California DROP")).to_be_visible()
 
-        page.get_by_label("Email address").fill(SENDER)
+        page.get_by_label("Email address", exact=True).fill(SENDER)
         page.get_by_label("App password").fill("app-password")
         page.get_by_label("Provider").select_option("custom")
         page.get_by_label("Incoming server (IMAP)").fill("imap.mail.test")
@@ -85,7 +85,10 @@ def journey(origin, password, server, out):
         shot(page, "setup-3")
 
         # Phone was saved but is not suggested, so it must stay out of the letter.
-        expect(page.get_by_label("Phone")).not_to_be_checked()
+        expect(page.get_by_role("checkbox", name="Phone")).not_to_be_checked()
+        page.get_by_role("combobox", name="Coverage", exact=True).select_option("recurring")
+        page.get_by_label("Corroborated brokers").check()
+        page.get_by_label("Extended reach").check()
         click("Review the letter")
         dialog = page.get_by_role("dialog")
         expect(dialog).to_contain_text("896 broker contacts")
@@ -157,17 +160,10 @@ def journey(origin, password, server, out):
         page.reload()
         expect(page.get_by_text("My everyday email").first).to_be_attached()
 
-        # What the app copies is what the browser helper accepts.
-        page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=origin)
+        # The general quick-copy menu no longer exports the whole vault and site list.
         click("Quick-copy my details for web forms")
-        click("Copy for browser helper")
-        expect(page.get_by_text("Copied for helper")).to_be_visible()
-        helper = (ROOT / "extension/core.js").read_text()
-        kit = page.evaluate(
-            helper + ";navigator.clipboard.readText().then((text) => parsePackage(text))"
-        )
-        assert {"kind": "first_name", "value": "Avery"} in kit["fields"]
-        assert len(kit["sites"]) > 200 and "Intelius" in [s["name"] for s in kit["sites"]]
+        expect(page.get_by_role("button", name="Open browser tasks")).to_be_visible()
+        expect(page.get_by_role("button", name="Copy for browser helper")).to_have_count(0)
         shot(page, "extras")
 
         page.get_by_label("Done with Intelius").click()
@@ -189,7 +185,7 @@ def journey(origin, password, server, out):
         browser.close()
 
 
-def run(out):
+def run(out, scenario=journey):
     if not (ROOT / "web/dist/index.html").exists():
         raise ValueError("Run npm ci and npm run build in web first")
     url = os.environ.pop("FP_TEST_DATABASE_URL", "")
@@ -249,13 +245,12 @@ def run(out):
         try:
             while not server.started:
                 time.sleep(0.05)
-            journey(origin, password, mailbox, out)
+            scenario(origin, password, mailbox, out)
         finally:
             server.should_exit = True
             thread.join(5)
             mailbox.close()
             db.engine.dispose()
-    print("Passed setup, approval, delivery, replies, pause and resume with a local mail server.")
 
 
 if __name__ == "__main__":
@@ -264,3 +259,4 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path)
     run(parser.parse_args().out)
+    print("Passed setup, approval, delivery, replies, pause and resume with a local mail server.")

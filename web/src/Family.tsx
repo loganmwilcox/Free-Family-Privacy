@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { problem, request, quantity, title, useHousehold } from "./api";
 import type { Identifier, Profile, State } from "./contracts";
+import { Dependents } from "./Dependents";
 import {
   BrokerSelect,
   Check,
@@ -456,6 +457,7 @@ export function Family() {
             </Panel>
           </div>
           <OwnerVault />
+          <Dependents key={p.id} />
           <Delegation />
           {preferences && <Preferences close={() => setPreferences(false)} />}
         </>
@@ -467,7 +469,7 @@ export function Family() {
 // The profile-wide state deliberately omits sensitive values in household mode.
 // Keep a separate owner-only fetch scoped to this page and cancel it on navigation.
 // Never build an update from the default (redacted) empty identifiers array.
-function OwnerVault() {
+export function OwnerVault() {
   const { data, refresh, busy } = useHousehold();
   const [loaded, setLoaded] = useState<{ source: State; profile: Profile }>();
   const [error, setError] = useState("");

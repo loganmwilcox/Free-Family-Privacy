@@ -58,13 +58,42 @@ export function caseWork(c: Case): WorkItem | null {
     return { label: "Review manually", icon: Fingerprint, color: "violet", rank: 4 };
   return null;
 }
-export type Work = WorkItem & { id: string; broker: string | null; task?: Task; finding?: Case };
+export type Work = WorkItem & {
+  id: string;
+  broker: string | null;
+  task?: Task;
+  finding?: Case;
+  mail?: boolean;
+};
 export function queue(data: State): Work[] {
   const output: Work[] = [];
   // A reviewed multi-brand disclosure produces one approval. Observation and
   // verification tasks remain independent for each brand after dispatch.
+  const mail = data.profile.owner && data.autopilot;
+  const mailIssue =
+    mail && (mail.mailbox === "failed" || mail.review || mail.held_routes || mail.counts.review);
+  if (mail && mailIssue) {
+    output.push({
+      id: "autopilot-review",
+      mail: true,
+      broker: null,
+      icon: Mail,
+      color: "gold",
+      rank: 0,
+      label:
+        mail.mailbox === "failed"
+          ? "Reconnect privacy mailbox"
+          : mail.review || mail.held_routes
+            ? "Review mail authorization"
+            : "Review mail responses and delivery (" + mail.counts.review + ")",
+    });
+  }
+  const assigned = new Set(
+    data.tasks.filter((t) => t.status === "open" && t.browser && t.case_id).map((t) => t.case_id),
+  );
   const proposed = new Set<string>();
   for (const c of data.cases) {
+    if (assigned.has(c.id)) continue;
     if (
       c.preview?.token &&
       c.preview.scope.length > 1 &&
@@ -77,13 +106,18 @@ export function queue(data: State): Work[] {
     if (item) output.push({ ...item, id: c.id, broker: c.broker_id, finding: c });
   }
   for (const task of data.tasks) {
-    if (task.status !== "open") continue;
+    if (task.status !== "open" || (mailIssue && task.kind === "autopilot_reply")) continue;
+    if (task.browser && !["attention", "uncertain", "waiting"].includes(task.browser.state))
+      continue;
+    if (task.kind === "recheck" && task.due_at && task.due_at > Date.now() / 1000) continue;
     output.push({
-      label: title(task.kind),
+      label: task.browser
+        ? "Browser · " + title(task.browser.result || task.browser.state)
+        : title(task.kind),
       icon: task.due_at ? Clock : FileQuestion,
       color: task.due_at ? "gold" : "blue",
       rank:
-        task.due_at && task.due_at <= Date.now() / 1000
+        task.browser?.state === "uncertain" || (task.due_at && task.due_at <= Date.now() / 1000)
           ? 0
           : ["check_review", "additional_exposure"].includes(task.kind)
             ? 1

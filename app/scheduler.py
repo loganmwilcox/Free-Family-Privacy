@@ -126,6 +126,9 @@ def schedule(db, profile, at):
 
 def heartbeat(db, at):
     system = ops.installation(db, lock=True)
+    from app import browser_tasks
+
+    browser_tasks.recover(db, at)
     system.last_seen = at
     if system.stopped:
         return
@@ -224,7 +227,9 @@ def _run(db, profile, job, at, batch):
                 or File.load(case).data.get("monitor") == "off"
             ):
                 return
-            ops.task(db, profile.id, kind, case.broker_id, case.id)
+            from app.discovery import queue_review
+
+            queue_review(db, profile, case, at)
         else:
             ops.task(db, profile.id, kind)
     elif job.kind == "deadlines":

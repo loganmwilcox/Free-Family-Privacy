@@ -91,7 +91,9 @@ def run(origin: str, out: Path | None):
         active.locator('input[name="crop"]').set_input_files(
             {"name": "fixture.png", "mimeType": "image/png", "buffer": base64.b64decode(pixel)}
         )
-        active.get_by_label("I have permission", exact=False).check()
+        active.get_by_label(
+            "I have permission and removed all identifying details.", exact=True
+        ).check()
         button(active, "Save redacted screenshot").click()
         button(active, "View screenshot").click()
         expect(active.get_by_role("img", name=re.compile("owner-redacted"))).to_be_visible()

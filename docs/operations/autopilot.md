@@ -13,11 +13,15 @@ COMPOSE_PROFILES=autopilot,backup
 
 Sending a broker request requires an adult to connect a mailbox and approve a letter in the app.
 
-**After upgrading**, review and approve again. Earlier grants do not bind the release's destination fingerprints. The review shows the repeat interval and whether future contacts can join. Future additions default to off. Even with that permission, changed contacts for known brands and changed membership are held. An existing plan cannot validate a replacement mailbox by name alone. An unsent legacy retry requires a current approval for the same destination and brands.
+**After upgrading**, review and approve again. Earlier grants do not bind the mailbox connection revision. Even a replacement connection with the same email address needs a new approval. For recurring requests the review shows the repeat interval and whether future contacts can join. Future additions default to off. Even with that permission, changed contacts for known brands and changed membership are held. An unsent legacy retry requires a current approval for the same destination and brands.
 
 The courier records intent, checks the current approval again after SMTP login and checks before sending message data. A lost acknowledgment, crash after intent or unexpected acceptance code blocks automatic repeats, including overlapping addresses. Check older cycles in **Needs you** and reconcile the original with your sent mailbox before marking it handled. Attempted, resolved and broker-reported counts never establish public absence. Discovery and monitoring tasks cannot enroll an adult in email. See [privacy operations](privacy-operations.md).
 
-## What happens
+## Supervised pilot
+
+Start with [guided setup](../privacy/onboarding.md). Choose up to three regulator-filed contacts yourself and inspect the actual letter for each. A pilot permits one initial removal and opt-out request per selected contact. Automatic reminders, repeat rounds, monthly summaries and new contacts are excluded. Review delivery and replies before choosing **Change** and authorizing any recurring coverage.
+
+## What happens with recurring coverage
 
 | When | What |
 | --- | --- |
@@ -26,7 +30,7 @@ The courier records intent, checks the current approval again after SMTP login a
 | Every 15 minutes | New replies are read, matched, sorted and summarized |
 | 30 to 90 days without an outcome | One reminder in the same thread (30 days for EU, UK and Canada, 90 for Iowa, 45 otherwise) |
 | On `Needs you` | An optional alert with a count only |
-| Every 30 days | A summary to your own address, with counts only |
+| Every 30 days | An optional summary to your own address, with counts only |
 | 180 days after sending | A new request |
 
 ## How replies are matched
@@ -37,10 +41,13 @@ If a reply was sorted wrongly, choose **Not settled** on a finished request. It 
 
 ## Alerts
 
-In **Autopilot**, choose your everyday email, ntfy, Pushover, Discord, Slack or a webhook. Alerts hold counts and never names, addresses or brokers.
+In **Autopilot → Alerts**, choose your everyday email, ntfy, Pushover, Discord, Slack or a webhook. Alerts are off until you choose and test a destination. The courier sends an immediate generic test when you save. The selected provider sees delivery metadata, timing and aggregate counts. A personal email destination is visible to your mail service. Never use a public topic.
 
-- Everyday email goes out through the connected mailbox, only to an address saved in your details. It cannot tell you that this mailbox stopped working.
-- Alerts are at least 15 minutes apart. One that fails is sent later.
+- Everyday email goes out through the connected mailbox, only to the address you selected from your details. Editing or removing that address stops this channel. Recheck and test the address after upgrading from an older version, which bound only the field ID. Email cannot tell you that its own mailbox stopped working.
+- Choose immediate reply alerts, a daily or weekly digest, or both. The digest is off by default. It counts open items due for this profile, including browser tasks waiting for you, needing attention or awaiting delivery reconciliation. It uses no broker names, personal details, task labels, agent output or links. Even in a shared household it excludes another adult's work.
+- The first digest is due 24 hours or seven days after saving. Empty periods are skipped. The next interval runs from the last successful delivery or empty check. The courier sends at most one current digest after downtime. This schedule is separate from monthly Autopilot mail.
+- Optional quiet hours use the time zone you confirm and can span midnight. The next digest time and quiet hours are encrypted with the owner's notification settings. Database operators can still see the provider, last attempt time, pending count and urgency flag. Routine alerts and digests wait for quiet hours to end. You may explicitly allow high-priority alerts for expiring confirmations during this period. Email text can be deceptive. Inspect the original message and sender before acting.
+- Routine delivery attempts are at least 15 minutes apart. Failures keep the pending count or digest due for a later try. A lost acknowledgment can cause a duplicate generic alert. Profile and global stops, consent, configuration revision and the current channel must still allow delivery. A sent alert cannot be recalled. Replacing or removing the configuration discards queued alerts and digest timing. After restoring a backup, reconnect and confirm your choices.
 
 ## Browser helper
 

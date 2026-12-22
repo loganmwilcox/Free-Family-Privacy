@@ -23,6 +23,8 @@ from app import (
     assistant,
     auth,
     autopilot,
+    browser_tasks,
+    dependents,
     discovery,
     identity,
     jurisdictions,
@@ -56,7 +58,7 @@ async def lifecycle(_):
 
 app = FastAPI(
     title="Family Privacy",
-    version="0.4.0",
+    version="0.5.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -155,6 +157,8 @@ for module in (
     assistant,
     auth,
     autopilot,
+    browser_tasks,
+    dependents,
     discovery,
     identity,
     notify,
@@ -405,6 +409,8 @@ def stop(
     if not body.stopped and (not user.admin or not (settings.demo or user.mfa_enabled)):
         raise HTTPException(403, "Only an administrator may resume")
     ops.installation(db, lock=True).stopped = body.stopped
+    if body.stopped:
+        browser_tasks.stop(db)
     audit(db, user.id, None, "system.stopped" if body.stopped else "system.resumed")
     return {"stopped": body.stopped}
 
@@ -423,6 +429,7 @@ def pause(
     paused = set(json.loads(system.paused))
     if body.paused:
         paused.add(bid)
+        browser_tasks.stop(db, bid)
     else:
         paused.discard(bid)
     system.paused = json.dumps(sorted(paused))
@@ -464,9 +471,12 @@ def complete(
     db: Session = Depends(get_db, scope="function"),
 ):
     profile = identity.access(db, user, body.profile_id, owner_only=True)
+    ops.lock_work(db)
     entry = db.scalar(select(Task).filter_by(profile_id=profile.id, id=tid))
     if not entry:
         raise HTTPException(404, "Task unavailable")
+    if entry.kind == "guardian_review" or browser_tasks.managed(db, entry):
+        raise HTTPException(409, "Complete this review in its protected workflow.")
     entry.completed_at = now()
     entry.active_key = None
     audit(db, user.id, profile.id, "task.completed", entry.id)

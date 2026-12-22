@@ -1,6 +1,7 @@
 """Every route that names a profile, tried by another adult. New routes must be added here."""
 
 import secrets
+from datetime import UTC, datetime
 
 import pyotp
 import pytest
@@ -19,7 +20,51 @@ IMAGE = {"width": 1, "height": 1, "gray8": "AA=="}
 MAPPING = {"import_id": "x", "mapping": {"broker": "Broker"}}
 
 # Path templates use the victim's own rows. Bodies are valid, so 422 cannot hide a gap.
+BROWSER_PLAN = {
+    "method": "local",
+    "mode": "review",
+    "audience": "test",
+    "capabilities": ["navigate", "report"],
+    "attempts": 1,
+    "minutes": 5,
+    "targets": [{"broker_id": "spokeo", "purpose": "research"}],
+}
 ROUTES = {
+    "POST /api/autopilot/setup": {"action": "finish"},
+    "GET /api/dependents": {},
+    "POST /api/dependents": {
+        "label": "Clover",
+        "birth_year": datetime.now(UTC).year - 8,
+        "relationship": "parent",
+        "authority_confirmed": True,
+        "verification": {"password": "fake"},
+    },
+    "POST /api/dependents/observe": {
+        "dependent_id": "x",
+        "broker_id": "spokeo",
+        "outcome": "possible",
+    },
+    "POST /api/dependents/review": {
+        "dependent_id": "x",
+        "broker_id": "spokeo",
+        "observation_id": "y",
+        "decision": "hold",
+    },
+    "POST /api/dependents/revoke": {"dependent_id": "x"},
+    "GET /api/browser": {},
+    "POST /api/browser/preview": BROWSER_PLAN,
+    "POST /api/browser/start": BROWSER_PLAN | {"token": "a" * 64, "acknowledged": True},
+    "POST /api/browser/step": {"action": "claim"},
+    "POST /api/browser/decision": {"task_id": "x", "decision": "cancel"},
+    "POST /api/browser/revoke": {},
+    "POST /api/browser/reconnect": {"grant_id": "x"},
+    "POST /api/discovery/import": {
+        "broker_id": "spokeo",
+        "policy_version": 1,
+        "authorized": True,
+        "format": "csv",
+        "evidence": "name,url,email\n",
+    },
     "GET /api/ai": {},
     "GET /api/autopilot": {},
     "GET /api/notifications": {},

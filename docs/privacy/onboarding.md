@@ -1,6 +1,17 @@
 # Household walkthrough
 
-Most people only need [Autopilot](../operations/autopilot.md). This page covers the manual case tools beside it.
+## Guided setup and its trust boundaries
+
+1. The trusted operator runs [setup](../deployment/install.md) on the household computer. One installation is one household. The operator creates the first account and a separate account for each additional adult. Each adult types their own passphrase locally. There is no public account registration, household lookup or automatic sharing.
+2. Sign in and pair an authenticator. Before verification the app can only manage enrollment, password, sign-out and emergency stop. If interrupted, sign in again and restart pairing. Do not keep copies of the setup key in screenshots or chat.
+3. Choose **Start setup** on Overview. Save only your own details, choose what local matching can use, and set how often to review and how long to keep evidence. A former name and its dates are optional. The app can prepare search terms and schedule reviews locally. A search plan does not contact a website. A scheduled review is not proof of a listing or a removal.
+4. You can finish with local tools alone. Optional browser tasks require their own permissions in Action Center. Approval of one channel gives no permission to another. To try email, connect a dedicated mailbox with a provider app password. The isolated courier tests outgoing sign-in and read-only inbox access over encrypted connections without sending a test message. This cannot prove delivery or inbox placement. Replacing the connection requires a new review even if the address stays the same.
+5. The suggested **supervised pilot** sends a single deletion and opt-out request to each of one to three selected regulator-filed contacts. Check every address, covered brand, field and letter yourself. Voluntary wording is the default. Confirm eligibility before citing a law. A filed contact is research evidence only. A broker may learn details it did not have. An email already handed off cannot be recalled.
+6. The server resolves the recipient IDs from the release's route book. It binds the review to the exact sender connection, content, disclosure choices, jurisdiction, destinations, brands and pilot scope. A pilot never adds new recipients, sends automatic reminders, starts another round or emails a monthly summary. Safe pre-delivery errors can retry under the existing transport policy. An uncertain delivery requires reconciliation. Review the results in Autopilot before separately approving wider recurring coverage.
+
+Saved profile settings, monitoring schedules and mailbox status survive sign-out. Use **Save for later** at the letter step to keep unapproved choices in your encrypted profile. Resume from Overview. An unfinished form or password is never saved to browser storage. A draft holds references and preferences, grants no authority, and is ignored after relevant changes. Saving a draft does not pause any previously authorized operations. Use the processing stops for that. [Autopilot operations](../operations/autopilot.md) explains recurring mail, throttling and reply handling.
+
+## Additional household controls and case tools
 
 1. Have the operator provision two local accounts with different opaque handles. Use a private device. Each adult enters their own passphrase, enrolls a separate authenticator and verifies a fresh code. Keep the authenticator secret out of logs, screenshots and public repositories.
 2. Open **Family**. A household profile starts without permission to process data. Set a display label and review retention. Enable monitoring only after deciding what to store. An administrator cannot read the other profile through the application without a grant.

@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from cryptography.fernet import Fernet
 from sqlalchemy import delete, select, update
 
-from app import ai, auth, autopilot, cases, migration, notify, rights, targets  # noqa: F401
+from app import ai, auth, autopilot, cases, dependents, migration, notify, rights, targets  # noqa: F401
 from app.config import read_key, settings
 from app.db import Base, audit, now
 from app.identity import Delegation, Profile
@@ -40,7 +40,7 @@ def tables():
     return [
         table
         for table in Base.metadata.sorted_tables
-        if table.name not in {"web_sessions", "assistant_grants"}
+        if table.name not in {"web_sessions", "assistant_grants", "browser_grants", "dependents"}
     ]
 
 
@@ -83,6 +83,7 @@ def restore(db, path: Path):
         raise ValueError("Archive too large")
     data = json.loads(_box().decrypt(token))
     # A pre-operations archive lacks exactly these additive, initially empty tables.
+    data["tables"].setdefault("browser_work", [])
     additive = {"case_captures", "catalog_baselines"}
     if set(data["tables"]) == {t.name for t in tables()} - additive:
         data["tables"].update({name: [] for name in additive})
@@ -121,6 +122,10 @@ def restore(db, path: Path):
     from app.workflows.store import upgrade_references
 
     upgrade_references(db, now())
+    from app import browser_tasks
+
+    browser_tasks.recover(db, now())
+    dependents.after_restore(db)
     autopilot.after_restore(db)
     ai.after_restore(db)
     notify.after_restore(db)

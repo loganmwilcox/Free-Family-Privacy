@@ -7,13 +7,88 @@ from playwright.sync_api import Error
 
 from tools.privacy_browser import OWNER_ONLY, Worker
 
-# Only a complete advisory sentence can be ignored. Never discard an agreement,
-# a control label or a second clause just because it mentions automation.
-ADVISORY = re.compile(
-    r"(?:our |the )?terms(?: of (?:service|use))? (?:prohibit|forbid|do not allow) "
-    r"(?:automation|automated (?:submissions|requests|visits)|ai agents)[.!]?",
+OUTAGE = (429, 500, 502, 503, 504)
+# One sentence at a time. A mention of terms, AI or automation is not an agreement.
+_BY = "submitting|clicking|continuing|using|sending|proceeding|checking|pressing|entering|completing|accessing|tapping"
+_TERMS = r"(?:terms|conditions|agreements?|polic(?:y|ies)|rules)\b"
+_OUR = r"(?:(?:of|to|by|with|and|all|any|our|the|these|those|this|its|site|website|service|user|full|following|new|updated|privacy) )*"
+TOPIC = re.compile(
+    r"\bterms\b|\bconditions\b|\bagreements?\b|\bautomat\w*|\b(?:ro)?bots?\b|\bai\b|"
+    r"\bartificial intelligence\b|\bagents?\b|\bscripts?\b|\bscrap(?:e|ers?|ing)\b|\bcrawl\w*|"
+    r"\bmanual(?:ly)?\b|\bby hand\b|\bmachines?\b",
     re.I,
 )
+# Words that bind the adult or assert something for them.
+BINDING = re.compile(
+    r"\bagree(?:s|d|ing)?\b|\b(?:attest|certif(?:y|ies|ying)|swear|declar(?:e|es|ing)|affirm)\b|"
+    r"\bperjury\b|\bconsent(?:s|ing)? to\b|\b(?:indemnif|waive)\w*|\bliab(?:le|ility)\b|"
+    r"\b(?:you|i)(?: (?!we\b)\w+){0,3} (?:accept(?:ed|ing)?|consent|acknowledge|represent|warrant|"
+    r"authori[sz]e|promise|undertake)\b|\byou(?: hereby| also)? (?:understand|confirm (?:that|you))\b|"
+    r"\bi(?:['’]m| am| have| will| understand| confirm)\b|"
+    r"\baccept(?:s|ed|ing|ance)? " + _OUR + _TERMS + "|"
+    r"\b(?:bound by|governed by|subject to|assent to) " + _OUR + _TERMS + "|"
+    r"\b(?:constitutes?|signif(?:y|ies)) |"
+    r"\bby (?:" + _BY + r")\b.*\byou(?:['’]re| are) (?!requesting\b|asking\b)|"
+    r"\bby (?:"
+    + _BY
+    + r")\b.*\byou (?:confirm|have|verify|state|guarantee|grant|give|allow|permit|"
+    r"release|indicate)\b",
+    re.I,
+)
+CHANGED = re.compile(
+    r"\b(?:new|updated|changed|revised|amended) (?:terms|conditions|agreement)\b|"
+    r"\b(?:terms|conditions|agreement)\b.{0,30}\b(?:changed|updated|revised|amended)\b",
+    re.I,
+)
+SHARING = re.compile(
+    r"\b(?:shar|sell|sold|disclos|transfer|rent|provid|giv|send|sent|pass)\w*\b.*"
+    r"\b(?:third[- ]part\w+|partners?|affiliates?|advertis\w+|data brokers?|other compan\w+)\b",
+    re.I,
+)
+NEGATED = re.compile(r"\b(?:not|never|cannot|no)\b|n['’]t\b", re.I)
+EXCEPTION = re.compile(r"\b(?:but|except|however|unless|only|may)\b", re.I)
+REFUSAL = re.compile(
+    r"\b(?:not|never|no|cannot|avoid|without|prohibit\w*|forbid\w*|ban(?:s|ned)?|disallow\w*|"
+    r"refus\w*|reject\w*|block\w*)\b|n['’]t\b",
+    re.I,
+)
+AGENCY = re.compile(
+    r"\bon [\w'’]+(?: [\w'’]+)? behalf\b|\bbehalf of\b|\bauthori[sz]ed agents?\b", re.I
+)
+# After a side effect, a sentence that may describe its result is never discarded.
+RESULT = re.compile(
+    r"\b(?:reject|refus|den(?:y|ied)|block|detect|fail|error|unable|ignor|void|cancel|discard|"
+    r"suspend|accept|process|receiv|complet)\w*|\b(?:your|this|was|were|been)\b",
+    re.I,
+)
+
+
+def sentences(text):
+    for line in re.sub(r"\bA\.I\.?(?=\W|$)", "AI", text, flags=re.I).splitlines():
+        for part in re.split(r"(?<=[.!?;])\s+", line):
+            if part := " ".join(part.split()):
+                yield part
+
+
+def binding(sentence):
+    """True when a person must read this sentence before anything is typed."""
+    if BINDING.search(sentence) or CHANGED.search(sentence):
+        return True
+    if SHARING.search(sentence) and (not NEGATED.search(sentence) or EXCEPTION.search(sentence)):
+        return True
+    rest = sentence
+    if REFUSAL.search(rest) and not re.search(r"\bonly\b", rest, re.I):
+        # A site that dislikes agents says nothing about an adult's own request.
+        rest = AGENCY.sub(" ", rest)
+    rest = re.sub(r"\b(?:terms|conditions|agreements?)\b", " ", rest, flags=re.I)
+    return bool(OWNER_ONLY.search(rest))
+
+
+def settled(text):
+    """Page text without passive notices. Anything about an outcome stays."""
+    return " ".join(
+        s for s in sentences(text) if not TOPIC.search(s) or binding(s) or RESULT.search(s)
+    )
 
 
 class ReviewedBrowser(Worker):
@@ -32,7 +107,7 @@ class ReviewedBrowser(Worker):
         self.page = self.context.new_page()
         self.context.on("page", lambda page: page.close())
         self.expected = ("GET", url)
-        self.sent = False
+        self.sent = self.strayed = False
         self.cdp = self.context.new_cdp_session(self.page)
         self.cdp.on("Fetch.requestPaused", self._filter)
         self.cdp.send("Fetch.enable", {"patterns": [{"urlPattern": "*"}]})
@@ -49,6 +124,7 @@ class ReviewedBrowser(Worker):
             or event.get("redirectedRequestId")
             or self.expected != (req["method"], req["url"])
         ):
+            self.strayed |= event["resourceType"] == "Document"
             return self.cdp.send("Fetch.failRequest", args | {"errorReason": "BlockedByClient"})
         self.expected = None
         headers = {k.lower(): v for k, v in req["headers"].items()}
@@ -77,11 +153,7 @@ class ReviewedBrowser(Worker):
 
     def _form(self, rule):
         page = self.page
-        text = page.locator("body").inner_text()
-        text = "\n".join(line for line in text.splitlines() if not ADVISORY.fullmatch(line.strip()))
-        if OWNER_ONLY.search(text) or re.search(
-            r"\b(?:attest|certify|swear|declare|consent to|agree to)\b", text, re.I
-        ):
+        if any(binding(s) for s in sentences(page.locator("body").inner_text())):
             return None
         form = page.locator("form")
         inputs = page.locator("input,textarea,select,button")
@@ -127,7 +199,7 @@ class ReviewedBrowser(Worker):
             node.count() != 1
             or not node.is_visible()
             or node.inner_text().strip() != marker
-            or self.page.locator("body").inner_text().strip() != marker
+            or settled(self.page.locator("body").inner_text()) != marker
         ):
             return None
         ref = node.get_attribute("data-reference") or ""
@@ -142,7 +214,7 @@ class ReviewedBrowser(Worker):
             marker.count() != 1
             or not marker.is_visible()
             or self.page.locator("input,form,button,a,textarea,select").count()
-            or self.page.locator("body").inner_text().strip() != check["prompt"]
+            or settled(self.page.locator("body").inner_text()) != check["prompt"]
             or marker.inner_text().strip() != check["prompt"]
         ):
             return None
@@ -156,18 +228,22 @@ class ReviewedBrowser(Worker):
         result = "check_unknown"
         try:
             url = rule["origin"] + check["status"] + "/" + ref
-            if claim["check_url"] == url and self._page(url, rule["timeout_ms"]) == 200:
+            status = self._page(url, rule["timeout_ms"]) if claim["check_url"] == url else 0
+            if status in OUTAGE:
+                result = "check_pending"  # Counts toward the same small limit.
+            elif status == 200:
                 if self._receipt(check["passed"]) == ref:
                     result = "check_passed"
                 elif self._receipt(check["pending"]) == ref:
                     result = "check_pending"
         except Error:
-            pass
+            if not self.strayed:
+                result = "check_pending"
         return self._result(result)
 
     def advance(self):
         """One task per call. While supervised, hold the filled offline page."""
-        admitted = False
+        admitted = opened = False
         try:
             if not self.task:
                 claim = self.gateway.call("claim")
@@ -178,6 +254,9 @@ class ReviewedBrowser(Worker):
                     return self._check_status(claim)
                 r = claim["workflow"]
                 status = self._page(claim["destination"], r["timeout_ms"])
+                opened = True
+                if status in OUTAGE:
+                    return self._result("retry_later")
                 if self._guarded() or status in (401, 403):
                     ref = self._challenge(r.get("human_check")) if status == 200 else None
                     return self._result("human_required", ref)
@@ -213,7 +292,12 @@ class ReviewedBrowser(Worker):
                     return self._result("submitted", receipt)
             return self._result("delivery_uncertain")
         except Error:
-            return self._result("delivery_uncertain" if admitted else "blocked")
+            if admitted:
+                return self._result("delivery_uncertain")
+            if not opened and self.packet and not self.values:
+                # A refused redirect is a changed destination. Anything else is an outage.
+                return self._result("form_changed" if self.strayed else "retry_later")
+            return self._result("blocked")
         except Exception:
             self._drop()
             raise
@@ -243,8 +327,8 @@ class ReviewedBrowser(Worker):
                 or node.get_attribute("data-listing") != job["url"].rsplit("/", 1)[1]
             ):
                 return "unknown"
-            body = self.page.locator("body").inner_text().strip()
-            if body == node.inner_text():
+            body = settled(self.page.locator("body").inner_text())
+            if body == node.inner_text().strip():
                 for key in ("absent", "visible"):
                     if body == rule[key]:
                         return key

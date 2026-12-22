@@ -216,3 +216,13 @@ authenticated dispatcher provisioning, network confinement and operator
 qualification are demonstrated. A healthy direct observation is listing-specific
 and never establishes verified public absence without separate fresh discovery.
 The legacy personal-agent gateway remains a separate trust boundary.
+
+### Offline planning boundary
+
+The optional standalone planner is a public, static document with no connection
+to the application. Serve it on a separate origin. Cache a closed list of public
+assets only, with no requests derived from input. Keep identity in memory. A
+clipboard copy or downloaded calendar file leaves that boundary and must be an
+explicit action. Never create an approval, mail link, or network effect from a
+draft. Untrusted catalog text must be inert. Keep generated catalogs and their
+source notices together.

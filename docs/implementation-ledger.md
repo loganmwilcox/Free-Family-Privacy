@@ -21,6 +21,7 @@ What works today, how it was shown, and what is missing. The 0.5.0 baseline is p
 | Recheck permission for queued mail, reminders and visits | Local SMTP, signed-out revocation, agent changes, stale credentials and synthetic visit interruption in `test_web_fallback.py` | Cannot recall mail. No live recipe qualifies for delegated web access. |
 | Separate addresses for a shared inbox | Exact alias and request reference tests, including the wrong recipient | Anyone with mailbox access can read both adults' mail. Provider alias delivery remains untested. |
 | Linux amd64 and arm64 application, renderer and relay | Buildx outputs, checksum and binary inspections, `test_package_images.py`, native amd64 Compose installation, emulated Arm application import | Arm hardware, DSM and Pi deployment remain untested. Local archives are unsigned. |
+| Automatic and manual bundle refresh | Workflow lint and local packaging fixtures | The first hosted build requires a merge or a manual run once the workflow is on main. |
 | Signed release workflow | Workflow lint and simulated signature, missing digest, stale bundle and checksum failures in `test_scripts.py` | No public tag, registry push, live signing or signed pull was performed for this build. |
 
 Migration `f506c0de0004` adds one revocable sending permission per owner.

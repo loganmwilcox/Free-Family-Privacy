@@ -127,6 +127,9 @@ If your Mac offers to install *command line developer tools*, accept, wait for i
 
 ### Step 2 · Install Family Privacy
 
+Each update to main rebuilds both Linux image bundles and their installer.
+[Download a matching build or refresh it on demand](docs/deployment/install.md#refresh-images-and-installer-together).
+
 If you downloaded a source archive and its matching prebuilt images, unpack
 the source and follow the [archive instructions](docs/deployment/install.md#prebuilt-images).
 The [Synology and Raspberry Pi guide](docs/deployment/nas-and-pi.md) covers

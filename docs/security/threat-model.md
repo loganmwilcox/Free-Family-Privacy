@@ -77,6 +77,11 @@ aliases. Treat missing references as unmatched.
 
 ### Release images
 
+Routine refreshes build a single committed tree with read-only repository
+permissions. Pair each unsigned archive with its own installer checksums
+and revision. Never publish registry tags or use signing credentials for a
+routine refresh. Users must trust the repository and originating workflow.
+
 Build the application, isolated renderer and relay from an allowlisted build
 context. Keep credentials, household data and build trust roots outside the
 resulting images. Publish only through a trusted versioned release workflow,

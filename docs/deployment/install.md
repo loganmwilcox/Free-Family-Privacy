@@ -68,25 +68,36 @@ volume. Replace the source with a matching version and run setup with the
 new archive or release lock. The installer stops if the saved bundle tag
 no longer matches the checksums. `update.sh` is for Git checkouts.
 
-### Rebuild the local archives
+### Refresh images and installer together
 
-For maintainers with Python 3.12 and a Docker Buildx builder supporting
-both platforms, run the following in a clean source tree. Keep large
-archives outside the checkout and distribute the matching checksum file
-with the source. This procedure produces local unsigned archives.
+Each push to `main` runs **Actions → Refresh installer and images**. To
+refresh on demand, choose **Run workflow** and select the desired branch.
+After the build and amd64 installation test pass, download the artifact
+for your processor from that run. Artifacts expire after seven days.
+The commit in the artifact name must match `deploy/source-revision` inside
+the installer. These unsigned builds are separate from signed version tags.
+
+Unzip the artifact into a private directory and open a terminal there.
+For a new amd64 installation use the following commands. Substitute
+`arm64` for `amd64` on an Arm server.
 
 ```sh
-set -eu
-out=$(mktemp -d)
-for part in runtime renderer relay; do
-  docker buildx build --platform linux/amd64,linux/arm64 --target "$part" \
-    --provenance=mode=min --output "type=oci,dest=$out/$part.tar" .
-done
-python3 tools/package_images.py --out "$out" \
-  "$out/runtime.tar" "$out/renderer.tar" "$out/relay.tar" > "$out/prebuilt.sha256"
-cp "$out/prebuilt.sha256" deploy/prebuilt.sha256
-printf 'Local archives are in %s\n' "$out"
+mkdir Free-Family-Privacy
+cd Free-Family-Privacy
+tar xzf ../installer.tar.gz
+./setup.sh --images ../family-privacy-linux-amd64.tar
 ```
+
+For an existing archive installation, back up first and extract the
+installer into the existing folder, preserving configuration and keys.
+Run setup with the new image tar. Git installations can use `./update.sh`
+to back up, fast-forward and rebuild locally.
+
+To generate both archives locally on Linux, commit your changes, select a
+Buildx builder supporting both platforms and run `./tools/refresh-images.sh`
+with Python 3.12 installed. It packages only HEAD and writes to
+`dist/images-<commit>/`. Pass a new output directory to repeat a build.
+The installer contains the matching checksums. No version tag is created.
 
 ## Add another adult
 

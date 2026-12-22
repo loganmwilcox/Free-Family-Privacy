@@ -35,3 +35,6 @@ data/
 
 # A tagged release supplies an authenticated image index lock.
 /deploy/images.lock
+
+# Generated multi-architecture installation bundles
+/dist/images-*/

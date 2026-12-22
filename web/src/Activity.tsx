@@ -3,6 +3,7 @@ import { ArrowDownToLine, FilePlus2, RefreshCw } from "lucide-react";
 import { profileBlocked, timestamp, quantity, title, useHousehold } from "./api";
 import type { Job, Snapshot } from "./contracts";
 import { Comparison, Imports } from "./Migration";
+import { PeriodReport } from "./Progress";
 import { Trend, Verification } from "./Overview";
 import { CaseDetails } from "./Cases";
 import { Confirmation, Facts, Modal, PageList, PageTitle, Panel, Pill, Row, Tabs } from "./ui";
@@ -214,6 +215,7 @@ function Coverage() {
   );
 }
 export function Reports() {
+  const [days, setDays] = useState(30);
   const { data, change, busy } = useHousehold();
   return (
     <>
@@ -227,7 +229,7 @@ export function Reports() {
               onClick={() =>
                 void change(
                   "report",
-                  { profile_id: data.profile.id },
+                  { profile_id: data.profile.id, days },
                   { success: "Snapshot saved." },
                 )
               }
@@ -238,6 +240,7 @@ export function Reports() {
           </>
         )}
       </PageTitle>
+      {data.profile.owner && <PeriodReport days={days} onDays={setDays} />}
       <div className="charts">
         <Trend />
         <Verification />
@@ -266,7 +269,7 @@ export function Reports() {
             render={(r) => (
               <Row
                 key={r.i}
-                title={timestamp(r.at)}
+                title={timestamp(r.at) + (r.days ? " · " + r.days + " days" : "")}
                 detail={
                   r.active +
                   " active · " +

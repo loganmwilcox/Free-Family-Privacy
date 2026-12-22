@@ -65,7 +65,7 @@ export function AutopilotCard() {
   const pilot = data.autopilot;
   if (!pilot?.available) return null;
   const { counts } = pilot;
-  const contacted = counts.total - counts.queued - counts.skipped;
+  const contacted = counts.total - counts.queued - counts.skipped - counts.undelivered;
   const status = !pilot.approved
     ? "Approve once. Requests, reminders and repeats then run on their own."
     : pilot.review
@@ -858,6 +858,12 @@ export function Autopilot() {
       {!pilot.available && (
         <Note warning>
           Autopilot is turned off on this server. Set FP_EMAIL=true and restart to use it.
+        </Note>
+      )}
+      {pilot.held_routes > 0 && (
+        <Note warning>
+          {pilot.held_routes} changed or retired routes are on hold. Review destinations before
+          approving new requests.
         </Note>
       )}
       {pilot.review && (

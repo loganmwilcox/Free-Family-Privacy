@@ -208,6 +208,7 @@ export function BrokerSelect({
           .map((b) => (
             <option value={b.id} key={b.id}>
               {b.name}
+              {b.domains?.[0] ? " · " + b.domains[0] : ""}
               {b.tier === "Synthetic" ? " · Demo" : ""}
             </option>
           ))}

@@ -29,6 +29,7 @@ import {
   SearchBox,
   Tile,
 } from "./ui";
+import { Discovery, Captures } from "./Discovery";
 import { Visibility } from "./Visibility";
 import { Requests } from "./Requests";
 
@@ -82,8 +83,20 @@ export function ObservationForm({ broker = "", close }: { broker?: string; close
           }
           if (
             await change(
-              "observations",
-              { profile_id: data.profile.id, broker_id: id, observation },
+              observation.url && observation.name ? "discovery/check" : "observations",
+              observation.url && observation.name
+                ? {
+                    profile_id: data.profile.id,
+                    broker_id: id,
+                    policy_version: data.profile.policy_version,
+                    reading: {
+                      method: "fresh_search",
+                      outcome: "listings",
+                      complete: true,
+                      rows: [observation],
+                    },
+                  }
+                : { profile_id: data.profile.id, broker_id: id, observation },
               { success: "Finding recorded." },
             )
           )
@@ -118,6 +131,10 @@ const confirmActions: Record<string, string> = {
   dispute: "Flag this finding as a false positive. Review the matching signals before continuing.",
   dismiss: "Close this task without recording proof of absence.",
   revoke: "Withdraw permission for this workflow. This cannot undo a previous submission.",
+  marked_drafted: "Record that you prepared a draft. Nothing will be sent.",
+  marked_acknowledged: "Record that delivery was acknowledged. This does not verify removal.",
+  marked_no_record:
+    "Record the broker’s statement that it found no record. Public visibility remains unknown.",
   marked_submitted:
     "Use only if you already sent the request yourself. Family Privacy will record your statement locally.",
   marked_confirmed:
@@ -298,6 +315,8 @@ export function CaseDetails({ id, close }: { id: string; close: () => void }) {
           <p>{guidance.message}</p>
         </Note>
       )}
+      {!demoCase && data.profile.owner && <Discovery bid={c.broker_id} finding={c} />}
+      {data.profile.owner && <Captures finding={c} />}
       <Visibility finding={c} />
       <div>
         <h3>

@@ -115,6 +115,8 @@ def pretend_autopilot(db, profile):
         "daily": 40,
         "repeat_days": 180,
         "routes": [],
+        "scope": {},
+        "existing": [],
     }
     plan["digest"] = autopilot.digest(autopilot._values(profile, chosen), sender, plan)
     box = autopilot.Mailbox(profile_id=profile.id, revision=uid(), status="ok", checked_at=now())

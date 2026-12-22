@@ -1834,3 +1834,66 @@ pre.letter {
 .pilot-card h2 .pill {
   font-size: 13px;
 }
+
+.operations {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--secondary);
+}
+.operations summary {
+  color: var(--accent);
+  font-weight: 620;
+  cursor: pointer;
+}
+.operations[open] summary {
+  margin-bottom: 16px;
+}
+.operations input[type="file"],
+.operations select {
+  max-width: 100%;
+  min-width: 0;
+}
+.private-crop {
+  max-width: 100%;
+  border: 1px solid var(--line);
+}
+.ops-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.ops-summary button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  justify-items: start;
+  text-align: left;
+  padding: 14px;
+  color: var(--muted);
+  background: var(--secondary);
+  font-size: 0.93em;
+}
+.ops-summary button:hover {
+  background: var(--hover);
+}
+.ops-summary button span {
+  grid-column: 1 / -1;
+}
+.ops-summary button strong {
+  color: var(--ink);
+  font-size: 1.65rem;
+}
+.ops-summary button svg {
+  color: var(--accent);
+}
+@media (max-width: 850px) {
+  .ops-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ops-summary button {
+    padding: 10px;
+  }
+}

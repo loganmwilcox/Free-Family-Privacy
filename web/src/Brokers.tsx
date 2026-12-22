@@ -1,3 +1,4 @@
+import { Discovery } from "./Discovery";
 import { Targets } from "./Targets";
 import { useEffect, useState } from "react";
 import { Building2, FilePenLine, Plus, Scan } from "lucide-react";
@@ -78,6 +79,21 @@ function Details({ broker: b, close }: { broker: Broker; close: () => void }) {
       />
       {info && (
         <>
+          {info.adapter && (
+            <div className="inset stack">
+              <h3>{title(info.adapter.method)} · human review</h3>
+              <p>{info.adapter.checkpoint}</p>
+              <Facts
+                items={[
+                  ["Fields to review", info.adapter.fields.join(", ") || "Check current policy"],
+                  ["Eligibility", info.adapter.eligibility],
+                  ["Evidence", info.adapter.verification],
+                  ["Source review", info.adapter.reviewed_on + " · " + title(info.adapter.health)],
+                  ["Automatic site requests", info.adapter.external_attempts],
+                ]}
+              />
+            </div>
+          )}
           {info.instructions && <p>{info.instructions}</p>}
           {info.mechanism && (
             <Facts
@@ -178,6 +194,9 @@ function Details({ broker: b, close }: { broker: Broker; close: () => void }) {
             {added ? "Added to Action Center" : "Create task"}
           </button>
         </>
+      )}
+      {data.profile.owner && b.tier !== "Synthetic" && info?.adapter?.health !== "changed" && (
+        <Discovery bid={b.id} finding={finding} />
       )}
       {mode === "record" && <ObservationForm broker={b.id} close={() => setMode("")} />}
       {mode === "draft" && <DraftRequest broker={b.id} onClose={() => setMode("")} />}

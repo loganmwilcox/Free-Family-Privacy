@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { ArrowRight, Building2, CircleCheck, Clock, Radio, Scan, ShieldCheck } from "lucide-react";
 import { profileBlocked, timestamp, title, useHousehold } from "./api";
 import type { Case } from "./contracts";
+import { Operations } from "./Progress";
 import { AutopilotCard } from "./Autopilot";
 import { ActionQueue } from "./Cases";
 import { Choice, Empty, PageTitle, Panel, Row, Tile } from "./ui";
@@ -317,7 +318,7 @@ function MetricStrip() {
       page: "Exposures",
     },
     {
-      name: "Verified removals",
+      name: "Verified absent",
       icon: ShieldCheck,
       color: "green",
       count: data.cases.filter(independent).length,
@@ -444,7 +445,8 @@ export function Overview() {
           ))}
       </PageTitle>
       <AutopilotCard />
-      <MetricStrip />
+      {!data.demo && data.autopilot?.approved && <MetricStrip />}
+      <Operations />
       <div className="charts">
         <Trend />
         <Verification />

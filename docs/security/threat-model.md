@@ -226,3 +226,28 @@ clipboard copy or downloaded calendar file leaves that boundary and must be an
 explicit action. Never create an approval, mail link, or network effect from a
 draft. Untrusted catalog text must be inert. Keep generated catalogs and their
 source notices together.
+
+### One review for several sessions and private human checks
+
+The owner may approve a fixed, ordered manifest of up to 32 built-in removal
+targets after commissioning. The signed preview partitions it into sessions
+of at most 16. Bind each task to one session and keep separate attempt and
+call budgets under the sealed, session-bound parent. All children expire
+together within 30 minutes. No extension, replacement site, second pairing,
+cross-child proof or additional disclosure is authorized. Keep small plans
+and existing clients compatible. A stop on the parent covers every child.
+
+For a reviewed pre-disclosure check, an adult can open a verification-only
+page in their own browser. The ordinary browser is outside the isolated
+worker and can retain history and cookies. Never automate the verification,
+request the answer, export a cookie, accept a callback from the page or
+treat tab focus as proof. Only offer this for a separate, reviewed check
+that cannot submit the removal. Keep its opaque reference in the encrypted
+grant excluded from backup. Require a same-session owner action, a matching
+positive status from the reviewed origin and an unchanged form. Limit status
+GETs, check authority before each, serialize them with fenced leases, and
+expire without a replay after an ambiguous interruption. A status GET
+never permits a POST. Recheck scope, case, overlap, policy and stops before
+claim, field release and fresh admission. No automatic resume for generic
+challenges, an ambiguous send, changed terms, unsupported sites or expired
+authority. No live workflow is enabled by this change.

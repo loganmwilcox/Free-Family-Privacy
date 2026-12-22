@@ -34,7 +34,7 @@ def main(site):
             row = session.get(WebVisit, key)
             if not row or visits.read(row)["id"] != d["id"]:
                 break
-            if row.state not in (*visits.BUSY, "queued"):
+            if row.state not in (*visits.BUSY, "queued", "pending_mail"):
                 print(json.dumps(visits.report(row, visits.read(row))))
                 return
     raise SystemExit("No final result. Check Browser tasks before any further action.")

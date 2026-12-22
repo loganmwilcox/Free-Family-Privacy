@@ -4,12 +4,16 @@ import { Note } from "./ui";
 
 type Visit = {
   site: string;
+  start: string;
   hosts: string[];
   needed: string[];
   terms: string;
   digest: string;
   goal: string;
   qualified: boolean;
+  links: string[];
+  mode?: string;
+  confirmation?: { sender: string };
   model?: { revision: string; provider: string };
   details: Record<string, string>;
   state: string;
@@ -20,6 +24,7 @@ type Visit = {
 
 function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void }) {
   const { data, brokerName, change, busy } = useHousehold();
+  const [interval, setInterval] = useState(90);
   const [text, setText] = useState("");
   const [assist, setAssist] = useState(false);
   const [agree, setAgree] = useState(false);
@@ -53,10 +58,30 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
       <h3>
         {brokerName(v.site)} · {title(v.state)} {v.step > 0 && "· Step " + v.step}
       </h3>
+      {["broken", "blocked", "changed", "failed"].includes(v.state) && (
+        <Note warning>
+          The site refused the visit or changed its form.{" "}
+          <a href={v.start} target="_blank" rel="noreferrer">
+            Continue on the approved site
+          </a>
+        </Note>
+      )}
       {partial && (
         <Note>
           PeopleConnect covers Intelius and related brands. This visit requests a verification email
           only. Open the email privately to continue. Suppression still needs you.
+        </Note>
+      )}
+      {v.state === "mail_review" && (
+        <Note warning>
+          Needs you. Check the original sender before opening any link.{" "}
+          {v.links.map((link) => (
+            <p key={link}>
+              <a referrerPolicy="no-referrer" href={link} target="_blank" rel="noreferrer">
+                {link}
+              </a>
+            </p>
+          ))}
         </Note>
       )}
       {ready && (
@@ -81,6 +106,26 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                   />{" "}
                   Send only the challenge image to {v.model.provider} for up to three attempts.
                 </label>
+              )}
+              {v.qualified && (
+                <>
+                  <label>
+                    Days between checks
+                    <input
+                      type="number"
+                      min="7"
+                      max="365"
+                      value={interval}
+                      onChange={(e) => setInterval(Number(e.target.value))}
+                    />
+                  </label>
+                  <p>
+                    Run for one year while signed out. Remove a matching record again only after it
+                    disappears and returns.{" "}
+                    {v.confirmation &&
+                      "Open verified confirmation links from " + v.confirmation.sender + "."}
+                  </p>
+                </>
               )}
               <ul>
                 {Object.entries(v.details).map(([field, value]) => (
@@ -120,6 +165,8 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                 onClick={() => {
                   void send("approve", {
                     digest: v.digest,
+                    standing: v.qualified,
+                    interval,
                     model: assist ? v.model?.revision : null,
                     details: v.details,
                     agree,
@@ -129,7 +176,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                   setOtp("");
                 }}
               >
-                Approve one owner test for 24 hours
+                {v.qualified ? "Approve and start" : "Approve one owner test for 24 hours"}
               </button>
             </>
           )}

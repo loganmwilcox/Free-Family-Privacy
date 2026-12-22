@@ -120,3 +120,10 @@ sections describe the prior release.
 4. A network filter in front of the courier.
 5. Tune reply sorting on privately reviewed real replies.
 6. Recheck the 19 priority web forms and record the date for each.
+
+### Standing web removal checks
+
+The combined approval, mailbox matching, one-use confirmation and scheduled
+returning-record checks have local coverage in `tests/test_standing.py`.
+See the [operations and security notes](brokers/live.md). No live email
+link has been opened and no removal has been qualified.

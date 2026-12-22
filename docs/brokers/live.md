@@ -82,3 +82,34 @@ and excluded from backups. They are cleared on completion, revocation and lease
 recovery. Browser assistance accepts a bounded visual provider iframe before
 form values are present. A decline or unsupported challenge goes to the owner.
 Audio transcription and provider-specific challenges remain unverified.
+
+## Standing approval and confirmation
+
+Only a merged removal qualification appears in the recurring plan. Open
+Autopilot, choose recurring requests and select web sites before reviewing the
+letter. The preview includes exact details, hosts, agreements, repeat interval,
+optional challenge provider and any eligible fallback mailbox. Approve once
+with MFA. Web-only approval lives in Browser tasks. An approved plan can run
+signed out for at most 365 days. The mail pilot remains a single round.
+
+**Evidence limits.** Local tests exercise the confirmation and recheck paths.
+No public page read exposed a post-submission removal message or proved that a
+listing disappeared. No production confirmation rule is bundled. PeopleConnect
+sends an account verification link, which stays with the owner.
+
+**Security review.** Mail and web share the installation lock and controller
+holds. A refusal before admission can activate only a previously displayed
+mailbox in the same letter plan. Otherwise use the guided link. The courier
+checks the dedicated mailbox revision and UID validity, one pending request,
+precise sender domain, recipient, subject, date window, receiver authentication
+and one matching HTTPS link. Provider authentication results rely on the
+provider stripping forged headers. Multiple verdict headers or ambiguous links
+require owner review. Links are encrypted separately from the grant and omitted
+from backups. Check sender and destination before opening any held link.
+
+A confirmation claim consumes the link before navigation. Losing the browser
+after that leaves a hold. A scheduled check can send another request only
+after an explicit absence followed by a matching record. A persistent listing,
+empty parser result or failed load does not authorize another send. Repeated
+failure affects only this adult's installation. Model, consent, host or
+workflow changes cannot authorize new disclosures.

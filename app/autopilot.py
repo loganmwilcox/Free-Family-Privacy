@@ -18,7 +18,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app import ai, jurisdictions, notify, routes
 from app import operations as ops
-from app.auth import User, current_user
+from app.auth import Credentials, User, current_user, reauthenticate
 from app.config import settings
 from app.crypto import seal, unseal
 from app.db import Base, audit, get_db, now, uid
@@ -172,6 +172,10 @@ class Plan(Subject):
     groups: list[Literal["filed", "corroborated", "listed", "europe"]] = Field(
         min_length=1, max_length=4
     )
+    web_sites: list[Annotated[str, Field(max_length=64)]] = Field(
+        default_factory=list, max_length=32
+    )
+    challenge_help: bool = False
     include_new: bool = False
     summary: bool = True
     daily: int = Field(default=40, ge=5, le=100)
@@ -190,6 +194,7 @@ class Setup(Subject):
 
 
 class Approve(Plan):
+    verification: Credentials | None = None
     token: str = Field(min_length=64, max_length=64)
 
 
@@ -250,7 +255,9 @@ def digest(fields: list[dict], sender: str, plan: dict) -> str:
         "existing": plan.get("existing"),
     }
     material |= {
-        k: plan[k] for k in ("jurisdiction", "warmup", "pilot", "mailbox_revision") if k in plan
+        k: plan[k]
+        for k in ("jurisdiction", "warmup", "pilot", "mailbox_revision", "web")
+        if k in plan
     }
     rule = jurisdictions.get(plan.get("jurisdiction"))
     if rule.code != "voluntary":
@@ -355,6 +362,8 @@ def standing(db: Session, profile: Profile) -> tuple[dict, list[dict], str]:
     box = db.get(Mailbox, profile.id)
     if not grant or not grant.enabled or not box:
         raise HTTPException(409, "Autopilot is off")
+    if now() >= grant.granted_at + 365 * DAY:
+        raise HTTPException(409, "Your year of approval has ended. Review your plan again.")
     plan = terms(grant)
     fields = _values(profile, plan["fields"])
     sender = mailbox_settings(box)["address"]
@@ -377,6 +386,9 @@ def route_scope(route: routes.Route) -> str:
 def allowed_routes(plan: dict) -> dict[str, routes.Route]:
     """Approved mailboxes that still ship. New ones join only with the adult's opt-in."""
     known = set(plan["routes"])
+    from app.visits import group
+
+    covered = {bid for site in plan.get("web", {}) for bid in group(site)}
     if plan.get("pilot") is not None:
         return {
             key: route
@@ -387,12 +399,23 @@ def allowed_routes(plan: dict) -> dict[str, routes.Route]:
             and route.filings
             and plan["scope"].get(key) == route_scope(route)
         }
+    fallbacks = {
+        entry["fallback"]["id"]: entry["fallback"]["scope"]
+        for site, entry in plan.get("web", {}).items()
+        if site in plan.get("fallback_active", []) and entry.get("fallback")
+    }
     existing = set(plan.get("existing", []))
     scopes = plan.get("scope", {})
     return {
         key: route
         for key, route in routes.book().items()
-        if route.group in plan["groups"]
+        if (
+            key in fallbacks
+            and fallbacks[key] == route_scope(route)
+            and route.group in plan["groups"]
+        )
+        or not covered.intersection(route.brokers)
+        and route.group in plan["groups"]
         and (key in known or plan["include_new"])
         and (
             scopes.get(key) == route_scope(route)
@@ -698,7 +721,10 @@ def state(
         )
     states = [f["value"] for f in fields if f["kind"] == "state"]
     suggested = jurisdictions.suggest(states)
+    from app.visits import PROGRAMS
+
     return overview(db, profile) | {
+        "web_sites": [r.site for r in PROGRAMS.values() if r.qualified()],
         "address": mailbox_settings(box)["address"] if box else None,
         "mailbox_error": box.error if box else None,
         "checked_at": box.checked_at if box else None,
@@ -861,6 +887,49 @@ def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dic
             selected.update(route.brokers)
         plan["pilot"] = plan["routes"] = sorted(body.pilot)
         plan["summary"] = False
+    if body.web_sites:
+        from app import visits
+
+        visits.require(not body.pilot and len(set(body.web_sites)) == len(body.web_sites))
+        model = db.get(ai.AIConfig, profile.id)
+        if body.challenge_help:
+            visits.require(model and model.enabled)
+        plan["web"] = {}
+        covered = set()
+        for site in body.web_sites:
+            rule = visits.PROGRAMS.get(site)
+            visits.require(
+                rule and rule.qualified() and not covered.intersection(visits.group(site))
+            )
+            covered.update(visits.group(site))
+            details = visits.scope(db, profile, rule)
+            if rule.confirmation:
+                from app.visit_mail import binding
+
+                binding(db, profile.id, details)
+            fallback = next(
+                (
+                    routes.book()[key]
+                    for key in plan["routes"]
+                    if set(routes.book()[key].brokers) <= visits.group(site)
+                ),
+                None,
+            )
+            plan["web"][site] = dict(
+                fallback=dict(id=fallback.id, mailbox=fallback.mailbox, scope=route_scope(fallback))
+                if fallback
+                else None,
+                details=details,
+                digest=rule.digest,
+                hosts=list(rule.hosts),
+                terms=rule.terms,
+                model=model.revision if body.challenge_help else None,
+                provider=model.provider if body.challenge_help else None,
+                sender=rule.confirmation.sender if rule.confirmation else None,
+            )
+        plan["routes"] = [
+            key for key in plan["routes"] if not covered.intersection(routes.book()[key].brokers)
+        ]
     plan["scope"] = {key: route_scope(routes.book()[key]) for key in plan["routes"]}
     plan["existing"] = sorted({bid for r in routes.book().values() for bid in r.brokers})
     fields = _values(profile, plan["fields"])
@@ -946,6 +1015,7 @@ def preview(
     return {
         "token": plan["digest"],
         "recipients": len(plan["routes"]),
+        "web": plan.get("web", {}),
         "days": sending_days(len(plan["routes"]), plan, started, now()),
         "reminder_days": None if body.pilot else rule.response_days,
         "sender": sender,
@@ -964,6 +1034,34 @@ def preview(
     }
 
 
+def _retained_web(db, profile, previous, plan):
+    """An edit to other destinations cannot restart or extend an existing visit."""
+    from app import visits
+
+    keep = set()
+    if any(previous.get(k) != plan.get(k) for k in ("repeat_days", "mailbox_revision")):
+        return keep
+    for site, entry in plan.get("web", {}).items():
+        if previous.get("web", {}).get(site) != entry:
+            continue
+        row = db.get(visits.WebVisit, (profile.id, site), populate_existing=True)
+        if not row:
+            continue
+        d = visits.read(row)
+        if (
+            d["mode"] == "standing"
+            and d["digest"] == entry["digest"]
+            and d["values"] == entry["details"]
+            and d["interval"] == plan["repeat_days"]
+            and d["model"] == entry["model"]
+            and not d["revoked"]
+            and d["expires"] > now()
+        ):
+            visits.check(db, row, d)
+            keep.add(site)
+    return keep
+
+
 @router.post("/enable")
 def enable(
     body: Approve,
@@ -975,11 +1073,26 @@ def enable(
     plan, _, sender = _proposal(db, profile, body)
     if plan["digest"] != body.token:
         raise HTTPException(409, "Something changed. Review the letter again before approving.")
+    from app import visits
+
+    if plan.get("web"):
+        visits.require(body.verification and user.mfa_enabled)
+        reauthenticate(db, user, body.verification)
     plan |= {"sender": sender, "warm_from": _warm_start(db, profile, sender)}
+    retained = set()
     grant = db.get(Grant, profile.id)
     if not grant:
         grant = Grant(profile_id=profile.id, summary_at=now(), next_send_at=0)
         db.add(grant)
+    elif grant.encrypted:
+        previous = terms(grant)
+        retained = _retained_web(db, profile, previous, plan)
+        active = retained.intersection(previous.get("fallback_active", []))
+        if active:
+            plan["fallback_active"] = sorted(active)
+        for site in previous.get("web", {}):
+            if site not in plan.get("web", {}):
+                visits.stop(db, site, profile.id)
     grant.enabled, grant.granted_at = True, now()
     grant.encrypted = seal(plan, f"grant:{profile.id}")
     _save_setup(profile, None)
@@ -991,6 +1104,19 @@ def enable(
         ) != route_scope(keep[row.route_id]):
             db.delete(row)
     db.flush()
+    for site, entry in plan.get("web", {}).items():
+        if site in retained:
+            continue
+        visits.approve(
+            db,
+            profile,
+            visits.PROGRAMS[site],
+            entry["details"],
+            mode="standing",
+            days=365,
+            interval=plan["repeat_days"],
+            model=entry["model"],
+        )
     enqueue(db, profile, plan, now())
     audit(db, user.id, profile.id, "autopilot.approved")
     return overview(db, profile)
@@ -1008,6 +1134,11 @@ def switch(
     if not grant:
         raise HTTPException(409, "Approve Autopilot first")
     grant.enabled = body.enabled
+    if not body.enabled:
+        from app import visits
+
+        for site in terms(grant).get("web", {}):
+            visits.stop(db, site, profile.id)
     if body.enabled:
         _available()
         ops.guard(db, profile)

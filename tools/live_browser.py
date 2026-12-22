@@ -68,6 +68,7 @@ class Visit:
         self.context = context
         self.rule = command["program"]
         self.watch = command["watch"]
+        self.observe = command.get("observe", False)
         self.ask = request
         self.page = context.new_page()
         self.page.set_default_timeout(12000)
@@ -331,6 +332,9 @@ class Visit:
                 if action == "search":
                     button.click()
             elif action == "select_record":
+                if self.observe:
+                    self.page.locator(s["selector"]).first.wait_for(state="visible")
+                    return "still_listed"
                 self.records(s, fields)
             elif action == "choose":
                 if s["value"]:

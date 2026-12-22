@@ -296,6 +296,17 @@ function Connect({ pilot, reload }: StepProps) {
 }
 
 type Preview = {
+  web: Record<
+    string,
+    {
+      details: Record<string, string>;
+      hosts: string[];
+      fallback?: { mailbox: string };
+      terms: string;
+      provider?: string;
+      sender?: string;
+    }
+  >;
   token: string;
   recipients: number;
   days: number;
@@ -370,6 +381,8 @@ function Contacts({
 
 export function Approval({ pilot, reload }: StepProps) {
   const { data, change, busy, go } = useHousehold();
+  const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
   const [preview, setPreview] = useState<{
     plan: AutopilotPlan & { profile_id: string };
     result: Preview;
@@ -395,6 +408,8 @@ export function Approval({ pilot, reload }: StepProps) {
           const body = {
             profile_id: data.profile.id,
             fields: f.getAll("fields").map(String),
+            web_sites: limited ? [] : f.getAll("web_sites").map(String),
+            challenge_help: !limited && f.has("challenge_help"),
             groups: limited ? ["filed"] : f.getAll("groups").map(String),
             pilot: limited ? contacts : null,
             include_new: f.has("include_new"),
@@ -419,6 +434,24 @@ export function Approval({ pilot, reload }: StepProps) {
           if (result) setPreview({ plan: body, result });
         }}
       >
+        {!limited && !!pilot.web_sites?.length && (
+          <fieldset className="stack">
+            <legend>Also remove web listings</legend>
+            {pilot.web_sites.map((site) => (
+              <label key={site}>
+                <input type="checkbox" name="web_sites" value={site} />
+                {site}
+              </label>
+            ))}
+            <label>
+              <input type="checkbox" name="challenge_help" />
+              Use my configured model for challenge images only
+            </label>
+            <p>
+              Web requests replace overlapping mail. Review details and terms on the next screen.
+            </p>
+          </fieldset>
+        )}
         {pilot.draft && (
           <Note>Saved choices restored. Review the letter before anything is sent.</Note>
         )}
@@ -541,6 +574,46 @@ export function Approval({ pilot, reload }: StepProps) {
       </form>
       {preview && (
         <Modal title="Approve your request" onClose={() => setPreview(undefined)}>
+          <p>Approval lasts up to one year, including while signed out. Stop at any time.</p>
+          {!!Object.keys(preview.result.web || {}).length && (
+            <>
+              {Object.entries(preview.result.web).map(([site, v]) => (
+                <section key={site}>
+                  <h3>{site}</h3>
+                  <p>Scripts can read the form. Hosts include {v.hosts.join(", ")}.</p>
+                  <p>
+                    {Object.entries(v.details)
+                      .map(([k, value]) => title(k) + " · " + value)
+                      .join(", ")}
+                  </p>
+                  <p>{v.terms}</p>
+                  <p>
+                    Check every {preview.plan.repeat_days} days and remove a returning match.{" "}
+                    {v.provider
+                      ? "Send challenge images to " + v.provider
+                      : "Ask me for unresolved challenges."}{" "}
+                    {v.fallback &&
+                      "If refused before submission, send the reviewed letter to " +
+                        v.fallback.mailbox +
+                        ". "}
+                    {v.sender && "Open verified removal links from " + v.sender + "."}
+                  </p>
+                </section>
+              ))}
+              <label>
+                Password
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </label>
+              <label>
+                Fresh authenticator code
+                <input value={otp} onChange={(e) => setOtp(e.target.value)} />
+              </label>
+            </>
+          )}
           {preview.plan.pilot ? (
             <>
               <p>
@@ -604,9 +677,17 @@ export function Approval({ pilot, reload }: StepProps) {
               onClick={async () => {
                 const ok = await change(
                   "autopilot/enable",
-                  { ...preview.plan, token: preview.result.token },
+                  {
+                    ...preview.plan,
+                    token: preview.result.token,
+                    verification: Object.keys(preview.result.web || {}).length
+                      ? { password, otp }
+                      : null,
+                  },
                   { success: "Autopilot is on. You can close this page." },
                 );
+                setPassword("");
+                setOtp("");
                 if (ok) {
                   setPreview(undefined);
                   await reload();

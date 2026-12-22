@@ -243,11 +243,15 @@ def _actions(file: File, group: dict[str, File], preview: dict | None) -> list[s
             actions.append("verify")
         if c.progress == "completed" and c.verification == "verified":
             actions.append("relist")
-    elif c.exposure == "confirmed":
+    elif c.exposure in {"confirmed", "reappeared"}:
         if c.progress == "manual":
+            actions.extend(["marked_submitted", "marked_drafted"])
+        if c.progress == "drafted":
             actions.append("marked_submitted")
         if c.progress == "submitted":
-            actions.append("marked_confirmed")
+            actions.extend(["marked_confirmed", "marked_no_record"])
+            if c.response == "none":
+                actions.append("marked_acknowledged")
     if any(other.data.get("approval") or other.data.get("recurring") for other in group.values()):
         actions.append("revoke")
     if c.exposure in {"possible", *removal.EXPOSED} and c.progress not in {
@@ -289,6 +293,16 @@ def _feedback(db, file, group, action, at):
         d.update(limitation="Possible missed listing. Check identifiers before taking action.")
     elif action == "dismiss":
         c.progress = "dismissed"
+    elif action == "marked_drafted":
+        c.progress = "drafted"
+    elif action == "marked_acknowledged":
+        c.response = "delivery_acknowledged"
+    elif action == "marked_no_record":
+        c.progress, c.response = "completed", "no_record_claimed"
+        d.update(
+            due_at=None,
+            limitation="Broker reports no record. Public visibility remains unverified.",
+        )
     elif action == "marked_submitted":
         c.progress = "submitted"
         d.update(due_at=at + 30 * 86400)
@@ -349,6 +363,12 @@ def case_states(db: Session, profile: Profile, redacted: bool = False) -> list[d
             select(Case).filter_by(profile_id=profile.id).order_by(Case.updated_at.desc(), Case.id)
         )
     }
+    from app.models import Capture
+
+    captures = {}
+    if not redacted:
+        for image in db.scalars(select(Capture).join(Case).where(Case.profile_id == profile.id)):
+            captures.setdefault(image.case_id, {})[image.phase] = image.at
     history = histories(db, profile.id, redacted)
     states = []
     for key, file in files.items():
@@ -397,6 +417,16 @@ def case_states(db: Session, profile: Profile, redacted: bool = False) -> list[d
                     and d.get("policy") == profile.policy_version
                 ),
                 "source": d.get("source"),
+                "monitor": None if redacted else d.get("monitor", "default"),
+                "assessment": None if redacted else d.get("assessment"),
+                "checks": {}
+                if redacted
+                else {
+                    k: v
+                    for k, v in d.get("checks", {}).items()
+                    if k in ("first", "second", "fresh", "checked")
+                },
+                "captures": captures.get(c.id, {}),
                 "visibility": [] if redacted else visibility.summary(file),
             }
         )
@@ -425,6 +455,7 @@ def purge(db: Session, profile: Profile, cutoff: int):
         file.data = {
             "urls": [],
             "source": file.data.get("source"),
+            "monitor": file.data.get("monitor", "default"),
             "visibility": remaining,
             "limitation": "Evidence expired. Recheck before acting.",
         }

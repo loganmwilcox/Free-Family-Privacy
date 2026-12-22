@@ -1,0 +1,272 @@
+"""Owner-only discovery, monitoring and evidence intake. No transport authority."""
+
+from dataclasses import asdict
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import Field
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from app import migration
+from app import operations as ops
+from app.auth import User, current_user
+from app.crypto import seal, unseal
+from app.db import audit, get_db, now
+from app.identity import access, identifiers
+from app.models import Capture, CatalogBaseline, Task
+from app.workflows import assisted, manual
+from app.workflows.store import Case, by_broker, find
+
+router = APIRouter(prefix="/api/discovery")
+DB = Depends(get_db, scope="function")
+ACTOR = Depends(current_user)
+
+
+class Subject(assisted.Strict):
+    profile_id: str = Field(max_length=36)
+
+
+class Search(Subject):
+    broker_id: str = Field(max_length=128)
+
+
+class Preview(Search):
+    options: assisted.Options
+
+
+class Check(Search):
+    reading: assisted.Reading
+    policy_version: int
+
+
+class Watch(Search):
+    frequency: Literal["default", "weekly", "monthly", "quarterly", "off"]
+
+
+def owner(db, user, body):
+    profile = access(db, user, body.profile_id, owner_only=True)
+    broker = ops.broker(body.broker_id)
+    if broker.get("synthetic"):
+        raise HTTPException(409, "Use the isolated scan for this broker")
+    return ops.guard(db, profile, body.broker_id), broker
+
+
+@router.post("/plan")
+def preview(body: Preview, user: User = ACTOR, db: Session = DB):
+    profile, broker = owner(db, user, body)
+    audit(db, user.id, profile.id, "discovery.preview", broker["id"])
+    return assisted.plan(broker, identifiers(profile), body.options)
+
+
+@router.post("/watch")
+def watch(body: Watch, user: User = ACTOR, db: Session = DB):
+    from app.scheduler import schedule
+
+    if body.frequency == "off":
+        profile = access(db, user, body.profile_id, owner_only=True)
+        ops.installation(db, lock=True)
+        if not db.scalar(
+            select(Case.id).filter_by(profile_id=profile.id, broker_id=body.broker_id)
+        ):
+            raise HTTPException(404, "Monitor unavailable")
+    else:
+        profile, _ = owner(db, user, body)
+    at = now()
+    file = by_broker(db, profile.id, body.broker_id, at)
+    from app.workflows.recipes import SITES
+
+    if (
+        body.broker_id in SITES
+        or file.data.get("source") == "fixture"
+        or (file.case.progress == "dismissed" and body.frequency != "off")
+    ):
+        raise HTTPException(409, "Monitoring unavailable")
+    file.data["monitor"] = body.frequency
+    file.data.setdefault("source", "owner")
+    if not file.case.sequence:
+        file.case.progress = "manual"
+        file.case.verification = "limited"
+    file.save(db, "monitor_changed", at, frequency=body.frequency)
+    schedule(db, profile, at)
+    audit(db, user.id, profile.id, "discovery.schedule", file.case.id)
+    return {"frequency": body.frequency}
+
+
+def _finish_reviews(db, profile_id, bid, at):
+    for task in db.scalars(
+        select(Task)
+        .where(
+            Task.profile_id == profile_id,
+            Task.broker_id == bid,
+            Task.completed_at.is_(None),
+            Task.kind.in_(("manual_discovery", "check_review", "recheck")),
+        )
+        .with_for_update()
+    ):
+        task.completed_at = at
+        task.active_key = None
+
+
+@router.post("/check")
+def check(body: Check, user: User = ACTOR, db: Session = DB):
+    profile, broker = owner(db, user, body)
+    if profile.policy_version != body.policy_version:
+        raise HTTPException(409, "Profile changed. Review the search again.")
+    fields = identifiers(profile)
+    reading = body.reading
+    if reading.original:
+        reading.original = manual._source(reading.original, broker["domains"])
+    result = assisted.assess(reading, fields, broker)
+    at = now()
+    file = by_broker(db, profile.id, body.broker_id, at)
+    if reading.original and reading.original not in file.data["urls"]:
+        raise HTTPException(409, "Choose an existing listing for this case")
+    if file.case.progress == "dismissed":
+        raise HTTPException(409, "Review the dismissed case before tracking again")
+    if not file.case.sequence:
+        file.case.progress = "review"
+        file.case.verification = "limited"
+        file.data["source"] = "owner"
+        file.save(db, "assisted_started", at)
+    if result.outcome in {"confirmed", "possible"}:
+        if result.outcome == "confirmed" or file.case.exposure not in {"confirmed", "reappeared"}:
+            for candidate in reading.rows:
+                file = manual.log_observation(
+                    db, profile.id, broker, fields, candidate.model_dump(), at
+                )
+    c, d = file.case, file.data
+    c.health = result.health
+    d.setdefault("source", "owner")
+    d["assessment"] = {**asdict(result), "at": at, "method": reading.method}
+    if result.outcome == "not_observed":
+        # Only previously corroborated URLs can contribute to a pair.
+        if c.exposure in {"confirmed", "reappeared"} and d["urls"]:
+            d["checks"] = assisted.paired(
+                d.get("checks"),
+                policy=profile.policy_version,
+                originals=d["urls"],
+                method=reading.method,
+                reference=reading.original,
+                at=at,
+            )
+        d["limitation"] = (
+            "Owner reports no listing on this check. Independent verification is still unavailable."
+        )
+    elif result.outcome != "confirmed":
+        d.pop("checks", None)
+        d["limitation"] = "Check inconclusive. Review access and identity before acting."
+    if result.outcome in {"confirmed", "not_observed"}:
+        _finish_reviews(db, profile.id, c.broker_id, at)
+        checks = d.get("checks", {})
+        if checks and not checks.get("second") and d.get("monitor") != "off":
+            db.flush()
+            due = checks["first"] + assisted.GAP_DAYS * ops.DAY if checks.get("first") else at
+            ops.task(db, profile.id, "recheck", c.broker_id, c.id, due=due)
+    else:
+        ops.task(db, profile.id, "check_review", c.broker_id, c.id, due=at)
+    file.save(
+        db,
+        "assisted_check",
+        at,
+        method=reading.method,
+        result=result.outcome,
+        confidence=result.confidence,
+        reason=reading.outcome,
+        checked=[reading.original] if reading.original else [],
+    )
+    audit(db, user.id, profile.id, "discovery.assessed", c.id)
+    return {"case_id": c.id, **asdict(result)}
+
+
+def review_catalog(db, profile):
+    """Compare stable IDs, including new releases with unchanged row counts."""
+    context = f"catalog:{profile.id}"
+    current = {b["id"] for b in ops.inventory()[1] if b["tier"] != "Synthetic"}
+    baseline = db.get(CatalogBaseline, profile.id, with_for_update=True)
+    if baseline:
+        previous = set(unseal(baseline.encrypted, context))
+        new = current - previous
+        for bid in sorted(new):
+            ops.task(db, profile.id, "new_broker", bid)
+        if previous == current:
+            return
+        audit(db, None, profile.id, "catalog.changed")
+    else:
+        baseline = CatalogBaseline(profile_id=profile.id)
+        db.add(baseline)
+    baseline.encrypted = seal(sorted(current), context)
+
+
+class Image(Subject):
+    phase: Literal["before", "after"]
+    image: dict = Field(max_length=3)
+    redacted: Literal[True]
+
+
+class Phase(Subject):
+    phase: Literal["before", "after"]
+
+
+def _capture_context(c, row):
+    return f"capture:{c.profile_id}:{c.broker_id}:{c.id}:{row.phase}:{row.at}"
+
+
+def _capture(db, user, body, cid, *, erase=False):
+    profile = access(db, user, body.profile_id, owner_only=True)
+    c = find(db, profile.id, cid)
+    if erase:
+        ops.installation(db, lock=True)
+    else:
+        ops.guard(db, profile, c.broker_id)
+    row = db.get(Capture, (cid, body.phase), with_for_update=True)
+    return c, row
+
+
+@router.post("/{cid}/capture")
+def capture(cid: str, body: Image, user: User = ACTOR, db: Session = DB):
+    c, row = _capture(db, user, body, cid)
+    if row:
+        raise HTTPException(409, "Delete the previous image first")
+    if len(migration._pixels(body.image)) > 160000:
+        raise HTTPException(422, "Use a smaller redacted crop")
+    count = db.scalar(
+        select(func.count())
+        .select_from(Capture)
+        .join(Case)
+        .where(Case.profile_id == body.profile_id)
+    )
+    if count >= 32:
+        raise HTTPException(409, "Review retained screenshots before adding more")
+    row = Capture(case_id=c.id, phase=body.phase, at=now())
+    row.encrypted = seal(body.image, _capture_context(c, row))
+    db.add(row)
+    audit(db, user.id, c.profile_id, "capture.saved", cid)
+    return {"at": row.at}
+
+
+@router.post("/{cid}/view")
+def view(cid: str, body: Phase, user: User = ACTOR, db: Session = DB):
+    c, row = _capture(db, user, body, cid)
+    if not row:
+        raise HTTPException(404, "No image")
+    audit(db, user.id, c.profile_id, "capture.viewed", cid)
+    return {"png": migration._png(unseal(row.encrypted, _capture_context(c, row)))}
+
+
+@router.post("/{cid}/erase")
+def erase(cid: str, body: Phase, user: User = ACTOR, db: Session = DB):
+    c, row = _capture(db, user, body, cid, erase=True)
+    if row:
+        db.delete(row)
+        audit(db, user.id, c.profile_id, "capture.erased", cid)
+    return {"erased": True}
+
+
+def purge(db, profile, cutoff):
+    db.execute(
+        delete(Capture).where(
+            Capture.case_id.in_(select(Case.id).filter_by(profile_id=profile.id)),
+            Capture.at < cutoff,
+        )
+    )

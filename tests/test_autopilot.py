@@ -634,3 +634,41 @@ def test_default_groups_reach_everything_but_europe(db, adult, house):
     assert chosen == ["filed", "corroborated", "listed"]
     plan = autopilot.Plan(**{**body(house), "groups": chosen})
     assert autopilot.preview(plan, adult, db)["recipients"] == 896
+
+
+@pytest.mark.parametrize("change", ["global", "profile", "route", "grant", "mailbox"])
+def test_final_check_after_durable_intent(db, running, monkeypatch, change):
+    original = courier.claim
+
+    def claim(pid, at):
+        job = original(pid, at)
+        if change == "global":
+            ops.installation(db).stopped = True
+        elif change == "profile":
+            running.authorized = False
+        elif change == "grant":
+            db.get(Grant, pid).enabled = False
+        elif change == "route":
+            ops.installation(db).paused = json.dumps([job["route"].brokers[0]])
+        else:
+            db.get(Mailbox, pid).status = "failed"
+        db.commit()
+        return job
+
+    monkeypatch.setattr(courier, "claim", claim)
+    sent = []
+    assert not courier.send_one(running.id, transport=lambda *args: sent.append(True))
+    assert not sent
+    db.expire_all()
+    assert not requests(db, state="sending") and not requests(db, state="sent")
+
+
+def test_uncertain_is_not_repeated_next_cycle(db, running):
+    def lost(*args):
+        raise OSError
+
+    start = now()
+    courier.send_one(running.id, transport=lost, at=start)
+    plan, _, _ = autopilot.standing(db, running)
+    assert requests(db, state="uncertain")
+    assert autopilot.enqueue(db, running, plan, start + 366 * DAY) == 0

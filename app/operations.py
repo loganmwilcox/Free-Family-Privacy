@@ -99,6 +99,9 @@ def broker(bid):
 
 
 INSTRUCTIONS = {
+    "new_broker": "New catalog entry. Check provenance and eligibility before deciding whether to monitor it.",
+    "check_review": "Review this inconclusive check in Exposures. Stop at restrictions. No contact has been triggered.",
+    "recheck": "Revisit the original listing and repeat a fresh search. Record each result in Exposures.",
     "target_review": "Open Custom targets in Brokers to review the private reference and reported response. Completing this reminder does not verify an outcome.",
     "research": "Check the current privacy policy, controller and no-cost routes. Keep unverified contacts quarantined.",
     "manual_discovery": "Check the public route manually. Stop at payment or authentication. Record only observations for your own profile.",
@@ -241,7 +244,7 @@ def jobs(db, pid):
 
 
 def purge(db, profile):
-    from app import cases, migration, rights, targets
+    from app import cases, discovery, migration, rights, targets
 
     cutoff = now() - profile.retention_days * DAY
     for model, column in (
@@ -251,5 +254,5 @@ def purge(db, profile):
         (Audit, Audit.at),
     ):
         db.execute(delete(model).where(model.profile_id == profile.id, column < cutoff))
-    for module in (cases, rights, migration, targets):
+    for module in (cases, rights, migration, targets, discovery):
         module.purge(db, profile, cutoff)

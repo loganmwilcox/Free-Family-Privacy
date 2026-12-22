@@ -137,10 +137,10 @@ Your approval covers one exact letter. If you change a detail that is in it, sen
 | **Corroborated brokers.** Privacy mailbox on the broker's own domain, found in two directories | 47 contacts | ✅ |
 | **Extended reach.** Privacy mailbox on the broker's own domain, found in one directory | 356 contacts | ✅ |
 | **European brokers** | 81 contacts | Your choice |
-| **Guided web forms.** 20 priority sites plus a longer list | 247 sites | Checklist |
+| **Guided web forms.** 19 priority sites plus a longer list | 246 sites | Checklist |
 | **California DROP.** The state's own service for California residents, linked in the app | 600+ brokers | Link |
 
-One contact often covers several brands. Together, the mail and guided routes reach **1,346 of the 2,161 brokers** in the catalog. The rest have no usable contact yet. [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
+One contact often covers several brands. Together, the mail and guided routes reach **1,345 of the 2,161 brokers** in the catalog. The rest have no usable contact yet. [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
 
 ## Your data stays yours
 

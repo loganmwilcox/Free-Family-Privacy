@@ -234,6 +234,7 @@ def digest(fields: list[dict], sender: str, plan: dict) -> str:
         "daily": plan["daily"],
         "summary": plan["summary"],
         "routes": sorted(plan["routes"]),
+        "scope": plan.get("scope"),
         "jurisdiction": plan.get("jurisdiction", "voluntary"),
         "warmup": plan.get("warmup", True),
     }
@@ -320,13 +321,20 @@ def standing(db: Session, profile: Profile) -> tuple[dict, list[dict], str]:
     return plan, fields, sender
 
 
+def route_scope(route: routes.Route) -> str:
+    facts = [route.mailbox, route.brokers, route.names, route.group, route.filings]
+    return hashlib.sha256(json.dumps(facts).encode()).hexdigest()
+
+
 def allowed_routes(plan: dict) -> dict[str, routes.Route]:
     """Approved mailboxes that still ship. New ones join only with the adult's opt-in."""
     known = set(plan["routes"])
     return {
         key: route
         for key, route in routes.book().items()
-        if route.group in plan["groups"] and (key in known or plan["include_new"])
+        if route.group in plan["groups"]
+        and (key in known or plan["include_new"])
+        and (key not in known or plan.get("scope", {}).get(key) == route_scope(route))
     }
 
 
@@ -354,7 +362,7 @@ def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
     for position, route in enumerate(ordered):
         row = latest.get(route.id)
         if row:
-            if row.state in ("queued", "sending", "skipped", "bounced"):
+            if row.state in ("queued", "sending", "skipped", "bounced", "uncertain", *ATTENTION):
                 continue
             if not row.sent_at or at < row.sent_at + repeat:
                 continue
@@ -581,7 +589,9 @@ def state(
         "address": mailbox_settings(box)["address"] if box else None,
         "mailbox_error": box.error if box else None,
         "checked_at": box.checked_at if box else None,
-        "plan": {k: v for k, v in plan.items() if k not in ("digest", "routes")} if plan else None,
+        "plan": {k: v for k, v in plan.items() if k not in ("digest", "routes", "scope")}
+        if plan
+        else None,
         "granted_at": grant.granted_at if grant else None,
         "fields": [
             {"id": f["id"], "kind": f["kind"], "value": _mask(f["kind"], f["value"])}
@@ -708,6 +718,7 @@ def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dic
     )
     plan["groups"] = sorted(set(plan["groups"]))
     plan["routes"] = _selected(plan["groups"])
+    plan["scope"] = {key: route_scope(routes.book()[key]) for key in plan["routes"]}
     fields = _values(profile, plan["fields"])
     sender = mailbox_settings(box)["address"]
     plan["digest"] = digest(fields, sender, plan)

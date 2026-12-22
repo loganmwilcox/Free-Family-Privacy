@@ -17,7 +17,19 @@ from sqlalchemy.orm.exc import StaleDataError
 from starlette.formparsers import MultiPartParser
 from starlette.staticfiles import StaticFiles
 
-from app import ai, auth, autopilot, identity, mail, migration, notify, rights, scheduler, targets
+from app import (
+    ai,
+    auth,
+    autopilot,
+    discovery,
+    identity,
+    mail,
+    migration,
+    notify,
+    rights,
+    scheduler,
+    targets,
+)
 from app import db as database
 from app import operations as ops
 from app.auth import User, current_user
@@ -134,7 +146,7 @@ async def conflict(_, exc):
     return error(409, "State changed. Refresh before retrying.")
 
 
-for module in (ai, auth, autopilot, identity, notify, rights, migration, targets):
+for module in (ai, auth, autopilot, discovery, identity, notify, rights, migration, targets):
     app.include_router(module.router)
 
 
@@ -222,7 +234,10 @@ def state(
 
 @app.get("/api/brokers/{bid}")
 def broker(bid: str, user: User = Depends(current_user)):
-    return ops.broker(bid)
+    from app.workflows.assisted import describe
+
+    row = ops.broker(bid)
+    return {**row, "adapter": describe(row)}
 
 
 class Strict(BaseModel):

@@ -321,7 +321,7 @@ def test_company_identity_and_catalog_disambiguation():
     assert not broker["opt_out_url"] and not broker["contact_validated"]
     assert all(broker["id"] not in r.brokers for r in routes.book().values())
     assert all(broker["id"] != site["id"] for site in routes.guided())
-    assert routes.summary()["brokers_reachable"] == 1346
+    assert routes.summary()["brokers_reachable"] == 1345
     index = registry._bundled()
     assert all(len(ids) == 1 for ids in index.brands.values())
     for key, ids in index.names.items():

@@ -31,7 +31,11 @@ def _box():
 
 
 def tables():
-    return [table for table in Base.metadata.sorted_tables if table.name != "web_sessions"]
+    return [
+        table
+        for table in Base.metadata.sorted_tables
+        if table.name not in {"web_sessions", "assistant_grants"}
+    ]
 
 
 def snapshot(db, path: Path):
@@ -72,6 +76,10 @@ def restore(db, path: Path):
     if len(token) > 2 * MAX_BYTES:
         raise ValueError("Archive too large")
     data = json.loads(_box().decrypt(token))
+    # A pre-operations archive lacks exactly these additive, initially empty tables.
+    additive = {"case_captures", "catalog_baselines"}
+    if set(data["tables"]) == {t.name for t in tables()} - additive:
+        data["tables"].update({name: [] for name in additive})
     if (
         data["format"] != FORMAT
         or data["demo"] != settings.demo

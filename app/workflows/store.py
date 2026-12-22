@@ -109,7 +109,7 @@ class File:
                 # Copy source URLs only on fresh observations. Failed checks
                 # and owner reports must not extend retention of stale URLs.
                 "urls": self.data["urls"]
-                if event in {"matched", "reappeared", "owner_observation"}
+                if event in {"matched", "reappeared", "owner_observation", "owner_reappeared"}
                 else [],
                 **evidence,
             },

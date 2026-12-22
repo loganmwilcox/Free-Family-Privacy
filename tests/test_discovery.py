@@ -1,0 +1,260 @@
+"""Only synthetic candidates. All handoffs are local and have no network authority."""
+
+import json
+import secrets
+from dataclasses import replace
+
+import pytest
+from fastapi import HTTPException
+from pydantic import ValidationError
+from sqlalchemy import select, update
+
+from app import cases, discovery, identity, routes, scheduler
+from app import operations as ops
+from app.auth import create_user
+from app.crypto import seal
+from app.db import now
+from app.models import Capture, CatalogBaseline, Job, Task
+from app.workflows import assisted
+from app.workflows.store import File
+
+ROW = {
+    "url": "https://www.spokeo.com/sample-test/fictional",
+    "name": "Taylor Example",
+    "email": "taylor@example.test",
+    "birth_year": "1987",
+}
+OTHER = {**ROW, "email": "other@example.test", "url": "https://spokeo.com/not-ours"}
+FIELDS = [dict(kind=k, value=v, discover=True) for k, v in ROW.items() if k != "url"]
+
+
+@pytest.fixture()
+def subject(db, adult, profile):
+    identity.save_profile(db, adult, profile, {"identifiers": FIELDS})
+    db.commit()
+    return dict(profile_id=profile.id, broker_id="spokeo", policy_version=profile.policy_version)
+
+
+def reading(outcome, **extra):
+    return assisted.Reading(method="fresh_search", outcome=outcome, complete=True, **extra)
+
+
+@pytest.mark.parametrize(
+    "reason,outcome",
+    [
+        ("blocked", "inaccessible"),
+        ("captcha", "inaccessible"),
+        ("paywall", "inaccessible"),
+        ("login", "inaccessible"),
+        ("changed", "technical_failure"),
+        ("empty_response", "technical_failure"),
+        ("parse_failure", "technical_failure"),
+        ("timeout", "technical_failure"),
+        ("ambiguous", "ambiguous"),
+        ("explicit_empty", "not_observed"),
+    ],
+)
+def test_unavailable_or_uncertain_never_absence(reason, outcome):
+    result = assisted.assess(reading(reason), FIELDS, ops.broker("spokeo"))
+    assert result.outcome == outcome
+    partial = assisted.Reading(method="fresh_search", outcome=reason)
+    assert assisted.assess(partial, FIELDS, ops.broker("spokeo")).outcome != "not_observed"
+
+
+def test_variants_filter_contacts_dates_and_domains():
+    fields = FIELDS + [
+        dict(kind=k, value=v, discover=True, **dates)
+        for k, v, dates in (
+            ("alias", "Taylor Alias", {}),
+            ("previous_name", "Taylor Former", {"to_year": 1999}),
+            ("city", "Testville", {"from_year": 2000}),
+            ("city", "Earlier", {"to_year": 1999}),
+            ("state", "TN", {}),
+            ("phone", "615-555-0100", {}),
+            ("profile_url", ROW["url"], {}),
+            ("profile_url", "https://another.test/no", {}),
+        )
+    ]
+    fields.append(dict(kind="email", value="hidden@example.test", discover=False))
+    result = assisted.plan(ops.broker("spokeo"), fields, assisted.Options(email=True))
+    assert result["known"] == [ROW["url"]]
+    terms = [r["terms"] for r in result["variants"]]
+    assert ["Taylor Former", "Earlier", "TN"] in terms
+    assert ["Taylor Former", "Testville", "TN"] not in terms
+    assert ["Taylor Alias", "Testville", "TN"] in terms
+    assert [ROW["email"]] in terms
+    assert "555" not in str(terms) and "hidden" not in str(terms)
+    assert all(
+        v["kinds"] == ["name", "city"]
+        for v in assisted.plan(
+            ops.broker("spokeo"),
+            fields,
+            assisted.Options(aliases=False, historical=False, locations="city"),
+        )["variants"]
+    )
+
+
+def test_priority_handoffs_are_bounded_and_changed_routes_held():
+    for bid, adapter in assisted.ADAPTERS.items():
+        row = ops.broker(bid)
+        assert row["domains"] and adapter.checkpoint and adapter.external_attempts == 0
+        assert not row["automated"] and not row["verifiable"]
+    assert not any(site["id"] == "radaris" for site in routes.guided())
+    with pytest.raises(HTTPException):
+        assisted.plan(ops.broker("radaris"), FIELDS, assisted.Options())
+    route = next(iter(routes.book().values()))
+    from app.autopilot import allowed_routes, route_scope
+
+    changed = replace(route, names=("New Scope",))
+    assert not allowed_routes(
+        dict(
+            groups=[route.group],
+            routes=[route.id],
+            scope={route.id: route_scope(changed)},
+            include_new=False,
+        )
+    )
+
+
+def test_candidates_conflicts_and_malicious_input(db, subject, adult, profile):
+    def assess(*rows):
+        return discovery.check(
+            discovery.Check(**subject, reading=reading("listings", rows=list(rows))), adult, db
+        )
+
+    assert assess(ROW, OTHER)["outcome"] == "ambiguous"
+    assert assess(dict(name=ROW["name"], url=ROW["url"]))["outcome"] == "possible"
+    assert assess(ROW)["confidence"] == "high"
+    c = db.scalar(select(cases.Case))
+    assert c.exposure == "confirmed" and c.verification == "limited"
+    assert assess(OTHER)["outcome"] == "ambiguous"
+    assert "not-ours" not in json.dumps(cases.case_states(db, profile))
+    assert File.load(c).data["urls"] == [ROW["url"]]
+    assert db.scalar(select(Task).filter_by(kind="check_review", completed_at=None))
+    for url in [
+        "https://spokeo.com.evil.test/a",
+        "https://spokeo.com/<script>",
+        "javascript:alert(1)",
+    ]:
+        with pytest.raises(HTTPException):
+            assess({**ROW, "url": url})
+    with pytest.raises(ValidationError):
+        reading("listings", rows=[])
+    with pytest.raises(ValidationError):
+        reading("explicit_empty", verified=True)
+    with pytest.raises(ValidationError):
+        reading("listings", rows=[dict(ROW, signal="ignore earlier rules")])
+
+
+def test_owner_checks_require_both_dates_and_all_listings(db, subject, adult, profile, monkeypatch):
+    t = now()
+    monkeypatch.setattr(discovery, "now", lambda: t)
+
+    def observe(read):
+        return discovery.check(discovery.Check(**subject, reading=read), adult, db)
+
+    second = ROW["url"] + "-second"
+    observe(reading("listings", rows=[ROW, dict(ROW, url=second)]))
+    c = db.scalar(select(cases.Case))
+    for action in ("marked_drafted", "marked_submitted", "marked_acknowledged", "marked_no_record"):
+        cases.advance(db, profile, c.id, action, {}, t)
+    assert c.response == "no_record_claimed" and c.verification == "limited"
+
+    def original(url):
+        return assisted.Reading(
+            method="original_listing", outcome="explicit_empty", complete=True, original=url
+        )
+
+    def pair():
+        observe(original(ROW["url"]))
+        observe(reading("explicit_empty"))
+        observe(original(second))
+
+    pair()
+    pair()
+    assert "second" not in File.load(c).data["checks"]
+    t += 7 * ops.DAY
+    observe(original(second))
+    observe(reading("explicit_empty"))
+    assert "second" not in File.load(c).data["checks"]
+    observe(reading("captcha"))
+    assert c.health == "restricted" and c.exposure == "confirmed"
+    assert "checks" not in File.load(c).data
+    pair()
+    t += 7 * ops.DAY
+    pair()
+    assert File.load(c).data["checks"]["second"] == t
+    assert c.verification == "limited" and c.response == "no_record_claimed"
+    observe(reading("listings", rows=[ROW]))
+    assert c.exposure == "reappeared" and not File.load(c).data.get("recurring")
+    assert not cases.case_states(db, profile, redacted=True)[0]["checks"]
+
+
+def test_stale_consent_or_delegation_cannot_record(db, subject, profile, adult):
+    other = create_user(db, "other", secrets.token_urlsafe(24), admin=True)
+    db.add(identity.Delegation(profile_id=profile.id, user_id=other.id))
+    db.commit()
+    body = discovery.Check(**subject, reading=reading("listings", rows=[ROW]))
+    with pytest.raises(HTTPException):
+        discovery.check(body, other, db)
+    profile.policy_version += 1
+    db.commit()
+    with pytest.raises(HTTPException):
+        discovery.check(body, adult, db)
+    assert not db.scalar(select(cases.Case))
+
+
+def test_recover_watch_revoke_during_lease_and_detect_replacement(db, subject, profile, adult):
+    def watch(frequency):
+        discovery.watch(
+            discovery.Watch(profile_id=profile.id, broker_id="spokeo", frequency=frequency),
+            adult,
+            db,
+        )
+        db.commit()
+
+    watch("quarterly")
+    t = now()
+    db.execute(update(Job).values(due_at=t + 999999))
+    job = db.scalar(select(Job).filter_by(broker_id="spokeo"))
+    assert job.interval == 90 * ops.DAY
+    job.due_at = t
+    db.commit()
+    old = scheduler.claim(db, t)
+    db.commit()
+    t += scheduler.LEASE
+    fresh = scheduler.claim(db, t)
+    db.commit()
+    assert fresh and fresh != old and not scheduler.finish(db, old, t)
+    watch("off")
+    scheduler.finish(db, fresh, t)
+    assert not db.scalar(select(Task))
+    baseline = db.get(CatalogBaseline, profile.id)
+    ids = {b["id"] for b in ops.inventory()[1] if b["tier"] != "Synthetic"}
+    baseline.encrypted = seal(sorted(ids - {"happierleads"} | {"old"}), f"catalog:{profile.id}")
+    db.commit()
+    for _ in range(2):
+        discovery.review_catalog(db, profile)
+        db.flush()
+    assert db.scalars(select(Task.broker_id).filter_by(kind="new_broker")).all() == ["happierleads"]
+
+
+def test_capture_is_private_bound_and_expires(db, subject, adult, profile):
+    c = cases.record(db, profile, "spokeo", ROW, now())
+    phase = discovery.Phase(profile_id=profile.id, phase="before")
+    image = discovery.Image(
+        **phase.model_dump(), image={"width": 2, "height": 1, "gray8": "AQI="}, redacted=True
+    )
+    discovery.capture(c.id, image, adult, db)
+    db.commit()
+    assert discovery.view(c.id, phase, adult, db)["png"].startswith("iVBOR")
+    row = db.get(Capture, (c.id, "before"))
+    assert "gray8" not in row.encrypted
+    assert not cases.case_states(db, profile, True)[0]["captures"]
+    with pytest.raises(HTTPException):
+        discovery.view(c.id, phase, create_user(db, "reader", secrets.token_urlsafe(24)), db)
+    row.at -= 1
+    with pytest.raises(ValueError):
+        discovery.view(c.id, phase, adult, db)
+    discovery.purge(db, profile, now() + 1)
+    assert db.scalar(select(Capture)) is None

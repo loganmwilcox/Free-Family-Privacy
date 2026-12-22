@@ -54,6 +54,10 @@ URL_PATTERN = re.compile(r"https://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{8,400}")
 SPAM_FOLDERS = ("[Gmail]/Spam", "Spam", "Junk", "Junk Email", "Bulk Mail")
 
 
+class Withdrawn(Exception):
+    """Intent is durable, but policy changed before disclosure."""
+
+
 class Rejected(Exception):
     """The provider refused this recipient. Nothing was delivered."""
 
@@ -137,7 +141,7 @@ def _refusal(text) -> Exception:
     return Limited() if THROTTLED.search(text or b"") else Rejected()
 
 
-def deliver(box: dict, message: EmailMessage):
+def deliver(box: dict, message: EmailMessage, *, authorize=None):
     """Return on acceptance. Any other exception means the outcome is unknown."""
     try:
         client = _session(box)
@@ -147,6 +151,8 @@ def deliver(box: dict, message: EmailMessage):
         raise Offline from exc
     try:
         try:
+            if authorize:
+                authorize()
             code, text = client.mail(box["address"])
             if code == 250:
                 code, text = client.rcpt(str(message["To"]))
@@ -158,6 +164,8 @@ def deliver(box: dict, message: EmailMessage):
             raise _refusal(text)
         if code not in (250, 251):
             raise NotSent
+        if authorize:
+            authorize()
         # From here a lost connection may hide a successful delivery.
         code, text = client.data(message.as_bytes(policy=policy.SMTP))
         if 400 <= code < 500:
@@ -753,6 +761,9 @@ def claim(profile_id: str, at: int) -> dict | None:
                 return {
                     "id": row.id,
                     "reminder": reminder,
+                    "route": route,
+                    "claim": at,
+                    "approval": plan["digest"],
                     "message": message,
                     "box": autopilot.mailbox_settings(box),
                     "revision": box.revision,
@@ -771,7 +782,7 @@ def settle(profile_id: str, job: dict, outcome: str, at: int):
             row.sent_at = row.sent_at or at
         elif outcome == "rejected":
             row.state = "bounced"
-        elif outcome in ("offline", "sign_in"):
+        elif outcome in ("offline", "sign_in", "withdrawn"):
             # Nothing is wrong with the broker. Put it back untouched.
             row.state = "sent" if job["reminder"] else "queued"
             row.reminded_at = None
@@ -786,7 +797,8 @@ def settle(profile_id: str, job: dict, outcome: str, at: int):
                 row.state = "queued" if row.attempts < MAX_ATTEMPTS else "bounced"
             row.due_at = at + (DAY if outcome == "limited" else min(DAY, 900 * 4**row.attempts))
         audit(db, None, profile_id, "autopilot.delivery." + outcome, row.id)
-        notify_sign_in = _mailbox_result(db, profile_id, job["revision"], outcome, at)
+        if outcome != "withdrawn":
+            notify_sign_in = _mailbox_result(db, profile_id, job["revision"], outcome, at)
     if notify_sign_in:
         send_notification(
             profile_id,
@@ -814,13 +826,55 @@ def _mailbox_result(db, profile_id, revision, outcome, at) -> bool:
     return False
 
 
+def _authorize_delivery(profile_id, job):
+    # The intent transaction is over. Refresh credentials and scope from a new snapshot,
+    # including after a potentially slow SMTP handshake. Never hold DB locks over I/O.
+    with database.Sessions.begin() as db:
+        profile = db.get(Profile, profile_id)
+        if not settings.email or settings.demo or not profile:
+            raise Withdrawn
+        try:
+            profile = ops.guard(db, profile)
+            plan, _, _ = autopilot.standing(db, profile)
+        except HTTPException:
+            raise Withdrawn from None
+        row = db.get(Outreach, job["id"], with_for_update=True)
+        box = db.get(Mailbox, profile_id)
+        route = job["route"]
+        if (
+            not row
+            or row.profile_id != profile_id
+            or row.state != "sending"
+            or row.claimed_at != job["claim"]
+            or row.route_id != route.id
+            or not box
+            or box.status != "ok"
+            or box.revision != job["revision"]
+            or plan["digest"] != job["approval"]
+            or autopilot.allowed_routes(plan).get(route.id) != route
+            or autopilot.paused(db, route)
+        ):
+            raise Withdrawn
+
+
 def send_one(profile_id: str, *, transport=deliver, at: int | None = None) -> bool:
     job = claim(profile_id, at or now())
     if not job:
         return False
     try:
-        transport(job["box"], job["message"])
+
+        def authorize():
+            _authorize_delivery(profile_id, job)
+
+        authorize()
+        if transport is deliver:
+            transport(job["box"], job["message"], authorize=authorize)
+        else:
+            transport(job["box"], job["message"])
         outcome = "accepted"
+    except Withdrawn:
+        settle(profile_id, job, "withdrawn", at or now())
+        return False
     except Rejected:
         outcome = "rejected"
     except SignInFailed:

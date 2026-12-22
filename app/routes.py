@@ -137,8 +137,11 @@ def guided() -> tuple[dict, ...]:
     """Sites that need a person: ranked first, then people-search sites with no mail route."""
     records = {r["id"]: r for r in load_catalog()}
     mailed = {bid for route in book().values() for bid in route.brokers}
-    sites, seen = [], set()
+    # Published ownership change. Retain the catalog identity but quarantine the route.
+    sites, seen = [], {"radaris"}
     for row in _read("guided.json"):
+        if row["id"] in seen:
+            continue
         if not _safe(row["url"]):
             raise ValueError("Unsupported guided link")
         covers = [records[bid]["name"] for bid in row["covers"]]

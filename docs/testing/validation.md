@@ -140,7 +140,7 @@ Run the full suite on a stable working tree. Use a separate checkout of
 After the frontend build also run the following local checks.
 
 ```sh
-.venv/bin/python -m pytest -q -s tests/test_reviewed.py
+.venv/bin/python -m pytest -q -s tests/test_reviewed.py tests/test_reviewed_recovery.py
 .venv/bin/python web/tests/planner.py
 .venv/bin/python -m tools.build_planner
 .venv/bin/python -m app.registry --backlog

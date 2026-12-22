@@ -10,7 +10,7 @@ After installing the pinned development dependencies and building the web client
 as in [validation](../testing/validation.md), run these from the project root.
 
 ```sh
-.venv/bin/python -m pytest -q -s tests/test_reviewed.py
+.venv/bin/python -m pytest -q -s tests/test_reviewed.py tests/test_reviewed_recovery.py
 .venv/bin/python -m pytest -q tests/test_agent_browser.py tests/test_browser_tasks.py
 .venv/bin/python -m app.registry --backlog
 ```
@@ -39,7 +39,10 @@ empty. Setting `FP_BUILTIN=true` alone does not expose a runnable site.
    session** or cancel any single unsent task.
 3. Chromium opens a fresh script-free context, closes the gate, binds the
    reviewed controls and waits for admission. A current challenge leaves a task
-   under **Needs you** and the other requests proceed. If offered, choose
+   under **Needs you** and the other requests proceed. A passive notice about
+   terms, AI or automation changes nothing. An agreement, attestation, changed
+   terms or new sharing with another party stops that form before typing. A site
+   outage retries within the approved attempts. If offered, choose
    **Open private check**. It opens a verification-only page in your browser.
    Complete the check there. Never send the form in that tab. The worker
    checks the reviewed status address at most six times, 30 seconds apart.
@@ -73,13 +76,17 @@ model or third-party client has been qualified for this mode.
 
 - Before dispatch, stop a broker or change its workflow after filling. Check
   for a refused admission and zero POSTs. Resume requires a still-current grant.
+- Stop the worker after filling and before admission. The network was closed, so
+  the task queues again within its approved attempts and the old proof fails. A
+  supervised form asks its owner again.
 - Interrupt after admission, including after the first confirmation GET could
   have left. Let the lease expire. Expect uncertainty and no automatic replay.
   Check sent history, receipt and original listing before reconciling.
 - Choose **Stop follow-ups for this listing** for one continuation. **Revoke
   session and all follow-ups** stops all of this adult’s browser continuations.
   The existing broker pause and global emergency stop also apply. A stop cannot
-  recall data already sent. Disable the worker and operator switch before
+  recall data already sent. Reconnecting a mailbox ends only the email link and
+  leaves a confirmation task. Approved listing checks continue. Disable the worker and operator switch before
   investigating a suspected incident.
 - Back up before migration. Restore only into a clean database with matching
   keys. [Recovery](recovery.md) starts stopped. Browser sessions and usable link

@@ -15,6 +15,8 @@ What works today, how it was shown, and what is missing. The 0.5.0 baseline is p
 
 Review coverage includes passive terms notices, distinct conflicting confirmation links and a stop during a browser visit. Ambiguous links now produce owner work while separate listing checks stay scheduled. Late receipts cannot overwrite a stop.
 
+A second review added sentence-level notice handling, retries of outages before disclosure, one lane per adult in the dispatcher and mail matching from admission. Mailbox changes no longer cancel separately approved listing checks. The worker is still not packaged in the image.
+
 | Capability | Evidence | Limit |
 | --- | --- | --- |
 | Built-in submission, controlled email confirmation and direct rechecks | Local Chromium, TLS IMAP, sealed intents, delayed mail, two worker sessions | Disabled, empty reviewed index, no external qualification |

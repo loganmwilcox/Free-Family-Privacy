@@ -298,6 +298,41 @@ unknown.
 [CI at c57f8ff](https://github.com/loganmwilcox/Free-Family-Privacy/actions/runs/51073780166) passed 739 tests, clean installation, upgrade, recovery and rollback.
 Further regression cases cover passive automation notices mentioning terms, a real agreement in the same paragraph, conflicting confirmation links and revocation during a visit. See the current PR checks for the updated total. These tests use controlled services only.
 
+### Second review of the branch
+
+The review ran new cases against `e242162` before changing it. These defects
+were reproduced, fixed and covered in `tests/test_reviewed_recovery.py`.
+
+- Most passive notices still stopped a form. Any use of "terms" or "behalf"
+  outside one fixed sentence did, as did a notice on a receipt page. Conversely
+  an attestation such as "you confirm you are not a bot" and a new disclosure to
+  third parties did not stop it.
+- One supervised form held the dispatcher for up to five minutes. Other adults'
+  approved lists and email links waited behind it and could expire.
+- A site outage, or a worker lost after filling and before admission, ended the
+  task instead of using its approved second attempt.
+- Mail sent before the receipt was recorded was refused, or passed over if the
+  courier had already read that far.
+- A mailbox failure or reconnection also cancelled the separate listing checks.
+  A changed policy ended a pending confirmation without telling the adult. A
+  final check that still showed the listing left no task.
+
+**What the 20-target figures count.** Twenty different logical hosts answered
+with an exact receipt from one local server. Four use existing form routes. The
+other 16 use catalog addresses with rules, controls and pages invented by the
+test. All 20 forms share one template. Only one of the 20 needs an email link.
+Two earlier supervised arrivals are excluded. The clock is advanced and the
+human check is a page swap. The runs show dispatch, budgets, fencing and
+recovery. They show no broker compatibility, matching or deletion.
+
+**What a household can use today.** The standalone planner, its preview in the
+app and the backlog report. The built-in browser cannot run. Its rule index is
+empty, no Compose service starts it, and the image omits `tools/` and Chromium,
+so `app.executor` does not import there. The coordinated mode would start that
+browser inside the `api` container, which has no internet route by design. The
+reviewed browser also accepts only pages without scripts, styles or links to
+stylesheets, which few public forms meet.
+
 ## Source history
 
 Branch point and verified main ancestor

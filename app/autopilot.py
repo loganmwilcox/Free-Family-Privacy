@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import BigInteger, ForeignKey, Text, UniqueConstraint, func, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from app import ai, jurisdictions, notify, routes
+from app import ai, drop, jurisdictions, notify, routes
 from app import operations as ops
 from app.auth import Credentials, User, current_user, reauthenticate
 from app.config import settings
@@ -177,6 +177,7 @@ class Plan(Subject):
     )
     challenge_help: bool = False
     include_new: bool = False
+    skip_drop_filed: bool = False
     summary: bool = True
     daily: int = Field(default=40, ge=5, le=100)
     repeat_days: Literal[90, 180, 365] = 180
@@ -256,7 +257,15 @@ def digest(fields: list[dict], sender: str, plan: dict) -> str:
     }
     material |= {
         k: plan[k]
-        for k in ("jurisdiction", "warmup", "pilot", "mailbox_revision", "web")
+        for k in (
+            "jurisdiction",
+            "warmup",
+            "pilot",
+            "mailbox_revision",
+            "web",
+            "skip_drop_filed",
+            "drop_revision",
+        )
         if k in plan
     }
     rule = jurisdictions.get(plan.get("jurisdiction"))
@@ -375,6 +384,12 @@ def standing(db: Session, profile: Profile) -> tuple[dict, list[dict], str]:
         raise HTTPException(409, "Review this mailbox connection and approve the letter again.")
     if digest(fields, sender, plan) != plan["digest"]:
         raise HTTPException(409, "Your details changed. Review Autopilot before it continues.")
+    if plan.get("skip_drop_filed") and (
+        plan.get("jurisdiction") != "CA"
+        or plan.get("pilot") is not None
+        or drop.revision(db, profile.id) != plan.get("drop_revision")
+    ):
+        raise HTTPException(409, "Your DROP filing changed. Review your mail plan again.")
     if plan.get("fallback_active"):
         # An approved mail plan can outlive an individual visit (e.g. a budget edit).
         plan["fallback_active"] = [
@@ -436,6 +451,8 @@ def allowed_routes(plan: dict) -> dict[str, routes.Route]:
 
     covered = {bid for site in plan.get("web", {}) for bid in group(site)}
     if plan.get("pilot") is not None:
+        if plan.get("skip_drop_filed"):
+            return {}
         return {
             key: route
             for key in plan["pilot"]
@@ -469,6 +486,7 @@ def allowed_routes(plan: dict) -> dict[str, routes.Route]:
         key: route
         for key, route in routes.book().items()
         if route.group in plan["groups"]
+        and not (plan.get("skip_drop_filed") and route.group == "filed")
         and (
             key in fallbacks
             or (
@@ -844,15 +862,9 @@ def state(
         "ai": ai.ai_state(db, profile),
         "notifications": notify.notification_state(db, profile),
         "requests": requests,
-        "guided": [
-            {
-                **site,
-                "done_at": checks[site["id"]].done_at if site["id"] in checks else None,
-                "due_at": checks[site["id"]].due_at if site["id"] in checks else None,
-            }
-            for site in routes.guided()
-        ],
-        "california": suggested == "CA",
+        "guided": guided_sites(db, profile.id, checks),
+        "california": suggested == "CA" or bool(plan and plan.get("jurisdiction") == "CA"),
+        "drop": drop.summary(db, profile.id),
     }
 
 
@@ -951,8 +963,20 @@ def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dic
     )
     plan["groups"] = sorted(set(plan["groups"]))
     plan["mailbox_revision"] = box.revision
+    if body.skip_drop_filed:
+        if body.jurisdiction != "CA" or body.pilot is not None:
+            raise HTTPException(422, "DROP exclusions require a recurring California plan.")
+        # Omit both keys for ordinary plans to preserve existing signed approvals.
+        plan["skip_drop_filed"] = True
+        plan["drop_revision"] = drop.revision(db, profile.id)
     if body.pilot is None:
-        plan["routes"] = _selected(plan["groups"])
+        plan["routes"] = _selected(
+            [g for g in plan["groups"] if not (body.skip_drop_filed and g == "filed")]
+        )
+        if body.skip_drop_filed and not plan["routes"] and not body.web_sites:
+            raise HTTPException(
+                422, "No contacts remain. Choose another group or leave Autopilot off."
+            )
     else:
         if plan["groups"] != ["filed"] or body.include_new:
             raise HTTPException(422, "A pilot is limited to the selected registered contacts.")
@@ -1329,6 +1353,19 @@ def escalate(
     return draft
 
 
+def guided_sites(db, pid, checks=None):
+    if checks is None:
+        checks = {c.broker_id: c for c in db.scalars(select(GuidedCheck).filter_by(profile_id=pid))}
+    return [
+        {
+            **site,
+            "done_at": c.done_at if (c := checks.get(site["id"])) else None,
+            "due_at": c.due_at if c else None,
+        }
+        for site in routes.guided()
+    ]
+
+
 @router.post("/guided")
 def guided(
     body: Done,
@@ -1341,6 +1378,11 @@ def guided(
     }
     if body.broker_id not in known_ids:
         raise HTTPException(404, "Unknown site")
+    ops.lock_work(db)
+    return record_check(db, user, profile, body)
+
+
+def record_check(db, user, profile, body):
     row = db.get(GuidedCheck, (profile.id, body.broker_id))
     if row:
         db.delete(row)

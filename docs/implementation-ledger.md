@@ -13,6 +13,22 @@ What works today, how it was shown, and what is missing. The 0.5.0 baseline is p
 
 ## Development since 0.5.0
 
+### Household setup, checklist sharing and California DROP
+
+| Capability | Local evidence | Limits |
+| --- | --- | --- |
+| Single-use adult invitation and authenticator enrollment | `test_household_manager.py`, `web/tests/household_sharing.py` | A stolen unused code can enroll an independent account. Share privately. |
+| Revocable checklist changes by a second adult | Two browsers, stale-tab denial, owner and signed-out revocation, stop and recovery tests | No proxy approvals, vault access, mail or live visits. Separate read-only grants still apply. |
+| Guardian draft for one confirmed listing | `test_dependents.py`, `test_dependents_browser.py` | Parent or legal guardian of a child or teen only. No child identifiers in the draft, no dispatch. |
+| Private filing record and California email exclusion | `test_drop.py`, `test_web_fallback.py`, `test_backup.py` | Self-reported. No California connection, coverage determination or verified absence. |
+| Setup diagnostics and guided hints | `test_cli_doctor.py`, `test_routes.py` and Compose smoke check | Clock and backup signals require independent checks. Site hints reuse existing research. |
+
+See [operator instructions](operations/household.md) and the [trust boundaries](security/threat-model.md).
+Migration `f505c0de0003` adds invitations, checklist grants and encrypted DROP
+filings. Back up before upgrading. Downgrade removes those tables and DROP
+reminders. Keep processing stopped and restore a compatible backup before
+using an older release, since it cannot enforce a new DROP exclusion.
+
 The [post-merge replay report](route-replay.md) records primary-product
 fallback checks at proposal and dispatch, partial-reply handling, the
 two-browser controlled removal and the separate emailed-form replays.

@@ -2,6 +2,54 @@
 
 This is the security design. It specifies boundaries and abuse tests. A control below is a requirement, not evidence of delivery. Check the [implementation ledger](../implementation-ledger.md) and [qualification report](../release-qualification.md) before commissioning. Assume a motivated attacker, an untrustworthy upstream, a household member with their own valid account, a lost client device and an inadvertently overprivileged operator.
 
+## Adult invitations, guided checklists and California DROP
+
+An invitation is a bearer secret. Only an enrolled household administrator with
+a fresh password and authenticator check can issue one. Give it to one intended
+adult privately. Store only its digest, expire it after 24 hours and make
+revocation compete atomically with redemption. Rate-limit public endpoints at
+the gateway. Bind a short-lived authenticator setup to the invitation and handle.
+Create the non-admin account and independent, unauthorized vault only with a
+valid code. Never put a token in a link, log, backup or browser storage. Someone
+who steals an unused invitation can create an account, but gets no access to
+other profiles.
+
+An adult can separately grant another enrolled adult permission to see and
+update their guided opt-out checklist for up to one year. Require fresh
+password and MFA, record both parties and show the scope. Keep this out of
+ordinary profile visibility, case summaries, vaults, official filings, mail,
+browser approvals and dependent records. Check the exact grant, consent and
+stops each time. Serialize changes with revocation. A private stop code can
+only revoke its own grant without login. Keep its digest only. A manager can
+misreport progress. A tick cannot cause dispatch or prove removal. Drop grants
+and invitations on recovery. Withdrawn consent ends outgoing checklist grants.
+A temporary pause freezes them. Never infer permission from administrator status.
+
+Installation checks must print fixed messages only. Read service status and
+file permissions on the host. Keep the Docker socket and backup key outside
+the API. Never disclose file paths, account counts, logs, exceptions or
+secret values. Host time synchronization and backup integrity require
+independent verification.
+
+Treat a DROP filing as an owner's statement. Seal its date and optional
+reference for that profile. Task timing can reveal an approximate filing date.
+Never query California or infer a filing from an address or a checklist tick.
+The two calendar reminders provide review prompts only. Excluding registered
+contacts requires an explicit California recurring plan. Bind that choice and
+filing revision to the preview and recheck them at dispatch, including new
+contacts, reminders and fallback mail. Losing a filing must never widen a
+previous approval. Separate owner-approved web work remains independent.
+
+### Guardian drafts
+
+A parent or legal guardian can prepare a local template for a minor only after
+the existing corroboration and eligibility review and a separate confirmation
+that the exact public listing is still visible. Recheck authority, retention,
+the most recent observation on that site, provider restrictions and stops.
+Never insert an alias, identifier or URL. Keep private tracking times inside
+the dependent envelope. Neither a draft nor a guardian's report of sending
+is a dispatch instruction, a case, proof of receipt or proof of removal.
+
 ## Standing opt-outs and qualification
 
 A directory entry establishes a potential contact only. A fallback needs

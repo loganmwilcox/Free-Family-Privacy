@@ -23,12 +23,17 @@ def main():
     user = subs.add_parser("create-user")
     user.add_argument("handle")
     user.add_argument("--admin", action="store_true")
+    subs.add_parser("doctor", help="Check local configuration, database, worker and backups")
     subs.add_parser("reset-access").add_argument("handle")
     for command in ("commission", "check", "support", "worker-health", "stop", "has-users"):
         subs.add_parser(command)
     for command in ("backup", "restore", "backup-loop"):
         subs.add_parser(command).add_argument("path", type=Path)
     args = parser.parse_args()
+    if args.cmd == "doctor":
+        from app import doctor
+
+        sys.exit(doctor.run())
     settings.validate()
     if args.cmd == "backup-loop":
         while True:
@@ -83,6 +88,17 @@ def main():
                 account.last_step = -1
                 account.blocked_until = account.failures = 0
                 db.execute(delete(auth.WebSession).filter_by(user_id=account.id))
+                from app.identity import Profile
+                from app.models import HouseholdInvite, HouseholdMandate
+
+                pid = select(Profile.id).filter_by(owner_id=account.id)
+                db.execute(delete(HouseholdInvite).filter_by(issuer_id=account.id))
+                db.execute(
+                    delete(HouseholdMandate).where(
+                        HouseholdMandate.profile_id.in_(pid)
+                        | HouseholdMandate.manager_profile_id.in_(pid)
+                    )
+                )
                 database.audit(db, None, None, "operator.access_reset", account.id)
                 print("Sessions revoked. Require fresh MFA enrollment before resuming.")
                 return

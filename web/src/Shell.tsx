@@ -29,6 +29,7 @@ import { Autopilot } from "./Autopilot";
 import { Overview } from "./Overview";
 import { Actions, Cases } from "./Cases";
 import { Brokers } from "./Brokers";
+import { ManagedChecklist } from "./Mandates";
 import { Family } from "./Family";
 import { Monitoring, Reports } from "./Activity";
 import { Settings } from "./Settings";
@@ -113,6 +114,8 @@ function Sidebar({ current, count, close }: { current: Page; count: number; clos
 
 function Header({ count, openMenu }: { count: number; openMenu: () => void }) {
   const { data, go, refresh, busy, signOut, change } = useHousehold();
+  const [managedId, setManagedId] = useState("");
+  const managed = data.mandates?.received.find((m) => m.id === managedId);
   const [dropdown, setDropdown] = useState("");
   const [dark, setDark] = useState(() => localStorage.getItem("family-privacy-theme") === "dark");
   const header = useRef<HTMLElement>(null);
@@ -137,135 +140,150 @@ function Header({ count, openMenu }: { count: number; openMenu: () => void }) {
   }, []);
   const toggle = (name: string) => setDropdown(dropdown === name ? "" : name);
   return (
-    <header
-      className="top"
-      ref={header}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") setDropdown("");
-      }}
-    >
-      <button className="menu icon quiet" onClick={openMenu} aria-label="Open menu">
-        <Menu />
-      </button>
-      <div className="switcher">
-        <button
-          type="button"
-          className="quiet"
-          aria-expanded={dropdown === "profile"}
-          onClick={() => toggle("profile")}
-        >
-          <House className="home-icon" size={22} />
-          <span>{profile.owner ? "My household" : profile.name}</span>
-          <ChevronDown size={17} />
+    <>
+      {managed && <ManagedChecklist mandate={managed} onClose={() => setManagedId("")} />}
+      <header
+        className="top"
+        ref={header}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setDropdown("");
+        }}
+      >
+        <button className="menu icon quiet" onClick={openMenu} aria-label="Open menu">
+          <Menu />
         </button>
-        {dropdown === "profile" && (
-          <div className="dropdown">
-            <strong>Viewing profile</strong>
-            {data.profiles.map((p) => (
-              <button
-                key={p.id}
-                disabled={busy}
-                onClick={() => {
-                  setDropdown("");
-                  if (p.id !== profile.id) {
-                    go("Overview");
-                    void refresh(p.id);
-                  }
-                }}
-              >
-                {p.name}
-                {p.owner ? " · You" : " · Read only"}
-                {profile.id === p.id && <Check />}
-              </button>
-            ))}
-            <button
-              onClick={() => {
-                setDropdown("");
-                go("Family");
-              }}
-            >
-              <Users />
-              Manage profiles
-            </button>
-          </div>
-        )}
-      </div>
-      <div className="tools">
-        {data.demo && (
-          <div className="demo">
-            <FlaskConical size={17} />
-            <span>
-              Demo<span className="demo-household"> household</span>
-            </span>
-          </div>
-        )}
-        <button
-          type="button"
-          className="icon"
-          aria-label={dark ? "Use light mode" : "Use dark mode"}
-          onClick={() => {
-            setDropdown("");
-            setDark(!dark);
-          }}
-        >
-          {dark ? <Sun /> : <Moon />}
-        </button>
-        <button
-          type="button"
-          className="icon bell"
-          aria-label={"Action Center, " + count + " pending"}
-          onClick={() => {
-            setDropdown("");
-            go("Action Center");
-          }}
-        >
-          <Bell />
-          {!!count && <i />}
-        </button>
-        <div className="account">
+        <div className="switcher">
           <button
+            type="button"
             className="quiet"
-            aria-label={"Account options · " + initials}
-            aria-expanded={dropdown === "account"}
-            onClick={() => toggle("account")}
+            aria-expanded={dropdown === "profile"}
+            onClick={() => toggle("profile")}
           >
-            <span className="avatar">{initials}</span>
+            <House className="home-icon" size={22} />
+            <span>{profile.owner ? "My household" : profile.name}</span>
             <ChevronDown size={17} />
           </button>
-          {dropdown === "account" && (
+          {dropdown === "profile" && (
             <div className="dropdown">
-              <strong>{data.user.username}</strong>
-              <button
-                onClick={() => {
-                  go("Settings");
-                  setDropdown("");
-                }}
-              >
-                <Cog />
-                Settings
-              </button>
-              {!data.stopped && (
+              <strong>Viewing profile</strong>
+              {data.profiles.map((p) => (
                 <button
-                  className="negative"
+                  key={p.id}
                   disabled={busy}
                   onClick={() => {
                     setDropdown("");
-                    void change("stop", { stopped: true });
+                    if (p.id !== profile.id) {
+                      go("Overview");
+                      void refresh(p.id);
+                    }
                   }}
                 >
-                  <OctagonPause />
-                  Emergency stop
+                  {p.name}
+                  {p.owner ? " · You" : " · Read only"}
+                  {profile.id === p.id && <Check />}
                 </button>
-              )}
-              <button disabled={busy} onClick={signOut}>
-                <LogOut />
-                Sign out
+              ))}
+              {data.mandates?.received.map((m) => (
+                <button
+                  key={m.id}
+                  disabled={busy}
+                  onClick={() => {
+                    setDropdown("");
+                    setManagedId(m.id);
+                  }}
+                >
+                  {m.username} · Manage checklist
+                </button>
+              ))}
+              <button
+                onClick={() => {
+                  setDropdown("");
+                  go("Family");
+                }}
+              >
+                <Users />
+                Manage profiles
               </button>
             </div>
           )}
         </div>
-      </div>
-    </header>
+        <div className="tools">
+          {data.demo && (
+            <div className="demo">
+              <FlaskConical size={17} />
+              <span>
+                Demo<span className="demo-household"> household</span>
+              </span>
+            </div>
+          )}
+          <button
+            type="button"
+            className="icon"
+            aria-label={dark ? "Use light mode" : "Use dark mode"}
+            onClick={() => {
+              setDropdown("");
+              setDark(!dark);
+            }}
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
+          <button
+            type="button"
+            className="icon bell"
+            aria-label={"Action Center, " + count + " pending"}
+            onClick={() => {
+              setDropdown("");
+              go("Action Center");
+            }}
+          >
+            <Bell />
+            {!!count && <i />}
+          </button>
+          <div className="account">
+            <button
+              className="quiet"
+              aria-label={"Account options · " + initials}
+              aria-expanded={dropdown === "account"}
+              onClick={() => toggle("account")}
+            >
+              <span className="avatar">{initials}</span>
+              <ChevronDown size={17} />
+            </button>
+            {dropdown === "account" && (
+              <div className="dropdown">
+                <strong>{data.user.username}</strong>
+                <button
+                  onClick={() => {
+                    go("Settings");
+                    setDropdown("");
+                  }}
+                >
+                  <Cog />
+                  Settings
+                </button>
+                {!data.stopped && (
+                  <button
+                    className="negative"
+                    disabled={busy}
+                    onClick={() => {
+                      setDropdown("");
+                      void change("stop", { stopped: true });
+                    }}
+                  >
+                    <OctagonPause />
+                    Emergency stop
+                  </button>
+                )}
+                <button disabled={busy} onClick={signOut}>
+                  <LogOut />
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+    </>
   );
 }
 export function Shell({ page, notice }: { page: Page; notice: string }) {

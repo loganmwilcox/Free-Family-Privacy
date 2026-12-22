@@ -206,7 +206,7 @@ def test_archive_from_before_additive_columns_restores(db, archive, fresh, damag
 
     payload = json.loads(backup._box().decrypt(archive.read_bytes()))
     tables = payload["tables"]
-    for name in ("case_captures", "catalog_baselines"):
+    for name in ("case_captures", "catalog_baselines", "drop_filings"):
         del tables[name]
     pid = tables["profiles"][0]["id"]
     box = dict(profile_id=pid, revision="r", status="ok", error=None, cursor=5, validity=7)
@@ -227,3 +227,57 @@ def test_archive_from_before_additive_columns_restores(db, archive, fresh, damag
         row = restored.get(autopilot.Mailbox, pid)
         assert (row.spam_validity, row.spam_cursor, row.cursor) == (None, 0, 5)
         assert row.status == "failed" and row.error == "restored"
+
+
+def test_household_upgrade_rollback_and_recovery(
+    db, adult, profile, fresh, keys, tmp_path, monkeypatch
+):
+    from sqlalchemy import inspect
+
+    from app import drop
+    from app.crypto import seal
+    from app.models import DropFiling, HouseholdInvite, HouseholdMandate
+
+    peer = auth.create_user(db, "peer", secrets.token_urlsafe(24))
+    manager = db.scalar(select(Profile).filter_by(owner_id=peer.id))
+    db.add(HouseholdInvite(issuer_id=adult.id, digest="invite", expires_at=now() + 60))
+    db.add(
+        HouseholdMandate(
+            profile_id=profile.id,
+            manager_profile_id=manager.id,
+            scope="guided_checks",
+            revocation_digest="code",
+            granted_at=now(),
+        )
+    )
+    db.add(
+        DropFiling(
+            profile_id=profile.id,
+            revision="r1",
+            encrypted=seal(
+                {"filed_on": "2026-08-01", "reference": "private"}, f"drop:{profile.id}:r1"
+            ),
+        )
+    )
+    db.commit()
+    archive = tmp_path / "household.fpb"
+    with database.Sessions.begin() as source:
+        backup.snapshot(source, archive)
+    payload = json.loads(backup._box().decrypt(archive.read_bytes()))
+    assert {"household_mandates", "household_invites"}.isdisjoint(payload["tables"])
+    assert "private" not in str(payload["tables"]["drop_filings"])
+    engine = fresh.kw["bind"]
+    monkeypatch.setattr(database, "engine", engine)
+    config = Config("alembic.ini")
+    command.downgrade(config, "f504c0de0002")
+    assert not inspect(engine).has_table("drop_filings")
+    command.upgrade(config, "head")
+    command.check(config)
+    with fresh.begin() as restored:
+        backup.restore(restored, archive)
+        assert not restored.scalar(select(HouseholdInvite))
+        assert not restored.scalar(select(HouseholdMandate))
+        assert (
+            drop.read(profile.id, restored.get(auth.User, adult.id), restored)["reference"]
+            == "private"
+        )

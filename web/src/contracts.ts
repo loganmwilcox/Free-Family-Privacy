@@ -271,6 +271,8 @@ export type Outreach = {
   } | null;
 };
 export type GuidedSite = {
+  requirements: string[];
+  dark_patterns: string[];
   id: string;
   name: string;
   url: string;
@@ -348,6 +350,7 @@ export type AutopilotPlan = {
   daily: number;
   repeat_days: number;
   jurisdiction?: string;
+  skip_drop_filed?: boolean;
   warmup?: boolean;
 };
 export type AutopilotState = AutopilotSummary & {
@@ -371,8 +374,17 @@ export type AutopilotState = AutopilotSummary & {
   requests: Outreach[];
   guided: GuidedSite[];
   california: boolean;
+  drop: {
+    revision: string;
+    filed_on: string;
+    check_45: string;
+    verify_90: string;
+    can_review: boolean;
+  } | null;
 };
+export type Mandate = { id: string; profile_id: string; username: string; expires_at: number };
 export type State = {
+  mandates: { given: Mandate[]; received: Mandate[] } | null;
   assistant_available: boolean;
   household: { id: string; active: number; verified: number; reappeared: number }[];
   jurisdictions: Jurisdiction[];

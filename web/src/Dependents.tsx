@@ -15,6 +15,7 @@ import {
 } from "./ui";
 
 type Observation = {
+  requested_at?: number;
   id: string;
   broker_id: string;
   at: number;
@@ -33,7 +34,7 @@ type Records = { entries: Entry[]; labels: string[]; year: number };
 type Dialog =
   | { action: "add" }
   | { action: "revoke" | "observe"; id: string }
-  | { action: "review"; id: string; observation: string };
+  | { action: "review" | "draft"; id: string; observation: string };
 
 const outcomes = {
   review: "Needs your review",
@@ -90,6 +91,10 @@ export function Dependents() {
   const concern =
     dialog?.action === "review"
       ? selected?.observations.find((o) => o.id === dialog.observation && o.state === "review")
+      : undefined;
+  const listing =
+    dialog?.action === "draft" && selected
+      ? selected.observations.find((o) => o.id === dialog.observation && canDraft(selected, o))
       : undefined;
   const close = () => setDialog(undefined);
   const labels =
@@ -155,6 +160,7 @@ export function Dependents() {
                 {entry.observations.length > 0 && (
                   <Findings
                     entry={entry}
+                    draft={(o) => setDialog({ action: "draft", id: entry.id, observation: o.id })}
                     review={(o) => setDialog({ action: "review", id: entry.id, observation: o.id })}
                   />
                 )}
@@ -188,6 +194,9 @@ export function Dependents() {
             {selected && dialog?.action === "observe" && (
               <Observe entry={selected} close={close} save={save} />
             )}
+            {selected && listing && !profileBlocked(data, listing.broker_id) && (
+              <GuardianDraft entry={selected} observation={listing} close={close} save={save} />
+            )}
             {selected && concern && (
               <Review entry={selected} observation={concern} close={close} save={save} />
             )}
@@ -217,7 +226,24 @@ export function Dependents() {
   );
 }
 
-function Findings({ entry, review }: { entry: Entry; review: (item: Observation) => void }) {
+function canDraft(entry: Entry, item: Observation) {
+  return (
+    entry.age_band !== "adult" &&
+    item.state === "manual_only" &&
+    !item.requested_at &&
+    entry.observations.filter((o) => o.broker_id === item.broker_id).at(-1)?.id === item.id
+  );
+}
+
+function Findings({
+  entry,
+  review,
+  draft,
+}: {
+  entry: Entry;
+  review: (item: Observation) => void;
+  draft: (item: Observation) => void;
+}) {
   const { data, brokerName, busy } = useHousehold();
   return (
     <PageList
@@ -232,16 +258,27 @@ function Findings({ entry, review }: { entry: Entry; review: (item: Observation)
           detail={
             <>
               {timestamp(o.at)} · <span>{outcomes[o.state]}</span>
+              {o.requested_at && (
+                <span className="block">
+                  You reported a manual request on {timestamp(o.requested_at)}. Outcome unknown.
+                </span>
+              )}
             </>
           }
           end={
-            o.state === "review" && (
-              <button
-                disabled={busy || profileBlocked(data, o.broker_id)}
-                onClick={() => review(o)}
-              >
-                Review concern
+            canDraft(entry, o) ? (
+              <button disabled={busy || profileBlocked(data, o.broker_id)} onClick={() => draft(o)}>
+                Guardian draft
               </button>
+            ) : (
+              o.state === "review" && (
+                <button
+                  disabled={busy || profileBlocked(data, o.broker_id)}
+                  onClick={() => review(o)}
+                >
+                  Review concern
+                </button>
+              )
             )
           }
         />
@@ -510,6 +547,74 @@ function Review({
           Save review
         </button>
       </form>
+    </Modal>
+  );
+}
+
+function GuardianDraft({
+  entry,
+  observation,
+  close,
+  save,
+}: FormActions & { entry: Entry; observation: Observation }) {
+  const { data, brokerName, busy, change } = useHousehold();
+  const [draft, setDraft] = useState("");
+  const target = {
+    dependent_id: entry.id,
+    broker_id: observation.broker_id,
+    observation_id: observation.id,
+  };
+  return (
+    <Modal title={"Guardian draft · " + brokerName(observation.broker_id)} onClose={close}>
+      {draft ? (
+        <div className="stack">
+          <p>
+            Use only the provider’s official process. Add the exact listing reference there. Keep
+            the child’s other details out of the request.
+          </p>
+          <pre tabIndex={0} className="letter">
+            {draft}
+          </pre>
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save(
+                "/draft",
+                { ...target, action: "record_sent", confirmed_listing: true, sent_manually: true },
+                "Manual request recorded. Outcome unknown.",
+              );
+            }}
+          >
+            <Check required>I sent this request myself outside Family Privacy.</Check>
+            <button disabled={busy}>Record manual request</button>
+          </form>
+        </div>
+      ) : (
+        <form
+          className="stack"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const result = await change<{ draft: string }>(
+              "dependents/draft",
+              { profile_id: data.profile.id, ...target, action: "draft", confirmed_listing: true },
+              { refresh: false },
+            );
+            if (result) setDraft(result.draft);
+          }}
+        >
+          <p>
+            This prepares text only. The app does not look up the child or contact this provider.
+          </p>
+          <Check required>
+            I confirmed this exact public listing for {entry.label} is still visible. My authority
+            and the provider’s eligibility requirements still apply.
+          </Check>
+          <button className="primary" disabled={busy}>
+            Prepare guardian draft
+          </button>
+        </form>
+      )}
     </Modal>
   );
 }

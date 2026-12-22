@@ -26,9 +26,12 @@ from app import (
     browser_tasks,
     dependents,
     discovery,
+    drop,
     identity,
+    invites,
     jurisdictions,
     mail,
+    mandates,
     migration,
     notify,
     reporting,
@@ -162,7 +165,10 @@ for module in (
     browser_tasks,
     dependents,
     discovery,
+    drop,
     identity,
+    invites,
+    mandates,
     notify,
     rights,
     migration,
@@ -228,7 +234,12 @@ def household_summary(
     user: User = Depends(current_user), db: Session = Depends(get_db, scope="function")
 ):
     profiles = identity.visible_profiles(db, user)
-    return {"profiles": profiles, "household": case_counts(db, user, profiles)}
+    owner = identity.access(db, user, profiles[0]["id"], owner_only=True)
+    return {
+        "profiles": profiles,
+        "household": case_counts(db, user, profiles),
+        "mandates": mandates.permissions(db, owner),
+    }
 
 
 @app.get("/api/state")
@@ -266,6 +277,7 @@ def state(
         "user": auth.session_state(request, user),
         "demo": settings.demo,
         "profiles": profiles,
+        "mandates": mandates.permissions(db, profile) if owner else None,
         "household": household,
         "profile": summary,
         "cases": rows,
@@ -561,6 +573,7 @@ def ingest(
     return mail.ingest(db, profile, row, data)
 
 
+@app.get("/invite")
 @app.get("/")
 def front():
     if not (STATIC / "index.html").is_file():

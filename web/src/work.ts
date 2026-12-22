@@ -110,7 +110,12 @@ export function queue(data: State): Work[] {
     if (task.status !== "open" || (mailIssue && task.kind === "autopilot_reply")) continue;
     if (task.browser && !["attention", "uncertain", "waiting"].includes(task.browser.state))
       continue;
-    if (task.kind === "recheck" && task.due_at && task.due_at > Date.now() / 1000) continue;
+    if (
+      ["recheck", "drop_check_45", "drop_verify_90"].includes(task.kind) &&
+      task.due_at &&
+      task.due_at > Date.now() / 1000
+    )
+      continue;
     output.push({
       label: task.browser
         ? task.browser.state === "waiting"
@@ -118,7 +123,11 @@ export function queue(data: State): Work[] {
           : "Browser · " + title(task.browser.result || task.browser.state)
         : task.kind === "confirm"
           ? "Open the emailed confirmation link"
-          : title(task.kind),
+          : task.kind === "drop_check_45"
+            ? "Check DROP status at 45 days"
+            : task.kind === "drop_verify_90"
+              ? "Recheck DROP listings at 90 days"
+              : title(task.kind),
       icon: task.due_at ? Clock : FileQuestion,
       color: task.due_at ? "gold" : "blue",
       rank:

@@ -26,7 +26,18 @@ Copy `.private` to offline storage. It holds the encryption keys and database pa
 
 Set `FP_BUILD_CA=/path/to/ca.crt` before running the script if your network inspects TLS.
 
+Run `./tools/doctor.sh` from this directory to check services, secret file
+permissions, time and backup activity. See [what each result means](../operations/household.md#check-your-installation).
+
 ## Add another adult
+
+An administrator can choose **Invite an adult** in Settings and share a
+single-use code privately. The invited adult chooses **Join with an invitation**
+on this installation's sign-in page and pairs an authenticator. The invitation
+expires after 24 hours. [Checklist sharing](../operations/household.md) requires
+a separate grant from the profile owner.
+
+For local terminal enrollment, run the following command.
 
 ```sh
 docker compose exec api python -m app.cli create-user NAME

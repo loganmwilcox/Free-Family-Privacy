@@ -10,6 +10,10 @@ are synthetic. The supplied research archive, source pages, suggested patch
 and audit program are outside the distribution. No third-party guide grants
 recipient authorization or a right to redistribute its contents.
 
+Guided checklist badges and warnings summarize the existing local guide
+notes. The source links and dataset licenses remain in place. These hints
+do not establish a current requirement on a live site.
+
 * Optery, Inc. directory data and adaptations in `app/catalog/optery*` remain separately licensed under CC BY-NC-SA 4.0. Preserve attribution, change notices, noncommercial use and share-alike requirements. See [license](app/catalog/OPTERY-LICENSE.md) and [provenance](app/catalog/README.md).
 * Delistd data is separately attributed under the [MIT notice](app/catalog/DELISTD-LICENSE.txt). The datasets and their terms do not grant permission to use any website or mailbox.
 * Distributed web packages including React, React DOM, Scheduler, Lucide, qrcode-generator and Inter have notices in [web/public/licenses.txt](web/public/licenses.txt), also served at `/licenses.txt`. No remote font or asset service is needed.

@@ -114,6 +114,7 @@ Next:
 Copy the .private folder somewhere safe and offline. Your backups cannot be
 opened without it.
 
-Add another adult:  docker compose exec api python -m app.cli create-user NAME
-Update later:       ./update.sh
+Invite another adult from Settings after signing in.
+Check this installation with ./tools/doctor.sh
+Update later with ./update.sh
 EOF

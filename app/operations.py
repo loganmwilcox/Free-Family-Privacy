@@ -162,6 +162,8 @@ def broker(bid):
 
 
 INSTRUCTIONS = {
+    "drop_check_45": "Check your California DROP request status at 45 days. This is a reminder only.",
+    "drop_verify_90": "At 90 days, review DROP status and recheck any visible listings independently.",
     "web_visit": "A browser is waiting. Open Browser tasks in Action Center to continue.",
     "web_review": "The page changed or refused the request. Review Browser tasks for the guided route.",
     "web_uncertain": "The browser may have sent a request. Check your inbox and reconcile before repeating.",

@@ -509,3 +509,18 @@ def catalog() -> list[dict]:
         }
         for j in JURISDICTIONS.values()
     ]
+
+
+def drop_complaint_draft(broker: str, filed_on: str) -> dict:
+    """An owner's request for review. No assertion of a missed statutory deadline."""
+    rule = get("CA")
+    return {
+        "regulator_url": rule.regulator_url,
+        "body": (
+            f"I submitted a California DROP request on {filed_on}. "
+            f"I can still see a public listing about me at {broker}.\n\n"
+            "Last checked on [date]. My DROP status is [status].\n\n"
+            "Please review whether this listing is covered and advise me on next steps. "
+            "I can supply the minimum information needed through a secure channel."
+        ),
+    }

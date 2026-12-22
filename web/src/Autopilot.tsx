@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ExternalLink,
-  Landmark,
   MailCheck,
   MailQuestion,
   Pause,
@@ -13,7 +12,7 @@ import {
   Hourglass,
 } from "lucide-react";
 import { problem, request, timestamp, useHousehold } from "./api";
-import type { AutopilotState, GuidedSite, Outreach } from "./contracts";
+import type { AutopilotState, GuidedSite, Mandate, Outreach } from "./contracts";
 import {
   Confirmation,
   Empty,
@@ -29,6 +28,7 @@ import {
   Tabs,
   Tile,
 } from "./ui";
+import { Drop } from "./Drop";
 import { Approval, Setup, mailboxErrors } from "./Onboarding";
 import { AICard, EscalationModal, NotificationsCard, OfficialHubs, QuickCopyBar } from "./Extras";
 
@@ -112,42 +112,38 @@ export function AutopilotCard() {
   );
 }
 
-function Drop({ california }: { california: boolean }) {
-  return (
-    <section className={california ? "drop highlight" : "drop"}>
-      <Tile icon={Landmark} color="violet" />
-      <div>
-        <h2>{california ? "Do this first: California DROP" : "Live in California?"}</h2>
-        <p>
-          The state runs a free service that sends one deletion request to every registered data
-          broker. Brokers must check it at least every 45 days.
-        </p>
-      </div>
-      <a
-        className={"button" + (california ? " primary" : "")}
-        href="https://privacy.ca.gov/drop/"
-        target="_blank"
-        rel="noreferrer"
-      >
-        Open DROP <ExternalLink size={16} />
-      </a>
-    </section>
-  );
-}
+const requirements: Record<string, string> = {
+  listing_url: "Listing URL",
+  email_confirm: "Email confirmation",
+  email: "Email",
+  phone_call: "Phone call",
+  phone: "Phone number",
+  address: "Address",
+  record: "Select listing",
+};
 
-function Guided({ pilot, reload }: { pilot: AutopilotState; reload: () => Promise<void> }) {
+export function Guided({
+  sites,
+  reload,
+  mandate,
+}: {
+  sites: GuidedSite[];
+  reload: () => void;
+  mandate?: Mandate;
+}) {
   const { data, change, busy } = useHousehold();
   const [all, setAll] = useState(false);
   const [find, setFind] = useState("");
   const now = Date.now() / 1000;
   const finished = (s: GuidedSite) => !!s.done_at && (s.due_at || 0) > now;
-  const pool = pilot.guided.filter(
+  const pool = sites.filter(
     (s) =>
       (all || s.priority) &&
       (s.name + " " + s.covers_names.join(" ")).toLowerCase().includes(find.toLowerCase()),
   );
   const items = [...pool.filter((s) => !finished(s)), ...pool.filter(finished)];
-  const left = pilot.guided.filter((s) => s.priority && !finished(s));
+  const priority = sites.filter((s) => s.priority);
+  const left = priority.filter((s) => !finished(s));
   const minutes = left.reduce((sum, s) => sum + s.minutes, 0);
   return (
     <Panel
@@ -159,15 +155,16 @@ function Guided({ pilot, reload }: { pilot: AutopilotState; reload: () => Promis
       }
     >
       <p>
-        These people-search sites need their own web form, usually with a CAPTCHA. Open one, opt
-        out, then tick it off. It comes back in six months for a recheck.
+        {mandate
+          ? "Mark a step only after the profile owner confirms it. Items return in six months."
+          : "Open a site, opt out and tick it off. It returns in six months. The steps below are guides and can change."}
       </p>
       <Progress
-        value={pilot.guided_done}
-        total={pilot.guided_total}
+        value={priority.length - left.length}
+        total={priority.length}
         label="Quick opt-outs finished"
       />
-      <QuickCopyBar />
+      {!mandate && <QuickCopyBar />}
       <div className="toolbar">
         <SearchBox value={find} onChange={setFind} placeholder="Search opt-out sites" />
         <Tabs
@@ -188,14 +185,19 @@ function Guided({ pilot, reload }: { pilot: AutopilotState; reload: () => Promis
                 type="checkbox"
                 aria-label={"Done with " + s.name}
                 checked={finished(s)}
-                disabled={busy}
+                disabled={busy || (!!mandate && data.paused_brokers.includes(s.id))}
                 onChange={async (e) => {
-                  await change("autopilot/guided", {
-                    profile_id: data.profile.id,
-                    broker_id: s.id,
-                    done: e.target.checked,
-                  });
-                  await reload();
+                  await change(
+                    mandate ? "mandates/guided" : "autopilot/guided",
+                    {
+                      profile_id: mandate?.profile_id ?? data.profile.id,
+                      mandate_id: mandate?.id,
+                      broker_id: s.id,
+                      done: e.target.checked,
+                    },
+                    { refresh: !mandate },
+                  );
+                  reload();
                 }}
               />
             }
@@ -203,13 +205,35 @@ function Guided({ pilot, reload }: { pilot: AutopilotState; reload: () => Promis
             detail={
               <>
                 {s.covers_names.length > 0 && <>Also: {s.covers_names.join(", ")}. </>}
-                {finished(s) ? "Recheck " + timestamp(s.due_at) : s.note}
+                {finished(s)
+                  ? "Recheck " + timestamp(s.due_at)
+                  : !mandate && (
+                      <>
+                        {s.note}
+                        {!!s.requirements.length && (
+                          <span className="tags">
+                            {s.requirements.map((key) => (
+                              <Pill key={key} status="gray">
+                                {requirements[key]}
+                              </Pill>
+                            ))}
+                          </span>
+                        )}
+                        {s.dark_patterns.map((text) => (
+                          <span key={text} className="block">
+                            <strong>Watch for upsells.</strong> {text}
+                          </span>
+                        ))}
+                      </>
+                    )}
               </>
             }
             end={
-              <a className="button mini" href={s.url} target="_blank" rel="noreferrer">
-                Opt out<span className="sr"> of {s.name}</span> <ExternalLink size={15} />
-              </a>
+              !mandate && (
+                <a className="button mini" href={s.url} target="_blank" rel="noreferrer">
+                  Opt out<span className="sr"> of {s.name}</span> <ExternalLink size={15} />
+                </a>
+              )
             }
           />
         )}
@@ -523,7 +547,7 @@ export function Autopilot() {
         </Note>
       )}
       {!setup && pilot.mailbox_error && <Note warning>{mailboxErrors[pilot.mailbox_error]}</Note>}
-      {pilot.california && <Drop california />}
+      {(pilot.california || pilot.drop) && <Drop pilot={pilot} reload={reload} />}
       {setup && !pilot.simulated && <Setup pilot={pilot} reload={reload} />}
       {!setup && pilot.pilot && (
         <Panel title="Supervised pilot">
@@ -536,10 +560,10 @@ export function Autopilot() {
         </Panel>
       )}
       {pilot.counts.total > 0 && <Totals pilot={pilot} />}
-      <Guided pilot={pilot} reload={reload} />
+      <Guided sites={pilot.guided} reload={reload} />
       <OfficialHubs pilot={pilot} reload={reload} />
       {pilot.counts.total > 0 && <Requests pilot={pilot} reload={reload} />}
-      {!pilot.california && <Drop california={false} />}
+      {!pilot.california && !pilot.drop && <Drop pilot={pilot} reload={reload} />}
       {pilot.approved && <AICard pilot={pilot} reload={reload} />}
       {pilot.available && data.profile.authorized && (
         <NotificationsCard pilot={pilot} reload={reload} />

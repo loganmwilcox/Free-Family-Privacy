@@ -23,6 +23,13 @@ Start with [guided setup](../privacy/onboarding.md). Choose up to three regulato
 
 ## What happens with recurring coverage
 
+California residents who have filed through DROP can [record the filing and
+exclude registered contacts](household.md#record-a-california-drop-filing).
+Check the preview before approving. The exclusion applies to first messages,
+repeats, reminders, new contacts and fallback email to registered addresses.
+A changed filing requires fresh approval for a plan using that filing.
+Separate web work and supervised pilots have their own approvals.
+
 | When | What |
 | --- | --- |
 | Approval | One request per broker contact is queued, people-search sites first. You can optionally cite your state or regional privacy law. |

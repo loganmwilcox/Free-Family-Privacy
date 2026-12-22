@@ -167,3 +167,35 @@ class WebVisit(Base):
     @property
     def context(self):
         return f"web:{self.profile_id}:{self.site}"
+
+
+class HouseholdInvite(Base):
+    """A single-use capability. No handle, credentials or enrollment seed."""
+
+    __tablename__ = "household_invites"
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    issuer_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    digest: Mapped[str] = mapped_column(unique=True)
+    expires_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class HouseholdMandate(Base):
+    """One independent checklist grant per pair. Erasing either profile ends it."""
+
+    __tablename__ = "household_mandates"
+    __table_args__ = (UniqueConstraint("profile_id", "manager_profile_id"),)
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
+    manager_profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
+    scope: Mapped[str]
+    revocation_digest: Mapped[str] = mapped_column(unique=True)
+    granted_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class DropFiling(Base):
+    __tablename__ = "drop_filings"
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[str]
+    encrypted: Mapped[str]

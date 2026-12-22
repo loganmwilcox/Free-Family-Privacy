@@ -65,6 +65,14 @@ class Review(Subject):
     eligibility_checked: bool = False
 
 
+class GuardianDraft(Subject):
+    broker_id: BrokerId
+    observation_id: str = Field(max_length=36)
+    action: Literal["draft", "record_sent"]
+    confirmed_listing: bool
+    sent_manually: bool = False
+
+
 def _scope(body, at):
     if not body.authority_confirmed or body.label not in LABELS:
         raise HTTPException(422, "Choose a local label and confirm your authority")
@@ -241,6 +249,15 @@ def observe(
     return item
 
 
+def _eligible(broker):
+    return (
+        broker["category"] == "People Search Site"
+        and broker.get("researched")
+        and not any(broker.get(k) for k in ("restricted", "unavailable", "conflicts"))
+        and broker.get("health") not in {"changed", "unsupported"}
+    )
+
+
 @router.post("/review")
 def review(
     body: Review,
@@ -264,14 +281,7 @@ def review(
         # Directory and adult workflow data can only constrain this assessment.
         # A positive result is a local assertion, never permission to contact anyone.
         broker = ops.broker(body.broker_id)
-        if (
-            broker["category"] != "People Search Site"
-            or not broker.get("researched")
-            or broker.get("restricted")
-            or broker.get("unavailable")
-            or broker.get("conflicts")
-            or broker.get("health") in {"changed", "unsupported"}
-        ):
+        if not _eligible(broker):
             status = "restricted"
         elif (
             body.corroborated
@@ -287,6 +297,53 @@ def review(
     )
     audit(db, user.id, profile.id, "dependent.reviewed")
     return item
+
+
+@router.post("/draft")
+def draft(
+    body: GuardianDraft,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    profile, row, entry = _load(db, user, body)
+    at = now()
+    broker = ops.broker(body.broker_id)
+    latest = next(
+        (o for o in reversed(entry["observations"]) if o["broker_id"] == body.broker_id), None
+    )
+    if (
+        not body.confirmed_listing
+        or entry["relationship"] not in {"parent", "legal_guardian"}
+        or entry["age_band"] not in {"child", "teen"}
+        or not entry["review_removal"]
+        or not latest
+        or latest["id"] != body.observation_id
+        or latest["state"] != "manual_only"
+        or latest["at"] < at - profile.retention_days * ops.DAY
+        or latest.get("requested_at")
+        or not _eligible(broker)
+    ):
+        raise HTTPException(409, "Review an eligible, confirmed public listing first.")
+    if body.action == "record_sent":
+        if not latest.get("drafted_at") or not body.sent_manually:
+            raise HTTPException(409, "Review the draft and confirm the manual request first.")
+        latest["requested_at"] = at
+        result = {"recorded": True}
+        audit(db, user.id, profile.id, "dependent.manual_request_recorded")
+    else:
+        latest["drafted_at"] = at
+        result = {
+            "draft": (
+                f"To the privacy team at {broker['name']},\n\n"
+                "I am the parent or legal guardian of a minor whose information is publicly "
+                "visible at [exact listing URL]. Please suppress this listing and prevent its "
+                "republication. Please tell me how to verify my authority securely, using only "
+                "the minimum necessary information, and confirm the outcome."
+            )
+        }
+        audit(db, user.id, profile.id, "dependent.drafted")
+    row.encrypted = seal(entry, row.context(profile))
+    return result
 
 
 @router.post("/revoke")

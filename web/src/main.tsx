@@ -1,3 +1,5 @@
+import { Join } from "./Invitations";
+import { StopCode } from "./Mandates";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
@@ -157,7 +159,8 @@ function App() {
         if (!data?.profile.owner) {
           await refresh(profileId);
         } else {
-          const summary = await request<Pick<State, "profiles" | "household">>("household");
+          const summary =
+            await request<Pick<State, "profiles" | "household" | "mandates">>("household");
           if (version !== generation.current || active.current) return;
           if (!summary.profiles.some((p) => p.id === profileId && p.owner)) {
             forget();
@@ -205,6 +208,7 @@ function App() {
         }
       />
     );
+  if (!data && !busy && !demo && location.pathname === "/invite") return <Join />;
   if (!data)
     return (
       <main className="sign-in">
@@ -251,7 +255,13 @@ function App() {
                 </label>
                 <button className="primary">Sign in</button>
               </form>
-              {!demo && <FirstRunHelp />}
+              {!demo && (
+                <>
+                  <a href="/invite">Join with an invitation</a>
+                  <StopCode />
+                  <FirstRunHelp />
+                </>
+              )}
               {demo && <button onClick={() => login()}>Open synthetic demo</button>}
             </>
           )}

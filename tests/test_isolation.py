@@ -30,6 +30,18 @@ BROWSER_PLAN = {
     "targets": [{"broker_id": "spokeo", "purpose": "research"}],
 }
 ROUTES = {
+    "GET /api/mandates/guided": {},
+    "POST /api/mandates/guided": {"mandate_id": "x", "broker_id": "spokeo", "done": True},
+    "POST /api/mandates": {
+        "username": "attacker",
+        "scope": "guided_checks",
+        "verification": {"password": "fake"},
+    },
+    "POST /api/mandates/revoke": {"mandate_id": "x"},
+    "GET /api/drop": {},
+    "POST /api/drop": {"filed_on": "2026-10-01", "confirmed_ca_filing": True},
+    "POST /api/drop/remove": {"revision": "x"},
+    "POST /api/drop/complaint": {"broker_id": "spokeo", "revision": "x", "still_visible": True},
     "GET /api/visits": {},
     "POST /api/visits/client": {"site": "intelius", "ticket": "invalid", "action": "start"},
     "POST /api/visits/approve": {
@@ -60,6 +72,13 @@ ROUTES = {
         "broker_id": "spokeo",
         "observation_id": "y",
         "decision": "hold",
+    },
+    "POST /api/dependents/draft": {
+        "dependent_id": "x",
+        "broker_id": "spokeo",
+        "observation_id": "x",
+        "action": "draft",
+        "confirmed_listing": True,
     },
     "POST /api/dependents/revoke": {"dependent_id": "x"},
     "GET /api/browser": {},
@@ -151,6 +170,13 @@ ROUTES = {
 }
 # No profile in the request: public, own session, shared catalog, or a household-wide stop.
 UNSCOPED = {
+    "GET /invite",
+    "POST /api/mandates/revoke-by-code",
+    "GET /api/auth/invites",
+    "POST /api/auth/invites",
+    "POST /api/auth/invites/start",
+    "POST /api/auth/invites/redeem",
+    "POST /api/auth/invites/revoke",
     "GET /",
     "GET /healthz",
     "GET /api/session",

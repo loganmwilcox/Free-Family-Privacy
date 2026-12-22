@@ -418,6 +418,7 @@ export function Approval({ pilot, reload }: StepProps) {
             daily: Number(f.get("daily") || 10),
             repeat_days: Number(f.get("repeat_days") || 180),
             jurisdiction,
+            skip_drop_filed: jurisdiction === "CA" && !limited && f.has("skip_drop_filed"),
             warmup: limited || f.has("warmup"),
           };
           if ((e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "save") {
@@ -476,7 +477,11 @@ export function Approval({ pilot, reload }: StepProps) {
                 key={g.id}
                 name="groups"
                 value={g.id}
-                defaultChecked={plan ? plan.groups.includes(g.id) : g.id === "filed"}
+                defaultChecked={
+                  plan
+                    ? plan.groups.includes(g.id) && !(g.id === "filed" && plan.skip_drop_filed)
+                    : g.id === "filed"
+                }
               >
                 {g.label} <b>{g.count.toLocaleString()}</b>
                 <span className="muted block">{g.detail}</span>
@@ -525,6 +530,21 @@ export function Approval({ pilot, reload }: StepProps) {
             wording.
           </Check>
         )}
+        {jurisdiction === "CA" &&
+          !limited &&
+          (pilot.drop ? (
+            <Check name="skip_drop_filed" defaultChecked={plan?.skip_drop_filed === true}>
+              Skip registered broker email contacts through DROP (
+              {pilot.groups.find((g) => g.id === "filed")?.count} in this release). This overrides
+              the registered group above, including reminders and fallback mail. Choose another
+              group to keep sending email. Web visits stay separate.
+            </Check>
+          ) : (
+            <Note>
+              Already filed with California? Record your DROP date in Autopilot before excluding
+              registered contacts.
+            </Note>
+          ))}
         {!limited && (
           <>
             <Check name="include_new" defaultChecked={pilot.draft?.include_new ?? false}>
@@ -622,6 +642,12 @@ export function Approval({ pilot, reload }: StepProps) {
                 <input value={otp} onChange={(e) => setOtp(e.target.value)} />
               </label>
             </>
+          )}
+          {preview.plan.skip_drop_filed && (
+            <Note>
+              Registered broker contacts are excluded from email, including future additions to that
+              group. Check your DROP status separately.
+            </Note>
           )}
           {preview.plan.pilot ? (
             <>

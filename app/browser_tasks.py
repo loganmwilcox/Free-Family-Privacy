@@ -995,6 +995,9 @@ def _admit(db, g, p, meta, t, w, d, fields, at):
     else:
         require(purpose == "removal" and (not helper or list(fields) == ["email"]))
     extra = {}
+    if d.get("follow_link"):
+        box = db.get(followups.autopilot.Mailbox, p.id)
+        d["mail_position"] = [box.validity, box.cursor, at]
     if helper:
         d["released"] = list(fields)
         extra["kit"] = {

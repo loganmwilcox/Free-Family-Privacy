@@ -1526,6 +1526,7 @@ def poll_removals(profile_id):
             if d["confirmation"] != "pending" or d["deadline"] <= at or d["next_poll"] > at:
                 continue
             try:
+                followups.require(followups._mailbox(db, t, d))
                 rule = followups._current(db, t, d, at)
             except HTTPException:
                 continue
@@ -1562,7 +1563,7 @@ def poll_removals(profile_id):
             if not row or not row.active or followups._read(t, row) != d:
                 continue
             if validity != d["validity"]:
-                followups._halt(db, t, row, d, "mailbox_changed")
+                followups.unlink(db, t, row, d, "mailbox_changed")
                 continue
             d["cursor"] = cursor
             followups._save(db, t, row, d)

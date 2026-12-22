@@ -18,6 +18,8 @@ from app.models import BrowserFollowup, Task
 from app.workflows import reviewed, store
 
 REFERENCE = r"[A-Za-z0-9_-]{16,64}"
+SKEW = 300  # Seconds a sending clock may differ. The exact reference still binds the message.
+MAIL = ("pending", "ready", "dispatched")
 
 
 def require(ok):
@@ -57,9 +59,7 @@ def _read(t, row):
 
 
 def _save(db, t, row, d):
-    row.active = bool(
-        d["due"] or d["confirmation"] in ("pending", "ready", "dispatched") or d.get("inflight")
-    )
+    row.active = bool(d["due"] or d["confirmation"] in MAIL or d.get("inflight"))
     row.encrypted = seal(d, _context(t))
     db.flush()
 
@@ -88,7 +88,9 @@ def create(db, p, t, w, scope, receipt, at):
         box = db.get(autopilot.Mailbox, p.id)
         d.update(confirmation="pending", deadline=at + scope["hours"] * 3600)
         if box and box.revision == d["mailbox"]:
-            d.update(cursor=box.cursor, validity=box.validity, next_poll=at)
+            # A quick site can send, and the courier can pass, this message before its receipt.
+            validity, cursor, admitted = scope["mail_position"]
+            d.update(cursor=cursor, validity=validity, admitted=admitted, next_poll=at)
         else:
             d["confirmation"] = "stopped"
             ops.task(db, p.id, "confirm", t.broker_id, t.case_id, due=at)
@@ -123,18 +125,54 @@ def summary(db, pid):
 
 def _halt(db, t, row, d, reason):
     row.handle = None
-    if d["confirmation"] in ("pending", "ready", "dispatched"):
+    if d["confirmation"] in MAIL:
         d["confirmation"] = "uncertain" if d["confirmation"] == "dispatched" else reason
     d.update(due=[], inflight=None)
     d["events"].append([reason, now()])
     _save(db, t, row, d)
 
 
+def unlink(db, t, row, d, reason):
+    """End the mail authority alone. Separately approved listing checks continue."""
+    if d["confirmation"] not in MAIL:
+        return
+    row.handle = None
+    d["confirmation"] = "uncertain" if d["confirmation"] == "dispatched" else reason
+    if d.get("inflight") == "confirm":
+        d.update(inflight=None, proof=None)
+    at = now()
+    d["events"].append([reason, at])
+    ops.task(db, t.profile_id, "confirm", t.broker_id, t.case_id, due=at)
+    _save(db, t, row, d)
+
+
 def stop(db, bid=None, pid=None, *, mail_only=False):
     for t, row in rows(db, pid):
         d = _read(t, row)
-        if (bid is None or t.broker_id == bid) and (not mail_only or d["mailbox"]):
+        if bid is not None and t.broker_id != bid:
+            continue
+        if mail_only:
+            unlink(db, t, row, d, "mailbox_changed")
+        else:
             _halt(db, t, row, d, "stopped")
+
+
+def _lapse(db, t, row, d, at):
+    """Authority ended without an explicit stop. Say so, unless consent itself is gone."""
+    kinds = ["confirm"] if d["confirmation"] in MAIL else []
+    kinds += ["recheck"] if d["due"] else []
+    _halt(db, t, row, d, "stopped")
+    try:
+        ops.guard(db, db.get(identity.Profile, t.profile_id), t.broker_id, lock=False)
+    except HTTPException:
+        return
+    for kind in kinds:
+        ops.task(db, t.profile_id, kind, t.broker_id, t.case_id, due=at)
+
+
+def _mailbox(db, t, d):
+    box = db.get(autopilot.Mailbox, t.profile_id)
+    return bool(settings.email and box and box.status == "ok" and box.revision == d["mailbox"])
 
 
 def _current(db, t, d, at):
@@ -167,9 +205,6 @@ def _current(db, t, d, at):
         and not file.data.get("cleared")
         and file.case.progress not in ("manual", "dismissed", "drafted", "review")
     )
-    if d["mailbox"]:
-        box = db.get(autopilot.Mailbox, t.profile_id)
-        require(settings.email and box and box.status == "ok" and box.revision == d["mailbox"])
     return rule
 
 
@@ -179,8 +214,10 @@ def expire(db, at):
         try:
             _current(db, t, d, at)
         except HTTPException:
-            _halt(db, t, row, d, "stopped")
+            _lapse(db, t, row, d, at)
             continue
+        if d["confirmation"] in MAIL and not _mailbox(db, t, d):
+            unlink(db, t, row, d, "mailbox_changed")
         if d.get("inflight") and d["lease"] <= at:
             _finish(db, t, row, d, "unknown", at)
         if d["confirmation"] in ("pending", "ready") and d["deadline"] <= at:
@@ -215,7 +252,8 @@ def _parse(raw, rule, d, address, issuer, at):
         ):
             return None
         sent = msg["Date"].datetime
-        if not sent.tzinfo or not d["accepted"] <= sent.timestamp() <= at < d["deadline"]:
+        earliest = d.get("admitted", d["accepted"]) - SKEW
+        if not sent.tzinfo or not earliest <= sent.timestamp() <= at + SKEW or at >= d["deadline"]:
             return None
         auth = msg.get_all("Authentication-Results", [])
         domain = c.sender.split("@")[1]
@@ -252,6 +290,7 @@ def ingest(db, pid, revision, raw, at):
         ):
             continue
         try:
+            require(_mailbox(db, t, d))
             rule = _current(db, t, d, at)
         except HTTPException:
             continue
@@ -333,6 +372,9 @@ def _finish(db, t, row, d, result, at):
             == "absent"
         ):
             event = "found_again"
+            ops.task(db, t.profile_id, "recheck", t.broker_id, t.case_id, due=at)
+        elif not d["due"] and result != "absent":
+            # The last approved check settled nothing. No further visit is scheduled.
             ops.task(db, t.profile_id, "recheck", t.broker_id, t.case_id, due=at)
         history.append([at, result])
     d["events"].append([event, at])

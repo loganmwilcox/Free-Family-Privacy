@@ -2,8 +2,35 @@
 
 from collections import defaultdict
 
-from app import browser_tasks, registry, routes
+from app import browser_tasks, registry, route_review, routes
 from app.workflows.assisted import ADAPTERS
+from app.workflows.web import PROGRAMS
+
+
+def review(site, bid, matches):
+    owner = site["id"]
+    group = {owner, *site["covers"]}
+    # A related product is a distinct target, even on the same URL.
+    compatible = [r for r in matches if r.covers_target(bid, group)]
+    observation = route_review.sample(bid) if owner == bid and site["priority"] else None
+    rule = PROGRAMS.get(bid)
+    return dict(
+        sample=observation,
+        sample_date=route_review.REVIEWED if observation else None,
+        historical_challenge=route_review.HISTORICAL.get(bid),
+        conflicting_instructions=bid in route_review.CONFLICTS,
+        mail_candidates=sorted(r.id for r in matches),
+        scope_candidates={r.id: r.group for r in compatible},
+        scope_conflicts={
+            r.id: sorted(set(r.brokers) - group) for r in matches if r not in compatible
+        },
+        mail_action="unproven" if compatible else "no_compatible_contact",
+        program=rule.goal if rule else None,
+        revision=rule.digest if rule else None,
+        live_qualified=bool(rule and rule.qualified()),
+        # A catalog cannot tell us which letter and authority the adult approved.
+        approved_fallback=None,
+    )
 
 
 def inventory():
@@ -19,7 +46,7 @@ def inventory():
     mail = defaultdict(list)
     for route in routes.book().values():
         for bid in route.brokers:
-            mail[bid].append(route.id)
+            mail[bid].append(route)
     endpoints = defaultdict(list)
     records = {row["id"]: row for row in registry.load_catalog()}
     represented = set()
@@ -52,13 +79,44 @@ def inventory():
                     evidence_date=record.get("adapter_reviewed_on") or record.get("reviewed_on"),
                     checkpoint=adapter.checkpoint if adapter else None,
                     gap=gap,
-                    next_test=test,
-                    approved_fallback=None,
-                    mail_candidates=sorted(mail[bid]),
-                    last_test="controlled browser contract only" if "agent_form" in steps else None,
-                    live_qualified=False,
+                    next_test=route_review.GAPS.get(bid, test),
+                    method=adapter.method if adapter else "guided",
+                    last_test=route_review.REPLAYS.get(bid)
+                    or ("controlled browser contract only" if "agent_form" in steps else None),
+                    **review(site, bid, mail[bid]),
                 )
             )
+    destinations = []
+    for url, products in endpoints.items():
+        # A planning estimate, never a measured success probability. Count
+        # one assisted visit per product and one extra step where documented.
+        actions = sum(
+            1
+            + int(bool(p["historical_challenge"] or p["sample"] in {"listing_and_email", "login"}))
+            for p in products
+        )
+        destinations.append(
+            dict(
+                url=url,
+                products=products,
+                estimated_actions=actions,
+                affected_products=len(products),
+            )
+        )
+    destinations.sort(key=lambda r: (-r["estimated_actions"], -r["affected_products"], r["url"]))
+    for rank, destination in enumerate(destinations, 1):
+        destination["rank"] = rank
+    held = [
+        dict(
+            broker=bid,
+            reason=reason,
+            next_test=route_review.GAPS.get(bid, "Recheck control and scope."),
+            sample=route_review.sample(bid) if bid == "radaris" else None,
+        )
+        for bid, reason in sorted(registry.HOLDS.items())
+    ]
+    observations = [p for d in destinations for p in d["products"] if p["sample"]]
+    inaccessible = [p for p in observations if p["sample"] in {"network_error", "browser_policy"}]
     return dict(
         guided_rows=len(routes.guided()),
         unique_urls=len(endpoints),
@@ -68,7 +126,18 @@ def inventory():
             s: sum(s in steps for steps in capabilities.values())
             for s in ("research", "discovery", "helper", "agent_form")
         },
-        destinations=[
-            dict(url=url, products=products) for url, products in sorted(endpoints.items())
-        ],
+        held=held,
+        sample=dict(
+            date=route_review.REVIEWED,
+            rendered=len(observations) - len(inaccessible),
+            inaccessible=len(inaccessible) + sum(bool(p["sample"]) for p in held),
+            in_scope=sum(bool(p["scope_candidates"]) for p in inaccessible),
+            conflicts=sum(bool(p["scope_conflicts"]) for p in inaccessible),
+            no_match=sum(not p["mail_candidates"] for p in inaccessible),
+            held=sum(bool(p["sample"]) for p in held),
+        ),
+        controllers=None,
+        v2_operations=len(PROGRAMS),
+        owner_qualified_revisions=sum(r.qualified() for r in PROGRAMS.values()),
+        destinations=destinations,
     )

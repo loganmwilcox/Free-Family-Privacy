@@ -19,11 +19,14 @@ jobs:
       - run: pip install --require-hashes -r requirements-dev.txt
       - run: python -m app.registry --backlog > "$RUNNER_TEMP/catalog.json"
       - run: pytest -q tests/test_registry.py tests/test_export_discovery.py -k 'registry or matrix or backlog'
+      - run: pytest -q tests/test_route_audit.py tests/test_route_evidence.py tests/test_web_fallback.py
       - name: Report current capability and expiry
         run: |
           python - <<'PY'
           import json, os
           from pathlib import Path
+          from tests.test_route_audit import check_capabilities
+          from tools.route_audit import index
 
           report = json.loads((Path(os.environ["RUNNER_TEMP"]) / "catalog.json").read_text())
           data = report["backlog"]
@@ -33,6 +36,5 @@ jobs:
               for name, count in data["counts"].items():
                   print("-", name, count, file=out)
               print("No site or mailbox was contacted.", file=out)
-          if min(data["counts"].values()) == 0:
-              raise SystemExit("Check dated evidence for expired coverage.")
+          check_capabilities(index(report))
           PY

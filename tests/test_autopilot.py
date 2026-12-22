@@ -500,9 +500,12 @@ def test_password_is_sealed_and_never_returned(db, adult, house):
     )
     autopilot.connect(body, adult, db)
     row = db.get(Mailbox, house.id)
-    assert "abcd" not in row.encrypted
+    # Every group but "abcd", which is also valid hex and can start a random record ID.
+    secret = ("abcdefghijklmnop", "abcd efgh", "efgh", "ijkl", "mnop")
+    assert not any(part in row.encrypted for part in secret)
     assert autopilot.mailbox_settings(row)["password"] == "abcdefghijklmnop"
-    assert "abcd" not in json.dumps(autopilot.state(house.id, adult, db))
+    returned = json.dumps(autopilot.state(house.id, adult, db))
+    assert not any(part in returned for part in secret)
 
 
 @pytest.mark.parametrize("address", ["a@outlook.com", "a@unknown.example.com"])

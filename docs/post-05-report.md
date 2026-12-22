@@ -317,6 +317,10 @@ were reproduced, fixed and covered in `tests/test_reviewed_recovery.py`.
   A changed policy ended a pending confirmation without telling the adult. A
   final check that still showed the listing left no task.
 
+The full local run passed 802 cases, 59 of them new. The first CI push failed one
+older test that searched random record IDs for the letters `abcd`. It now checks
+the whole synthetic password and the groups that cannot be hexadecimal.
+
 **What the 20-target figures count.** Twenty different logical hosts answered
 with an exact receipt from one local server. Four use existing form routes. The
 other 16 use catalog addresses with rules, controls and pages invented by the

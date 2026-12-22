@@ -570,8 +570,12 @@ def recover(db, at):
 
 def _interrupt(db, t, w, at):
     d = _read(t, w)
-    if w.state == "leased" and d["attempts"] < d["limit"] and not d["released"]:
+    # The reviewed worker closes its network before the first value and opens it only
+    # after admission. Losing it in between sent nothing, so the approved attempt can rerun.
+    unsent = not d["released"] or d["method"] in EXECUTOR
+    if w.state == "leased" and d["attempts"] < d["limit"] and unsent:
         d.pop("allowed", None)
+        d["released"] = []
         t.due_at = at + 15 * d["attempts"]
         _save(db, t, w, d, "queued")
     else:

@@ -1,5 +1,7 @@
 """Trusted side of reviewed browser work. No database transaction spans browser I/O."""
 
+import time
+
 from fastapi import HTTPException
 from sqlalchemy import select
 
@@ -10,6 +12,8 @@ from app.config import settings
 from app.crypto import unseal
 from app.models import BrowserGrant
 from tools.browser_client import Refused
+
+PAUSE = 10  # Seconds before looking again at a grant with nothing due.
 
 
 class Dispatcher:
@@ -61,42 +65,113 @@ def continuation(browser, *, parent=None):
     return result
 
 
-def cycle(browser_factory):
-    """Operator-supplied private worker transport. Never exposed as a dashboard endpoint."""
-    if not settings.builtin or settings.demo:
-        return
+class Lane:
+    """One adult's grant. Its worker sessions run in order, one step at a time."""
+
+    def __init__(self, gid, children, factory):
+        self.gid, self.children, self.factory = gid, list(children), factory
+        self.browser, self.state, self.steps = None, None, 0
+
+    @property
+    def parked(self):
+        return self.state == "waiting_for_owner"
+
+    def step(self):
+        """Advance once. False when nothing more can run in this pass."""
+        try:
+            if not self.browser:
+                self.browser = self.factory(Dispatcher(builtin=self.gid, child=self.children[0]))
+                self.steps = 0
+            self.state = self.browser.advance()
+            self.steps += not self.parked
+            if self.state not in ("waiting", "finished") and self.steps < 4 * work.SESSION_SIZE:
+                return True
+        except Exception:
+            # Authority ended or the worker failed. No detail is logged. Committed
+            # intent stays for lease recovery and never affects another adult's lane.
+            self.state = None
+        self.close()
+        self.children.pop(0)
+        return bool(self.children)
+
+    def close(self):
+        browser, self.browser = self.browser, None
+        if browser:
+            browser.close()
+
+
+def _grants():
+    found = {}
     with database.Sessions() as db:
-        sessions = []
         for grant in db.scalars(select(BrowserGrant).where(BrowserGrant.expires > database.now())):
             meta = unseal(grant.encrypted, work._context(grant))
             if meta["method"] == "builtin":
-                sessions.extend((grant.id, child) for child in meta.get("children", [None]))
-    for gid, child in sessions:
-        browser = browser_factory(Dispatcher(builtin=gid, child=child))
-        try:
-            import time
+                found[grant.id] = list(meta.get("children", [None]))
+    return found
 
-            for _ in range(work.SESSION_SIZE):
-                state = browser.advance()
-                while state == "waiting_for_owner":
-                    time.sleep(3)
-                    state = browser.advance()
-                if state in ("waiting", "finished"):
-                    break
+
+class Follower:
+    """Approved continuations, in one separate browser that is replaced after a failure."""
+
+    def __init__(self, factory):
+        self.factory, self.browser = factory, None
+
+    def step(self):
+        """One continuation. False when none is due or the worker failed."""
+        try:
+            self.browser = self.browser or self.factory(None)
+            return continuation(self.browser) != "idle"
         except (Refused, BrokenPipeError):
-            continue
-        finally:
+            # Leave the committed intent intact. Recovery will reconcile its lease.
+            self.close()
+            return False
+
+    def close(self):
+        browser, self.browser = self.browser, None
+        if browser:
             browser.close()
-    browser = browser_factory(None)
-    try:
-        for _ in range(16):
-            if continuation(browser) == "idle":
-                break
-    except (Refused, BrokenPipeError):
-        # Leave the committed intent intact. Recovery will reconcile its lease.
+
+
+def cycle(browser_factory):
+    """Operator-supplied private worker transport. Never exposed as a dashboard endpoint.
+
+    A supervised form can wait five minutes for its owner. Other adults' lanes and approved
+    follow-ups keep running meanwhile. Each grant has at most one open browser.
+    """
+    if not settings.builtin or settings.demo:
         return
+    lanes, again = {}, {}
+    follower = Follower(browser_factory)
+
+    def advance(gid):
+        if gid in lanes and not lanes[gid].step():
+            del lanes[gid]
+            again[gid] = time.monotonic() + PAUSE
+
+    try:
+        while True:
+            for gid, children in _grants().items():
+                if gid not in lanes and time.monotonic() >= again.get(gid, 0):
+                    lanes[gid] = Lane(gid, children, browser_factory)
+            if not lanes:
+                break
+            for gid in [g for g, lane in lanes.items() if not lane.parked]:
+                advance(gid)
+                # An allowed form has a short lease. Look at waiting owners after every step.
+                for other in [g for g, lane in lanes.items() if lane.parked and g != gid]:
+                    advance(other)
+            follower.step()
+            if lanes and all(lane.parked for lane in lanes.values()):
+                time.sleep(3)
+                for gid in list(lanes):
+                    advance(gid)
+        for _ in range(work.SESSION_SIZE):
+            if not follower.step():
+                break
     finally:
-        browser.close()
+        for lane in lanes.values():
+            lane.close()
+        follower.close()
 
 
 class PrivateBrowser:
@@ -187,16 +262,18 @@ class PrivateBrowser:
 
 
 def main():
-    import time
-
     from app import auth, cases, identity  # noqa: F401
 
     settings.validate()
     if not settings.builtin or settings.demo or not work.reviewed.REVIEWED:
         raise SystemExit("No reviewed built-in workflows enabled.")
     while True:
-        cycle(PrivateBrowser)
-        time.sleep(10)
+        try:
+            cycle(PrivateBrowser)
+        except Exception:
+            # A database restart must not end the worker. No details are logged.
+            print('{"event":"executor.unavailable","retry_seconds":10}', flush=True)
+        time.sleep(PAUSE)
 
 
 if __name__ == "__main__":

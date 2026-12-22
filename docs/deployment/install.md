@@ -34,7 +34,8 @@ permissions, time and backup activity. See [what each result means](../operation
 
 ## Prebuilt images
 
-Use the source and image archives from the same build. Extract the source,
+Use the installer and image archives from the same build. A Git checkout has
+no image checksums and rejects `--images`. Extract the installer,
 open the directory containing `setup.sh`, and keep the image tar file intact.
 Choose the archive for the **Docker server**, including when Docker runs in a
 Linux VM. See the [NAS and Pi guide](nas-and-pi.md) for setup on a headless host.
@@ -55,9 +56,11 @@ are unsigned. Their checksums detect mismatches and corruption. Obtain the
 source and checksums from a trusted channel.
 
 A tagged release built by the release workflow includes a separate
-`deploy/images.lock`. With that file, `./setup.sh` defaults to `--pull`
-and requires [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/).
-It verifies all three signed GHCR index digests, the versioned workflow identity,
+`deploy/images.lock`. The release page carries that installer as
+`family-privacy-release.tar.gz` once its images can be pulled publicly.
+With the lock, `./setup.sh` defaults to `--pull`. It uses
+[Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) if
+installed, otherwise a digest-pinned Cosign container. It verifies all three signed GHCR index digests, the versioned workflow identity,
 source revision and component before pulling. A missing or mismatched signature
 stops installation. An ordinary checkout without a lock or imported images
 builds locally. Use `--build` explicitly to return to a source build.

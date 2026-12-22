@@ -237,7 +237,7 @@ def test_shared_alias_requires_personal_reference_and_exact_recipient(offer, adu
     post(manager, "/accept", request)
     assert courier.send_one(p.id)
     msg = message_from_bytes(server.sent[0], policy=policy.default)
-    assert alias in msg["From"]
+    assert alias in msg["From"] and msg["Reply-To"] == alias
     row = mail.requests(db)[0]
     reply = mail.reply(row, "Your request is complete.")
     matched = reply.replace(mail.SENDER.encode(), alias.encode())
@@ -262,3 +262,44 @@ def test_reminder_cannot_change_agent(offer, adults, db, server):
     preview = owner.post("/api/autopilot/preview", json=plain).json()
     assert owner.post("/api/autopilot/enable", json=plain | dict(token=preview["token"])).is_success
     assert not courier.claim(p.id, now() + 60 * operations.DAY)
+
+
+@pytest.mark.parametrize("revoked", [False, True])
+def test_agent_name_never_reaches_a_model(offer, adults, db, server, revoked):
+    from app import ai
+    from app.crypto import seal
+
+    owner, manager, p, _, _ = adults
+    receipt, _, request = delegate(adults, offer)
+    post(manager, "/accept", request)
+    assert courier.send_one(p.id)
+    if revoked:
+        target = dict(profile_id=p.id, mandate_id=receipt["id"])
+        assert owner.post("/api/mandates/revoke", json=target).is_success
+    config = ai.AIConfig(
+        profile_id=p.id,
+        enabled=True,
+        provider="gemini",
+        model="synthetic",
+        cloud_acknowledged=True,
+        revision="r1",
+        status="ok",
+        encrypted=seal({"api_key": "synthetic"}, f"ai:{p.id}:r1"),
+    )
+    db.add(config)
+    db.commit()
+    seen = []
+
+    def model(_config, _system, prompt):
+        seen.append(prompt)
+        return {"category": "acknowledged", "summary": "Received."}
+
+    raw = mail.reply(
+        mail.requests(db)[0],
+        "Dear Avery Manager, we have your message about Synthetic Resident and will respond.",
+        "privacy@primary.test",
+    )
+    courier.poll(p.id, reader=lambda *_: (42, 3, [raw]), ai_invoker=model)
+    assert len(seen) == 1 and "message about" in seen[0]
+    for name in ("Avery", "Manager", "Synthetic Resident"):
+        assert name not in seen[0]

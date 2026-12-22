@@ -1,5 +1,17 @@
 # Change log
 
+## Unreleased · household setup and delegation
+
+* Invite adults from Settings, share a guided checklist, or let a named adult
+  accept one exact sending plan. Each permission has its own stop code. See
+  [household operations](docs/operations/household.md).
+* Record a California DROP filing, get 45 and 90 day reminders and leave
+  registered brokers out of recurring mail.
+* Build matching installers and images for Intel and Arm. Version tags publish
+  signed images and a release installer that needs only Docker.
+* Redact an agent's name before a model reads a reply, address replies to a
+  shared inbox alias and refuse image archives in a source checkout.
+
 ## Unreleased · scoped fallbacks and controlled replay
 
 * Require the primary product and approved group at selection and delivery.

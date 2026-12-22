@@ -28,6 +28,7 @@ configure_images() {
 }
 
 bundle_tag() {
+  [ -f deploy/prebuilt.sha256 ] || stop "This source has no image checksums. Use the installer from the same build or choose --build."
   arch=$(image_platform) || exit 1
   expected=$(awk -v file="family-privacy-linux-$arch.tar" '$2 == file && NF == 2 {n++; sum=$1} END {if (n!=1) exit 1; print sum}' deploy/prebuilt.sha256) || stop "Missing or ambiguous bundle checksum. Use matching source or --build."
   printf '%s\n' "$expected" | grep -Eq '^[a-f0-9]{64}$' || stop "Missing a trusted checksum for this platform."
@@ -45,13 +46,22 @@ import_bundle() {
   configure_images "$tag"
 }
 
+# Verify without another install. This is the v2.6.3 index, pinned by digest.
+COSIGN_IMAGE=gcr.io/projectsigstore/cosign@sha256:4bedb8de1c5c1abd8dea60de704ba449402d238623fa8bb33d2ccaa9beffcbf5
+run_cosign() {
+  if command -v cosign >/dev/null 2>&1; then
+    cosign "$@"
+  else
+    docker run --rm --cap-drop ALL --security-opt no-new-privileges "$COSIGN_IMAGE" "$@"
+  fi
+}
+
 release_value() {
   awk -v key="$1" '$1 == key && NF == 2 {n++; value=$2} END {if (n!=1) exit 1; print value}' deploy/images.lock
 }
 
 fetch_release() {
   [ -f deploy/images.lock ] || stop "No release lock in this checkout. Use --build or --images FILE."
-  command -v cosign >/dev/null 2>&1 || stop "Install Cosign to verify release images or choose --build."
   version=$(release_value version) || stop "Invalid release version."
   revision=$(release_value source) || stop "Missing release source."
   printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || stop "Expected a versioned release."
@@ -66,7 +76,7 @@ fetch_release() {
     digest=$(release_value "$part") || stop "Incomplete release lock."
     printf '%s\n' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || stop "Expected a release digest."
     if [ "$part" = runtime ]; then image="$repo@$digest"; else image="$repo-$part@$digest"; fi
-    cosign verify --certificate-identity "$identity" \
+    run_cosign verify --certificate-identity "$identity" \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
       -a "git_sha=$revision" -a "component=$part" "$image" >/dev/null || stop "Image signature did not verify."
     set -- "$@" "$image"

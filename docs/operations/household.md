@@ -103,7 +103,8 @@ Each adult selects **Use a shared household inbox** when connecting mail.
 Use a different alias for each person, such as `house+one@example.org` and
 `house+two@example.org`. Both log in to the provider as `house@example.org`.
 Each profile stores its connection separately. A reply needs the exact
-recipient alias and the matching request reference. Check the inbox manually
+recipient alias and the matching request reference. Letters set Reply-To to
+the alias, since some providers rewrite the sender to the login address. Check the inbox manually
 for replies that omit either one. Shared inboxes cannot confirm web visits.
 
 ## Record a California DROP filing

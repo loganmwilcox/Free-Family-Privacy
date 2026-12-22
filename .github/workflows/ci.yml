@@ -75,6 +75,19 @@ jobs:
           docker compose run --rm -T --no-deps migrate alembic check
           ./tools/backup.sh
           ./tools/doctor.sh
+      - name: Release signatures verify without a host Cosign
+        run: |
+          . ./tools/images.sh
+          if command -v cosign; then echo "This must exercise the container" >&2; exit 1; fi
+          verify() {
+            run_cosign verify --certificate-identity "$1" \
+              --certificate-oidc-issuer https://accounts.google.com \
+              gcr.io/distroless/static-debian12@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+          }
+          verify keyless@distroless.iam.gserviceaccount.com >/dev/null
+          if verify someone-else@example.com >/dev/null 2>&1; then
+            echo "Accepted the wrong signer" >&2; exit 1
+          fi
       - name: API and scheduler stay offline
         run: |
           try='import socket; socket.create_connection(("1.1.1.1", 443), 5)'

@@ -62,6 +62,8 @@ browser step. Revocation must disable the linked approval and stop only its
 own visits. Preserve uncertain deliveries. Already transmitted data cannot
 be recalled. Delete authority on recovery, reset or withdrawal. Never make
 a checklist, administrator role or dependent record confer sending power.
+Redact the representative's name before a model sees a reply, including
+after revocation. They are another adult and have not opted in.
 
 ### Shared inboxes
 
@@ -73,7 +75,7 @@ both the exact recipient and one known per-person reference on the header
 and before parsing a body. Do not infer a match by sender domain, run web
 confirmations or forward uncorrelated text to a model. Keep credentials and
 authorization separate for each profile. Providers may reject or rewrite
-aliases. Treat missing references as unmatched.
+aliases. Set Reply-To to the alias. Treat missing references as unmatched.
 
 ### Release images
 
@@ -87,7 +89,11 @@ context. Keep credentials, household data and build trust roots outside the
 resulting images. Publish only through a trusted versioned release workflow,
 using immutable multi-platform indexes, signed build provenance and software
 bills of materials. Pin all three indexes as a unit and reject stale, partial
-or untrusted selections before starting migration. Keep rollback and source
+or untrusted selections before starting migration. Never commit archive
+checksums, because later source would accept an older image. Verify with a
+digest-pinned Cosign container when the host has none. Publish a release page
+only after all three images are anonymously readable, from a separate job
+holding the only repository write permission. Keep rollback and source
 builds available. Never give the renderer network access or mount the Docker
 socket into the application.
 

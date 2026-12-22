@@ -79,3 +79,36 @@ jobs:
             ${{ runner.temp }}/family-privacy-release.tar.gz
             deploy/images.lock
           if-no-files-found: error
+
+  publish:
+    name: Publish the installer once anyone can pull its images
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Fetch the tested installer from this run
+        run: gh run download "$GITHUB_RUN_ID" --name "family-privacy-$GITHUB_REF_NAME" --dir release
+      - name: Require anonymous access to all three pinned images
+        shell: bash
+        run: |
+          set -euo pipefail
+          lock=$(find release -name images.lock)
+          for part in runtime renderer relay; do
+            repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+            if [[ "$part" != runtime ]]; then repo="$repo-$part"; fi
+            digest=$(awk -v key="$part" '$1 == key {print $2}' "$lock")
+            if ! docker manifest inspect "$repo@$digest" >/dev/null; then
+              echo "::error::Make the $repo package public in its GitHub settings, then re-run this job."
+              exit 1
+            fi
+          done
+      - name: Attach the installer to the release
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            "$(find release -name family-privacy-release.tar.gz)"

@@ -866,6 +866,8 @@ def claim(profile_id: str, at: int) -> dict | None:
                     continue
                 if not reminder and ("mandate_id" in plan or "mandate_id" in original):
                     original["mandate_id"] = plan.get("mandate_id")
+                    # Kept with the request, so late replies stay redacted after revocation.
+                    original["agent_name"] = plan["agent"]["name"] if plan.get("agent") else None
                     row.encrypted = seal(original, row.context)
                 agent = plan.get("agent")
                 person = agent["name"] if agent else autopilot.full_name(fields)
@@ -889,6 +891,9 @@ def claim(profile_id: str, at: int) -> dict | None:
                     ),
                     None if reminder else row.id,
                 )
+                if autopilot.mailbox_settings(box).get("shared_login"):
+                    # A provider may rewrite From to the login. Replies still need the alias.
+                    message["Reply-To"] = sender
                 if reminder:
                     parent = f"<fp.{row.id}@{sender.rpartition('@')[2]}>"
                     message["In-Reply-To"] = message["References"] = parent
@@ -1088,6 +1093,17 @@ def _box(profile_id: str):
             else None
         )
         vault_fields = identifiers(profile) if ai_cfg else None
+        if ai_cfg:
+            # Replies greet the agent, another adult who never opted in to a model.
+            names = {
+                unseal(r.encrypted, r.context).get("agent_name")
+                for r in db.scalars(
+                    select(Outreach).where(
+                        Outreach.profile_id == profile_id, Outreach.claimed_at.is_not(None)
+                    )
+                )
+            }
+            vault_fields += [{"kind": "agent_name", "value": n} for n in sorted(names - {None})]
         return row, autopilot.mailbox_settings(row), known, domains, hosts, ai_cfg, vault_fields
 
 

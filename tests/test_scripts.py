@@ -136,6 +136,7 @@ case "$*" in
   'info --format {{.Architecture}}') echo amd64 ;;
   'image inspect --format {{.Os}}/{{.Architecture}} '*) echo linux/amd64 ;;
   'compose config --services') printf 'api\\nexecutor\\n' ;;
+  *cosign@*component=renderer*) test -z "$BAD_SIGNATURE" ;;
 esac""",
         "cosign": """echo "cosign $*" >> "$LOG"
 case "$*" in
@@ -187,6 +188,13 @@ def test_release_uses_only_three_verified_digest_pins(installation, tmp_path):
         in calls
     )
     assert (tmp_path / ".env").read_text().count("@sha256:") == 3
+    # Docker is the only host requirement, so verification falls back to a pinned container.
+    (tmp_path / "bin/cosign").rename(tmp_path / "bin/unused")
+    code, calls = installation(fail=True)
+    assert code and "docker pull" not in calls and " stop " not in calls
+    code, calls = installation()
+    assert not code and calls.count("projectsigstore/cosign@sha256:") == 3
+    assert calls.rindex(" verify --certificate-identity ") < calls.index("docker pull --quiet")
     path.write_text("\n".join(data[:-1]) + "\n")
     code, calls = installation("--pull")
     assert code and "docker pull" not in calls and " stop " not in calls
@@ -200,6 +208,10 @@ def test_bundle_checksum_and_persistent_local_selection(installation, tmp_path):
 
     archive = tmp_path / "local.tar"
     archive.write_bytes(b"synthetic")
+    # A checkout must never vouch for images built from some other commit.
+    assert not (ROOT / "deploy/prebuilt.sha256").exists()
+    code, calls = installation("--images", archive.name)
+    assert code and "image load" not in calls and " stop " not in calls
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     (tmp_path / "deploy/prebuilt.sha256").write_text(digest + "  family-privacy-linux-amd64.tar\n")
     code, calls = installation("--images", archive.name)

@@ -94,7 +94,7 @@ def agent(command, code_file, site, transcript, issues):
         worker.close()
 
 
-def journey(origin, password, _server, out):
+def journey(origin, password, _server, out, *, six=False):
     from sqlalchemy import select
 
     from app import auth, db, identity
@@ -117,6 +117,15 @@ def journey(origin, password, _server, out):
             issues, transcript = [], []
             count = {"now": 0}
             phases = {}
+            input_seconds = {}
+            active = 0.0
+
+            def interact(action, *args):
+                nonlocal active
+                start = time.monotonic()
+                action(*args)
+                active += time.monotonic() - start
+                count["now"] += 1
 
             def local(route):
                 if route.request.url.startswith(origin + "/"):
@@ -128,19 +137,18 @@ def journey(origin, password, _server, out):
             page.on("pageerror", lambda _: issues.append("Page error"))
 
             def tap(name, root=page):
-                root.get_by_role("button", name=name, exact=True).first.click()
-                count["now"] += 1
+                interact(root.get_by_role("button", name=name, exact=True).first.click)
 
             def tick(locator):
-                locator.check()
-                count["now"] += 1
+                interact(locator.check)
 
             def enter(label, value):
-                page.get_by_label(label, exact=True).fill(value)
-                count["now"] += 1
+                interact(page.get_by_label(label, exact=True).fill, value)
 
             def phase(name):
+                nonlocal active
                 phases[name], count["now"] = count["now"], 0
+                input_seconds[name], active = round(active, 2), 0.0
 
             def check(name):
                 page.evaluate(AXE.read_text())
@@ -181,6 +189,9 @@ def journey(origin, password, _server, out):
             searchable = [r["broker_id"] for r in routes if r["purpose"] == "discovery"]
             forms = {r["broker_id"]: r for r in routes if r["purpose"] == "removal"}
             targets = [b for b in searchable if b in forms and None not in forms[b]["needs"]]
+            if six:
+                targets = [b for b in targets if b != "thatsthem"]
+                assert len(targets) == 6
             assert len(targets) >= 5, targets
             for bid in targets:
                 fields = "".join(
@@ -204,24 +215,20 @@ def journey(origin, password, _server, out):
                 """Everything the adult does to hand over one list."""
                 page.goto(origin + "/#action-center")
                 page.reload()
-                page.get_by_text("Set up browser tasks", exact=True).click()
-                page.get_by_label("Who does the work").select_option("agent")
-                count["now"] += 2
+                interact(page.get_by_text("Set up browser tasks", exact=True).click)
+                interact(page.get_by_label("Who does the work").select_option, "agent")
                 what = page.get_by_label("What to do")
                 expect(page.get_by_role("group", name="Ready now")).to_be_visible()
                 if what.count() and what.input_value() != purpose:
-                    what.select_option(purpose)
-                    count["now"] += 1
+                    interact(what.select_option, purpose)
                 sites = page.get_by_role("group", name="Ready now").get_by_role("checkbox")
                 expect(sites.first).to_be_checked()
                 if only:
                     for box in sites.all():
                         if box.input_value() not in only:
-                            box.uncheck()
-                            count["now"] += 1
+                            interact(box.uncheck)
                 if bounded:
-                    page.get_by_label("Approval").select_option("bounded")
-                    count["now"] += 1
+                    interact(page.get_by_label("Approval").select_option, "bounded")
                 check("agent-setup-" + purpose)
                 tap("Review session")
                 enter("Current password", password)
@@ -261,10 +268,9 @@ def journey(origin, password, _server, out):
                     .json()).brokers.find(b => b.id === bid).name""",
                     [pid, bid],
                 )
-                page.get_by_placeholder("Search by broker").fill(name)
-                page.get_by_role("button", name=name).first.click()
+                interact(page.get_by_placeholder("Search by broker").fill, name)
+                interact(page.get_by_role("button", name=name).first.click)
                 modal = page.get_by_role("dialog")
-                count["now"] += 2  # Find the case, open the listing.
                 for label in ("Email", "Birth year"):
                     tick(modal.get_by_label(label + " ·", exact=False).first)
                 tick(modal.get_by_label("I looked at this page", exact=False).first)
@@ -309,14 +315,26 @@ def journey(origin, password, _server, out):
             assert not issues, issues
             assert page.evaluate("sessionStorage.length") == 0
             browser.close()
-            print(json.dumps({"sites": len(targets), "human_actions": phases}))
+            print(
+                json.dumps(
+                    {
+                        "sites": len(targets),
+                        "human_actions": phases,
+                        "scripted_input_seconds": input_seconds,
+                    }
+                )
+            )
 
 
 if __name__ == "__main__":
+    from functools import partial
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--six-sites", action="store_true")
+    args = parser.parse_args()
     started = time.monotonic()
-    run(parser.parse_args().out, journey, FP_AGENTS="true", FP_AGENT_FORMS="true")
+    run(args.out, partial(journey, six=args.six_sites), FP_AGENTS="true", FP_AGENT_FORMS="true")
     print(
         f"Passed agent discovery, confirmation, approval and batch in {time.monotonic() - started:.0f} s"
     )

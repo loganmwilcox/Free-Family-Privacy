@@ -106,7 +106,7 @@ class Start(Plan):
 
 
 class Step(Input):
-    action: Literal["claim", "field", "admit", "candidate", "result"]
+    action: Literal["claim", "field", "admit", "search", "candidate", "result"]
     grant_id: str = Field(default="", max_length=36)
     task_id: str = Field(default="", max_length=36)
     proof: str = Field(default="", max_length=64)
@@ -176,13 +176,12 @@ def destinations():
             scope=[key, *site["covers"]],
         )
         rows.append(dict(base, purpose="research"))
-        if settings.agent_forms and key != "spokeo" and ops.broker(key).get("local_discovery"):
+        if settings.agent_forms and ops.broker(key).get("local_discovery"):
             host = ops.broker(key)["domains"][0]
             rows.append(dict(base, purpose="discovery", destination=f"https://{host}/"))
         if (
             spec["health"] == "archived_form"
             and "email" in spec["fields"]
-            and key != "spokeo"
             and not site["covers"]
         ):
             needs = [FORM_FIELDS.get(f) for f in spec["fields"]]
@@ -827,6 +826,7 @@ def _candidate(db, p, t, d, url, at):
     from app.discovery import queue_review
     from app.workflows.exports import _PRIVATE_PATHS
 
+    require(d.get("search_started"))
     found = d.setdefault("found", [])
     require(d["purpose"] == "discovery" and set(d["released"]) == set(d["fields"]))
     require(len(found) < CANDIDATES, "Enough candidates. Record the result.")
@@ -945,7 +945,19 @@ def run(db, key, step, *, owner=None, session_id=None):
             require(w.state == "leased" or (w.state == "waiting" and step.action == "admit"))
             fields = _current(db, p, meta, d)
             require(g.expires > now() and w.lease_until > now())
-            if step.action == "field":
+            if step.action == "search":
+                # Keep the lead-reporting lease. This is never a removal admission.
+                require(
+                    not settings.demo
+                    and meta["method"] in AGENT
+                    and "confined" in meta["capabilities"]
+                    and d["purpose"] == "discovery"
+                    and not d.get("search_started")
+                    and set(d["released"]) == set(fields)
+                )
+                d["search_started"] = True
+                result = _packet(db, g, t, w, d, "leased", w.lease_until, search_allowed=True)
+            elif step.action == "field":
                 require(
                     meta["method"] in AGENT
                     and (

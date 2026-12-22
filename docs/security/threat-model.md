@@ -184,5 +184,9 @@ the IDs of the adult's own saved details. It runs the ordinary matcher and refus
 a confirmed match. The adult's statement is recorded as an owner observation.
 
 **Bounds.** 120 calls a minute, 40 refused steps, five leads per site, 30 minutes and 16 sites.
-Failed calls count. Spokeo is not offered for agent search because its reviewed instructions need a
-person. A listing search sends the adult's name, city and state to a site that may not hold them.
+Failed calls count. A search can disclose name and location even to a site with no existing record.
+The confined worker must obtain a fresh, one-use search admission after filling and immediately
+before reopening the network. Recheck the live session, grant, task lease, stops, profile and route.
+A refusal discards the page. The search stays leased for reporting leads and cannot authorize a
+removal. A stop after dispatch cannot recall what was already sent. Upgrade the worker and API
+together. Spokeo follows the standard discovery checks. Shared routes stay out of form submission.

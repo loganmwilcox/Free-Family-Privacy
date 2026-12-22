@@ -10,7 +10,7 @@ All results use invented people, generated credentials, local mail servers and l
 | --- | --- |
 | **Works, shown locally** | Guided setup and email pilot. Recurring mail with one reminder. Reply sorting. Monitoring, rechecks and return alerts. Listing confirmation. Agent sessions with approval, scope, revocation, resume and exceptions. Separate adults. Reports, digests, encrypted backup and restore |
 | **Only assisted** | CAPTCHAs, logins, payments and new terms. Emailed confirmation links. ThatsThem and any site without a reviewed form. Search engines and custom websites. Proof of removal, which rests on the adult's own checks |
-| **Demonstrated on fictional sites only** | Agent search of 11 sites. Agent removal through 6 reviewed forms. Browser helper extension |
+| **Demonstrated on fictional sites only** | Agent search originally covered 11 sites. Spokeo adds a twelfth search through the same checks. Agent removal through 6 reviewed forms. Browser helper extension |
 | **Agent clients actually connected** | MCP SDK (full batch by script), MCP Inspector, Claude Code and Gemini CLI (connection only). No model has completed a task |
 | **Not supported** | ChatGPT and other hosted apps. Any external request for a dependent. Automatic use of confirmation links |
 | **Unproven with real services** | Every broker form and mailbox. Delivery, reply accuracy and removal rates. Whether sites accept a private browser at all. Whether a model matches fields reliably |
@@ -54,7 +54,7 @@ Run on 2026-12-22 on the final code unless noted.
 
 | Area | Result |
 | --- | --- |
-| Regression suite | 652 passed, 4 third-party deprecation warnings |
+| Regression suite | 652 passed before the discovery revocation follow-up. See PR #5 CI for the final count |
 | Hostile agents and pages | Included above. Other adults, tasks, fields and addresses. Replayed and stolen codes. Forged results, false removal, prompt injection, redirects, local network, extra and duplicate requests, revocation between typing and sending, crash at each stage |
 | Agent journey on a phone screen | Passed in 127 seconds, with automated accessibility checks |
 | Household in containers | Passed. Two adults over private HTTPS on PostgreSQL. Agent search, confirmation and one approved removal over the real Docker pipe, with the browser's own sandbox on, as a non-root user |

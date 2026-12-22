@@ -81,7 +81,8 @@ Field names come from archived copies of each form, read in 2026. A live page ca
 | ClustrMaps | Yes | Email | Later steps |
 | ThatsThem | Yes | Street address and phone as well | Always. The app never gives an agent those details |
 | Whitepages, Intelius, BeenVerified, MyLife | Yes | No reviewed form | Removal by the owner |
-| Spokeo, TruePeopleSearch, FamilyTreeNow and all others | No | None for an agent | Email route or the owner |
+| Spokeo | Yes | Shared route excluded from submission | Check each listing and its confirmation separately |
+| TruePeopleSearch, FamilyTreeNow and all others | No | None for an agent | Email route or the owner |
 
 See [comparing a saved file](adapter-development.md#compare-a-saved-file) for supported structures, identity requirements and the limits of a positive or empty result.
 

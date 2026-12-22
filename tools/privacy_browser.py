@@ -616,6 +616,12 @@ class Worker:
 
         discovery = self.task["purpose"] == "discovery"
         start = self.page.url
+        if discovery and not self.task["synthetic"]:
+            # Consent may have changed while the filled page was offline.
+            self.packet = self._ask("search")
+            if self.packet.get("search_allowed") is not True:
+                self._drop()
+                raise Refused("Search was not authorized.")
         self.gate.open(() if self.task["synthetic"] else self.hosts)
         self.frozen, self.armed = False, True
         try:

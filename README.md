@@ -274,7 +274,7 @@ Yes, some will not have a record of you. That is true of any removal service tha
 <details>
 <summary><b>Why can't it submit the web forms for me?</b></summary>
 <br>
-Most of those sites use a CAPTCHA to block automation, and several forbid it in their terms. The app takes you to the right page and reminds you when to check again. The optional [browser helper](extension/README.md) can fill one approved email on eligible pages. You solve the CAPTCHA and submit. If you use an AI agent, it can try the sites that allow it and hand the rest back to you. See [browser tasks](docs/operations/browser-tasks.md).
+Most of those sites use a CAPTCHA to block automation, and several forbid it in their terms. The app takes you to the right page and reminds you when to check again. The optional [browser helper](extension/README.md) can fill one approved email on eligible pages. You solve the CAPTCHA and submit. If you use an AI agent, it can try reviewed forms and hand individual challenges back to you. See [browser tasks](docs/operations/browser-tasks.md).
 </details>
 
 <details>

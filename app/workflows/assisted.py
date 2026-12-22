@@ -49,7 +49,7 @@ ADAPTERS = {
     "spokeo": Adapter(
         "per-listing opt-out",
         ("listing URL", "email"),
-        "Confirm by email for each distinct URL. Never automate the form.",
+        "Confirm each distinct listing URL by email. Review related brands separately.",
         health="archived_form",
     ),
     "truepeoplesearch": Adapter(

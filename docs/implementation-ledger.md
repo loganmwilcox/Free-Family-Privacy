@@ -18,8 +18,9 @@ What works today, how it was shown, and what is missing. Current for the 0.5.0 r
 | Guided setup, saved letter choices, first monitoring schedule and single-round pilot | Local mobile browser, TLS mail fixtures | External account setup and human decision time unmeasured |
 | Daily and weekly count digests, local quiet hours, optional urgent override | Local mobile and courier tests | No delivery guarantees or live provider checks |
 | Shared task leases and priority, manual and mail overlap holds, recovery and reconciliation | Local API, concurrent claims and restart drills | Native mail and scheduler retain their specialized intent and lease records |
-| A personal agent searches 11 sites, and fills and sends 6 reviewed removal forms, through a browser that hides the values | Local TLS sites, PostgreSQL, real Docker pipe, sandboxed Chromium | Off by default. No real site and no real model. CAPTCHAs, logins and new terms return to the adult |
+| A personal agent can search 12 sites, and fills and sends 6 reviewed removal forms, through a browser that hides the values | Local TLS sites, PostgreSQL, real Docker pipe, sandboxed Chromium | Off by default. No real site and no real model. CAPTCHAs, logins and new terms return to the adult |
 | Approval per request until two have arrived, then approval per list | Local | Relies on the adult's honest answer |
+| Recheck discovery permission after filling, before network access | Local regression suite | A request already sent cannot be recalled |
 | Resume after an agent crash or restart, within the original time limit | Local | An interrupted submission needs the adult |
 | Agent clients: MCP SDK ran a batch, Claude Code and Gemini CLI connected | Local, no model run | ChatGPT and hosted apps are not supported. Codex CLI connection untested |
 | Confirm a lead by ticking saved details | Local mobile browser | The adult can be mistaken |

@@ -6,7 +6,7 @@ The app can take an approved listing through a script-free browser form, a
 correlated email link and dated observations on controlled services. All
 identities were fictional. No live broker, provider, model or household took
 part. No deployment or application release occurred. There is no real-world success
-rate. The new browser is disabled and its release workflow index is empty.
+rate. At the PR #6 merge the browser was disabled and its release workflow index was empty. See the [subsequent packaging and inspection work](operations/reviewed-removals.md) for the current state.
 
 - [Run the demonstration, recover interrupted work and plan a later authorized pilot](operations/reviewed-removals.md)
 - [Use or rebuild the offline planner](operations/planner.md)
@@ -329,7 +329,7 @@ Two earlier supervised arrivals are excluded. The clock is advanced and the
 human check is a page swap. The runs show dispatch, budgets, fencing and
 recovery. They show no broker compatibility, matching or deletion.
 
-**What a household can use today.** The standalone planner, its preview in the
+**At the PR #6 merge.** The standalone planner, its preview in the
 app and the backlog report. The built-in browser cannot run. Its rule index is
 empty, no Compose service starts it, and the image omits `tools/` and Chromium,
 so `app.executor` does not import there. The coordinated mode would start that

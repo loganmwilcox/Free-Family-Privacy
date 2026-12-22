@@ -88,8 +88,8 @@ Load it explicitly using `docker compose -f compose.yaml -f .private/catalog.ove
 ## Post-0.5 branch
 
 Back up 0.5.0 before upgrading. Migration `f503c0de0001` adds browser
-continuations. Leave `FP_BUILTIN` unset. There are no qualified built-in
-workflows and no deployed browser service in Compose. Upgrade the private
+continuations. Leave `FP_BUILTIN=false` and the separate `reviewed`
+Compose profile off. There are no qualified automatic submissions. Upgrade the private
 agent launcher with the API. On restrictive development checkouts ensure
 the container users can read the public deployment scripts and Nginx
 configuration. Never broaden private key or backup permissions.

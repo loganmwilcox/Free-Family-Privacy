@@ -140,7 +140,7 @@ Run the full suite on a stable working tree. Use a separate checkout of
 After the frontend build also run the following local checks.
 
 ```sh
-.venv/bin/python -m pytest -q -s tests/test_reviewed.py tests/test_reviewed_recovery.py
+.venv/bin/python -m pytest -q -s tests/test_reviewed.py tests/test_reviewed_recovery.py tests/test_reviewed_stack.py
 .venv/bin/python web/tests/planner.py
 .venv/bin/python -m tools.build_planner
 .venv/bin/python -m app.registry --backlog
@@ -162,3 +162,12 @@ an intercepted local test tab. Keep the browser test switch isolated.
 ```sh
 .venv/bin/pytest -q -s tests/test_reviewed.py -k 'twenty or manifest or mobile or check or parent'
 ```
+
+Also [verify the packaged renderer](../operations/reviewed-removals.md#verify-the-packaged-renderer)
+on a clean synthetic installation. The test must exercise the production
+sandbox, dispatcher and renderer sockets. The dispatcher supplies the
+synthetic page directly. No real host or personal data is needed. Check
+that the renderer sees only loopback and has no credentials. Removing the
+renderer must cause a refusal without a local browser launch. Test both the
+default setup and the optional profile before changing a database. In either
+case setup stops any running reviewed services before migration.

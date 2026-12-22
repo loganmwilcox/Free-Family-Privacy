@@ -3,6 +3,7 @@ import { problem, profileBlocked, request, timestamp, title, useHousehold } from
 import { Check, Choice, Note, Panel, Pill } from "./ui";
 
 type Route = {
+  inspection?: boolean;
   verify?: string;
   status_url?: string;
   status_limit?: number;
@@ -82,6 +83,7 @@ type Status = {
   tasks: Task[];
 };
 type Option = {
+  inspection?: boolean;
   follow_link?: boolean;
   monitor?: boolean;
   broker_id: string;
@@ -118,6 +120,8 @@ const skills = [
   "confined",
 ];
 const next: Record<string, string> = {
+  owner_submission_required:
+    "The form matches the archived review. Open the site yourself to enter the listing URL and email, then check your inbox. No details were sent.",
   human_required:
     "The site wants a person, often for a CAPTCHA. Open the page and finish it yourself.",
   check_unconfirmed:
@@ -172,7 +176,8 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
   const [review, setReview] = useState<{ plan: Plan; preview: Preview }>();
   const method = worker === "agent" ? (hosted ? "hosted" : "local") : worker;
   const agent = worker === "agent";
-  const builtin = worker === "builtin";
+  const coordinated = worker === "coordinated";
+  const builtin = worker === "builtin" || coordinated;
   const id = data.profile.id;
   const version = data.profile.policy_version;
   useEffect(() => {
@@ -199,7 +204,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
   const ready = routes.filter((o) => o.ready);
   const waiting = routes.filter((o) => !o.ready);
   const earned = data.demo || status.accepted >= status.graduate;
-  const largePlan = builtin && earned && chosen === "removal";
+  const largePlan = !coordinated && builtin && earned && chosen === "removal";
   const blocked = busy || profileBlocked(data);
   if (review) {
     const { plan, preview } = review;
@@ -258,11 +263,13 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
         )}
         <p>
           {plan.audience} · {plan.minutes} minutes ·{" "}
-          {plan.targets[0].purpose !== "removal"
-            ? "No requests sent"
-            : plan.mode === "bounded"
-              ? "Sends this whole list without asking again"
-              : "Asks you before each request"}
+          {preview.targets.every((t) => t.inspection)
+            ? "Checks the public form only"
+            : plan.targets[0].purpose !== "removal"
+              ? "No requests sent"
+              : plan.mode === "bounded"
+                ? "Sends this whole list without asking again"
+                : "Asks you before each request"}
         </p>
         {same ? (
           <div className="inset">
@@ -290,6 +297,12 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
               </strong>
               <p className="browser-url">{t.destination}</p>
               {disclosure(t.disclosure)}
+              {t.inspection && (
+                <p>
+                  The worker checks the public form. The site sees the network address. You enter
+                  the listing and email on the site and submit it yourself.
+                </p>
+              )}
               {t.submit && (
                 <>
                   <p className="browser-url">
@@ -367,11 +380,12 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             method,
             mode: review ? "review" : String(f.get("mode") || "supervised"),
             profile_id: id,
-            audience: agent
-              ? String(f.get("audience"))
-              : builtin
-                ? "built-in-worker"
-                : "personal-browser",
+            audience:
+              agent || coordinated
+                ? String(f.get("audience"))
+                : builtin
+                  ? "built-in-worker"
+                  : "personal-browser",
             targets: f.getAll("site").map((broker_id) => ({
               broker_id: String(broker_id),
               purpose: chosen,
@@ -400,6 +414,9 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
           Who does the work
           <Choice value={worker} onChange={(e) => setWorker(e.target.value)}>
             {status.builtin && <option value="builtin">Built-in browser · no AI needed</option>}
+            {status.builtin && status.agents && status.forms && (
+              <option value="coordinated">Built-in browser with a status-only agent</option>
+            )}
             <option value="helper">Me, with an optional form helper</option>
             {status.agents && <option value="agent">My AI agent, in a private browser</option>}
             {status.agents && <option value="handoff">Copy instructions for an assistant</option>}
@@ -410,6 +427,24 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             Agent access is off. The person who runs this server can turn it on. You can still work
             through sites yourself.
           </p>
+        )}
+        {coordinated && (
+          <>
+            <Note>
+              The agent can advance the approved list and see a status. It cannot read the page or
+              your details.
+            </Note>
+            <label>
+              Name for this agent
+              <input
+                name="audience"
+                required
+                maxLength={48}
+                defaultValue="my-agent"
+                pattern="[A-Za-z0-9][A-Za-z0-9._\-]*"
+              />
+            </label>
+          </>
         )}
         {agent && (
           <>
@@ -450,7 +485,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             </Choice>
           </label>
         )}
-        {(agent || builtin) && chosen === "removal" && (
+        {(agent || builtin) && chosen === "removal" && !ready.every((r) => r.inspection) && (
           <>
             <label>
               Approval
@@ -492,6 +527,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
               defaultChecked={chosen !== "research" && i < (largePlan ? 32 : 16)}
             >
               {brokerName(r.broker_id)}
+              {r.inspection && " · Check form only, submit yourself"}
             </Check>
           ))}
           {options && !ready.length && <p>Nothing is ready for this yet.</p>}
@@ -827,18 +863,27 @@ export function BrowserTasks() {
                     <code>bash tools/agent.sh connect</code>
                   </li>
                   <li>Paste this one-time code there. Keep it out of chats.</li>
+                  {session.method === "coordinated" && (
+                    <li>
+                      Use <code>bash tools/agent.sh coordinated</code> as the local MCP command.
+                    </li>
+                  )}
                   <li>Ask your agent to “work through my Family Privacy tasks”.</li>
                 </ol>
                 <pre className="source">{token}</pre>
                 <button onClick={() => setToken("")}>Hide code</button>
               </div>
             )}
-            {!native && !manual && session.current && session.paired && (
-              <p>
-                If the agent restarts, it picks up again by itself until the session ends. Keep this
-                window signed in.
-              </p>
-            )}
+            {!native &&
+              !manual &&
+              session.method !== "coordinated" &&
+              session.current &&
+              session.paired && (
+                <p>
+                  If the agent restarts, it picks up again by itself until the session ends. Keep
+                  this window signed in.
+                </p>
+              )}
             {session.current && !native && !manual && (queued || active) && (
               <details className="operations">
                 <summary>Replace a lost connection</summary>

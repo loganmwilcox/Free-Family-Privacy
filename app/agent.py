@@ -180,7 +180,8 @@ class Pipe:
                         self.browser = PrivateBrowser(Dispatcher(key=self.key))
                     status = self.browser.advance()
                 except Refused:
-                    self.browser.close()
+                    if self.browser:
+                        self.browser.close()
                     self.browser = None
                     raise HTTPException(409, "Executor unavailable") from None
                 return {
@@ -267,6 +268,15 @@ def main():
     if not settings.agents or not token or not audience:
         raise SystemExit("Operational access unavailable")
     settings.validate()
+    # A misplaced pairing code must not widen the bridge or consume the code.
+    coordinated = sys.argv[1:] == ["--coordinated"]
+    try:
+        with db.Sessions.begin() as session:
+            work.require(
+                (work.peek(session, token, audience)["method"] == "coordinated") == coordinated
+            )
+    except HTTPException:
+        raise SystemExit("Operational access unavailable") from None
     serve(
         sys.stdin.buffer,
         sys.stdout,

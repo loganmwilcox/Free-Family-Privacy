@@ -394,10 +394,6 @@ def test_waiting_adult_delays_no_one_else(controlled, home, site, neighbour, mon
     assert courier.poll_removals(home.profile.id) == 1
     site.seen.clear()
     start(BROKERS[1:2])
-    port = site.resolve("controlled.test")[0][1]
-    monkeypatch.setattr(
-        executor.PrivateBrowser, "_entrypoint", lambda _: ["tests.reviewed_pipe", str(port)]
-    )
     log = []
 
     def idle(_):

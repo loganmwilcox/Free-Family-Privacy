@@ -61,13 +61,24 @@ else
   say "Building. The first time takes a few minutes."
   docker compose build api
 fi
+# Keep the opt-in renderer and network relay at the same revision as the dispatcher.
+services=$(docker compose config --services)
+if printf '%s\n' "$services" | grep -qx executor; then
+  if [ -n "${FP_BUILD_CA:-}" ]; then
+    docker build --secret "id=build_ca,src=$FP_BUILD_CA" --target renderer \
+      -t "family-privacy-renderer:$(sed -n 's/^FP_TAG=//p' .env)" .
+    docker compose build relay
+  else
+    docker compose build renderer relay
+  fi
+fi
 # Runs in the image, so the host needs Docker and nothing else.
 docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/host" \
   "family-privacy:$(sed -n 's/^FP_TAG=//p' .env)" python -m app.bootstrap --directory /host/.private
 
 say "Starting"
 # Nothing may write or send while the database changes shape.
-docker compose --profile autopilot stop courier worker api
+docker compose --profile autopilot --profile reviewed stop executor renderer relay courier worker api
 docker compose up -d --wait --no-build
 
 if [ "$account" = yes ] && ! docker compose exec -T api python -m app.cli has-users; then

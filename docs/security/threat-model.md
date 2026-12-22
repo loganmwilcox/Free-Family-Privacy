@@ -193,7 +193,7 @@ together. Spokeo follows the standard discovery checks. Shared routes stay out o
 
 ## Post-0.5 controlled removal work (design before implementation)
 
-A distinct operator switch and a code-reviewed workflow index (empty in the release)
+A distinct operator switch and a code-reviewed workflow index
 gate the built-in executor. Never derive an executable rule from the catalog, a
 model, page content or an inbox. The household approval names the exact listing,
 disclosures and endpoints. Bind a separately selected removal confirmation and
@@ -270,7 +270,7 @@ An additional product requires both a compiled, current reviewed rule and
 an exact single-product route from the checksummed guided list. Reject
 shared endpoints, sibling scope, ambiguous hosts and mismatched paths.
 No other client acquires a capability from this lookup. The same resolver
-must still agree before any continuation. The release index remains empty.
+must still agree before any continuation. An inspection rule confers no submission authority.
 
 ### Late results and passive notices
 
@@ -301,3 +301,39 @@ checks continue. When a changed policy, rule or mailbox ends a follow-up, leave
 the adult a task. An explicit stop leaves none. Match confirmation mail
 from the moment of admission, with five minutes of clock tolerance. The exact
 reference, recipient, sender and provider verdict still bind it.
+
+### Isolated reviewed worker and inspection-only forms
+
+The optional reviewed stack adds an offline dispatcher, a networkless Chromium
+container and a separate HTTPS relay. Keep it outside the default profiles.
+Only the dispatcher holds the database credentials and vault key in this stack.
+Run the coordinated stdio bridge there too. The API and scheduler have neither
+browser sockets nor external routes. Never start a browser as a fallback.
+
+Use separate project-private Unix sockets. The dispatcher mounts each read-only,
+checks the service UID and limits message size, time and transitions. Neither
+service mounts the other's socket. Give Chromium its own non-root UID, PID and
+network namespaces, no capabilities, secrets, host mounts or Docker socket.
+Keep its sandbox on. Bound concurrent interpreters and discard each session
+on disconnect. A compromised interpreter could misreport observations or abuse
+an assigned task. Never let it name a network destination, add a field, change
+a value, repeat an admission or turn a result into proof of deletion.
+
+Only the dispatcher can ask the relay for a document. Derive one GET from
+a committed claim or follow-up and one POST from a current admission and
+the exact released fields. Check the intercepted form body before transmission.
+No automatic redirects, cookies, page headers, subresources or script execution.
+Resolve public addresses at connection time, pin the socket and verify TLS
+against the approved hostname. Limit responses to bounded HTML. Enforce a
+restrictive content policy before parsing. Read text the browser collapses on its
+own, such as closed details, dialogs and popovers. Refuse a connection at once when
+the renderer is full, so one household member cannot hold up another. Inert scripts and styles may accompany
+a static form. Hidden terms, extra fields and active dependencies must fail
+closed. Keep logs free of URLs, values, tokens, page contents and errors.
+
+An archived form can support an inspection-only rule. Require a dated review,
+exact product and destination, signed owner approval and ordinary stops. Explain
+that loading a page reveals the network address. Permit only a public GET.
+Compare the documented controls and return the task to its owner. Never release
+a field, reuse a site token, approve a POST or create follow-ups under this rule.
+Promotion requires a separate reviewed contract and evidence of its receipt.

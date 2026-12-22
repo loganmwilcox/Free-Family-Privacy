@@ -4,13 +4,75 @@
 built-in workflow ships enabled for a household. No real broker or mail provider
 was contacted. The existing owner helper and personal-agent trial remain separate.
 
-## Walkthrough
+## What ships
+
+The optional `reviewed` Compose profile contains one **inspection-only**
+PeopleFinders rule. On 22 December 2026 we replayed the
+[18 December archived form](https://web.archive.org/web/20261218005658/https://www.peoplefinders.com/opt-out)
+offline. Its form lives inside a Vue template. It asks for a profile URL and
+email and has a hidden request verification token. The site's example URL
+contains identifying query parameters. Keep those on the provider's site.
+The archive provides no evidence of a successful POST, receipt format,
+confirmation sender or deletion. No site has automatic submission approval.
+
+An owner can approve a public page check for a confirmed listing. The signed
+preview shows no identity fields. The site would see the network address.
+A matching form returns **Owner submission required** in **Needs you**.
+The owner opens the public link separately, checks the current instructions,
+enters the details and handles verification privately. Changed forms and
+access challenges also stay with the owner. No token is copied into the app.
+This rule cannot authorize a field, POST, mail link or monitoring visit.
+
+The dispatcher in `executor` holds the application credentials on the private
+network. The `renderer` service runs sandboxed Chromium as UID 11001 with no
+network interfaces except loopback. The `relay` service runs as UID 11002
+on its own outbound network. Neither mounts credentials. The dispatcher
+connects through separate read-only socket volumes and checks the peer IDs.
+It rechecks the current grant or follow-up immediately before releasing a
+request to the relay. The relay resolves public IPs and validates TLS.
+Chromium receives a bounded HTML response with fixed headers. Scripts,
+styles and external resources cannot load. A reviewed form may tolerate
+their presence. A form requiring active JavaScript needs separate review.
+
+The dashboard and scheduler stay offline. A status-only agent uses
+`bash tools/agent.sh coordinated` as its local MCP command after pairing
+with `bash tools/agent.sh connect`. This starts the stdio bridge in
+`executor`. Only `browser_advance` is available. The independent operator
+switches for agents and agent forms still apply. Replacing a lost connection
+requires the owner. The confined personal-agent launcher is a separate mode.
+
+## Verify the packaged renderer
+
+Leave `FP_BUILTIN=false` and keep `reviewed` out of the default profiles.
+Use a disposable synthetic install with its own keys and Docker project.
+Build the application first. These commands use an in-memory page and never
+request a broker URL.
+
+```sh
+docker compose --profile reviewed build renderer relay
+docker compose --profile reviewed up -d --wait --no-build renderer relay
+docker compose --profile reviewed run --rm -T --no-deps executor python - < tests/renderer_smoke.py
+docker compose --profile reviewed stop renderer relay
+```
+
+The host must allow Linux user namespaces with the supplied seccomp profile.
+If Chromium cannot start, leave the feature off. Never disable its sandbox.
+The separate reviewed profile and the application switch are both needed
+for a future commissioned dispatcher. Setup rebuilds the optional images when
+the profile is selected and stops all reviewed services before migration.
+For manual procedures stop `executor` before upgrades,
+restore or rollback. Stop the two isolated services too. Rebuild all three
+images from the same revision before any authorized test. Reconcile admitted
+effects before retrying. Independent review and an authorized pilot remain
+outstanding.
+
+## Controlled submission walkthrough
 
 After installing the pinned development dependencies and building the web client
 as in [validation](../testing/validation.md), run these from the project root.
 
 ```sh
-.venv/bin/python -m pytest -q -s tests/test_reviewed.py tests/test_reviewed_recovery.py
+.venv/bin/python -m pytest -q -s tests/test_reviewed.py tests/test_reviewed_recovery.py tests/test_reviewed_stack.py
 .venv/bin/python -m pytest -q tests/test_agent_browser.py tests/test_browser_tasks.py
 .venv/bin/python -m app.registry --backlog
 ```
@@ -20,8 +82,7 @@ inbox. It turns off Chromium sandboxing and accepts the stand-in HTTPS certifica
 **only in tests**. Host names in test output identify the logical destinations
 of local requests. The benchmark uses bundled entry addresses, invented
 controls, invented response pages and local servers only. Never use
-them as site instructions. The release index in `app/workflows/reviewed.py` is
-empty. Setting `FP_BUILTIN=true` alone does not expose a runnable site.
+them as site instructions. These submission contracts exist only in the test suite.
 
 1. The test adult confirms the original listings. In a configured test build,
    open **Action Center → Handle my removals**. Select the built-in browser and
@@ -37,7 +98,7 @@ empty. Setting `FP_BUILTIN=true` alone does not expose a runnable site.
    and three attempts per site. Keep the approving account signed in. A plan
    cannot add a site or extend its deadline. Stop both groups with **Revoke
    session** or cancel any single unsent task.
-3. Chromium opens a fresh script-free context, closes the gate, binds the
+3. Chromium opens a fresh offline context, binds the
    reviewed controls and waits for admission. A current challenge leaves a task
    under **Needs you** and the other requests proceed. A passive notice about
    terms, AI or automation changes nothing. An agreement, attestation, changed
@@ -62,15 +123,6 @@ empty. Setting `FP_BUILTIN=true` alone does not expose a runnable site.
    in Exposures and the dated observations are separate. Direct checks prove
    nothing about other listings, products or search engines. A return creates
    review work. No resubmission is implied.
-
-The private dispatcher is in `app/executor.py`. Its child runs
-`tools.reviewed_browser` over inherited pipes. Use the test suite to exercise
-this code. It is not packaged as a production Compose browser. The isolated
-test of coordinated operation pairs via `app.agent` and offers only
-`browser_advance` with an empty argument object. A client cannot supply data,
-pick a URL, enter a result or obtain a resume credential from this tool. The
-separately approved local follow-ups run independently. No hosted MCP transport,
-model or third-party client has been qualified for this mode.
 
 ## Recovery drill
 

@@ -34,7 +34,58 @@ x-runtime: &runtime
     migrate:
       condition: service_completed_successfully
   restart: unless-stopped
+x-isolated: &isolated
+  profiles: [reviewed]
+  init: true
+  cap_drop: [ALL]
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=256m"]
+  pids_limit: 128
+  mem_limit: 256m
+  restart: unless-stopped
 services:
+  renderer:
+    <<: *isolated
+    image: family-privacy-renderer:${FP_TAG:-local}
+    build: {context: ., target: renderer}
+    network_mode: none
+    security_opt: ["no-new-privileges:true", "seccomp=./deploy/chromium-seccomp.json"]
+    pids_limit: 512
+    shm_size: 512m
+    mem_limit: 2g
+    volumes: [render_socket:/run/render]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from tools.worker_socket import connect,RENDER; connect(RENDER,11001).close()"]
+      interval: 15s
+      start_interval: 2s
+      start_period: 15s
+  relay:
+    <<: *isolated
+    image: family-privacy-relay:${FP_TAG:-local}
+    build: {context: ., target: relay}
+    networks: [reviewed_egress]
+    volumes: [relay_socket:/run/relay]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from tools.worker_socket import connect,RELAY; connect(RELAY,11002).close()"]
+      interval: 15s
+      start_interval: 2s
+      start_period: 15s
+  executor:
+    <<: *runtime
+    profiles: [reviewed]
+    command: ["python", "-m", "app.executor"]
+    environment:
+      <<: *environment
+      FP_AGENTS: ${FP_AGENTS:-false}
+      FP_AGENT_FORMS: ${FP_AGENT_FORMS:-false}
+    volumes:
+      - render_socket:/run/render:ro
+      - relay_socket:/run/relay:ro
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      renderer: {condition: service_healthy}
+      relay: {condition: service_healthy}
   db:
     image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     entrypoint: ["/bin/sh","/opt/database.sh"]
@@ -112,7 +163,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 4
-  # The only container with an internet route. It reaches your mail provider, plus an AI or alert
+  # The only default household service with outbound internet access. It reaches your mail provider, plus an AI or alert
   # service if an adult turns one on.
   courier:
     <<: *runtime
@@ -136,6 +187,7 @@ services:
     volumes: ["./backups:/archives"]
     command: ["python","-m","app.cli","backup-loop","/archives"]
 networks:
+  reviewed_egress: {}
   ingress: {}
   internet: {}
   frontend:
@@ -144,6 +196,8 @@ networks:
     internal: true
 volumes:
   dbdata:
+  render_socket:
+  relay_socket:
 secrets:
   vault_key:
     file: ${FP_KEYS:-.private}/vault.key

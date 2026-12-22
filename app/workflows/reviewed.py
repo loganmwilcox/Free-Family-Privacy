@@ -1,4 +1,4 @@
-"""Code-reviewed, single-product, script-free POST workflows.
+"""Code-reviewed public inspections and single-product POST workflows.
 
 Version 1 has a fixed graph: open, bind each control once, admit one POST,
 check a receipt. Optional one-use confirmation and dated GETs have separate
@@ -66,6 +66,7 @@ class Workflow(Fixed):
     controls: tuple[Control, ...] = Field(min_length=1, max_length=3)
     submit: Path
     button: Text
+    inert_assets: bool = False
     method: Literal["POST"]
     intent: Literal["suppress_listing"]
     receipt: Text
@@ -134,8 +135,27 @@ class Workflow(Fixed):
         return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
 
 
+class Inspection(Fixed):
+    """A GET-only review has no submit, receipt or follow-up authority."""
+
+    inspection: Literal[True] = True
+    broker: Literal["peoplefinders"] = "peoplefinders"
+    controller: Literal["peoplefinders"] = "peoplefinders"
+    origin: Literal["https://www.peoplefinders.com"] = "https://www.peoplefinders.com"
+    open: Literal["/opt-out"] = "/opt-out"
+    reviewed: date = date(2026, 12, 22)
+    expires: date = date(2027, 6, 18)
+    revision: int = 1
+    source: str = "https://web.archive.org/web/20261218005658/https://www.peoplefinders.com/opt-out"
+    timeout_ms: int = 15000
+
+    @property
+    def digest(self):
+        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
+
+
 # No catalog record, environment flag, or user input can populate this index.
-REVIEWED: dict[str, Workflow] = {}
+REVIEWED: dict[str, Workflow | Inspection] = {"peoplefinders": Inspection()}
 
 
 def current(broker, at):

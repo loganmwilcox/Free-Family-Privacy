@@ -34,6 +34,11 @@ An agent, a site or an administrator can never add a site, a detail, a recipient
 
 ## Optional built-in execution under development
 
+The optional public form check reveals the network address and the selected
+site to the relay and provider. It sends no listing, email, cookies or account
+credentials. The owner completes any request in a separate browser. All
+submission and follow-up examples below use invented sites.
+
 The new controlled executor needs neither a model nor an agent. A paired
 coordinator receives a fixed status only. A separately authorized link lets
 the courier read matching messages in the connected inbox and lets the browser

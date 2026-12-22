@@ -1,6 +1,6 @@
 # Autopilot
 
-Autopilot emails removal requests, reads the replies and repeats. It is the only feature that contacts anyone outside your installation.
+Autopilot emails removal requests, reads the replies and repeats. The isolated courier also handles separately configured AI and alert providers.
 
 ## Turn it on
 
@@ -11,7 +11,11 @@ FP_EMAIL=true
 COMPOSE_PROFILES=autopilot,backup
 ```
 
-Nothing is sent until an adult connects a mailbox and approves a letter in the app.
+Sending a broker request requires an adult to connect a mailbox and approve a letter in the app.
+
+**After upgrading**, review and approve again. Earlier grants do not bind the release's destination fingerprints. The review shows the repeat interval and whether future contacts can join. Future additions default to off. Even with that permission, changed contacts for known brands and changed membership are held. An existing plan cannot validate a replacement mailbox by name alone. An unsent legacy retry requires a current approval for the same destination and brands.
+
+The courier records intent, checks the current approval again after SMTP login and checks before sending message data. A lost acknowledgment, crash after intent or unexpected acceptance code blocks automatic repeats, including overlapping addresses. Check older cycles in **Needs you** and reconcile the original with your sent mailbox before marking it handled. Attempted, resolved and broker-reported counts never establish public absence. Discovery and monitoring tasks cannot enroll an adult in email. See [privacy operations](privacy-operations.md).
 
 ## What happens
 

@@ -17,7 +17,6 @@ Filing shows who published the contact. It does not show that the mailbox works 
 
 ## Catalog
 
-
 Family Privacy includes **648 reconstructed standard candidates** and **303 custom-removal candidates** from the baseline. Another 1,189 current leads and one historical-only lead widen the research queue. Version 0.2.0 added 19 registered brokers that neither directory lists. A separate public policy entry adds Happierleads. These 2,161 records are neither a count of independent controllers nor a measurement of removal success.
 
 ## Use the registry
@@ -27,6 +26,10 @@ Family Privacy includes **648 reconstructed standard candidates** and **303 cust
 3. Use **Create task** to schedule research, a manual check or a rights review. Use **Record finding** for a corroborated listing belonging to the authorized profile. Do not upload other people's information. User reports stay distinct from independent evidence.
 4. Keep case progress, observed exposure, a broker's statement, verification evidence and integration health separate. Drafting a request, checking off a task and receiving an acknowledgement cannot prove disappearance or deletion.
 5. Confirm the precise destination, current policy and identity requirements before deciding whether to act independently. Refuse paid trials. Keep sensitive verification outside this application. Review existing requests and their product scope before any repeat request.
+
+The [provider maturity matrix](assisted-coverage.md) covers 20 local handoffs. Nine have archived forms, eight still require policy or control checks, two are restricted and one is held. The 977 distinct mail destinations cover 1,110 entries. The 246 guided sites cover 257 entries with 19 priority sites. The union is 1,345 entries. These counts overlap and say nothing about outcomes.
+
+Happierleads is a separate, checksummed company entry with no contact route. MaxPreps retains its prior ID. Reconciliation checks stable IDs and normalized brand and domain pairs. Repeated names on distinct sites require a qualifying domain. Ambiguous names alone never resolve. Preserve the [source projections and notices](../../app/catalog/README.md) when updating coverage.
 
 ## Capability matrix
 

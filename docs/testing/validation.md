@@ -86,6 +86,19 @@ trap 'kill "$worker" 2>/dev/null || true' EXIT
 
 Run `npm run watch` in `web` for incremental front-end work. Refresh the loopback application after a build. Exit the development shell to terminate the worker. Never use this shared HTTP configuration for real information.
 
+## Household operations checks
+
+On the isolated demonstration installation, run the following after the existing browser flows. This modifies synthetic data and blocks off-origin browser requests.
+
+```sh
+.venv/bin/python web/tests/privacy_operations.py http://127.0.0.1:3100
+.venv/bin/python -m pytest -q tests/test_discovery.py tests/test_privacy_operations.py tests/test_autopilot.py tests/test_backup.py tests/test_scheduler.py
+```
+
+The browser check covers keyboard controls, restricted results, schedule changes, screenshot storage and deletion, four engine guides, index checks, quarterly PDF download and five additional axe views. The existing household stack drill now temporarily enables MCP for isolated accounts, waits for a fresh code, calls the stdio server, revokes access and checks owner-only reports through HTTPS. It expects the prebuilt image, cached database and gateway images, and a local Docker context. Keep real email and other provider settings disabled.
+
+For upgrade tests, start the prior release on an isolated PostgreSQL volume with synthetic input, save a logical archive, stop the old workers, then run the new migration and commission service. Verify `alembic check`, current revision, profile stops, evidence expiry, pending deadlines and a healthy worker. Rehearse a separate clean restore with the same private test keys. Use the [owner acceptance procedure](../operations/privacy-operations.md#separate-owner-acceptance) for anything beyond fixture qualification.
+
 ## Security review
 
 Review [the threat model](../security/threat-model.md), [independent review](../security/independent-review.md) and [account review](../security/auth-review.md). In a trusted development environment use current advisory data and inspect the final artifact.

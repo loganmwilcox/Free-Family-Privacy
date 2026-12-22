@@ -1,5 +1,19 @@
 # Implementation ledger and roadmap
 
+## Household privacy operations · unreleased
+
+The table below describes the current implementation. Older version entries preserve the release history. See [operations](operations/privacy-operations.md), [provider maturity](brokers/assisted-coverage.md) and [validation](testing/validation.md).
+
+| Milestone | Delivered and exercised locally | Remaining boundary |
+| --- | --- | --- |
+| Catalog and handoffs | 2,161 stable entries including Happierleads and MaxPreps. 20 public-source handoffs, with two restricted and one held. 1,345 entries have a mail or guided route. | No real broker has been live-qualified. Catalog inclusion never grants permission to act. |
+| Discovery and evidence | Consent-filtered variants, historical periods, known URLs, separate contact choices, multi-signal matching, per-listing changes, claims and paired checks. Redacted grayscale evidence is encrypted and expires. | Real web access remains owner-led. Only the synthetic collector can establish independent public absence. |
+| Scheduling and delivery | Case schedules, catalog changes, review queues and return detection. Mail fingerprints, shared holds, opt-in future recipients, reconciliation and repeated SMTP checks. | Prior mail plans require reapproval. Only the isolated simulation repeats a removal in response to discovery. |
+| Search and private cases | Four engine guides, separate source and index histories, controller and eligibility records, voluntary drafts and escalation tracking. | Direct action and confirmation stay with the adult. Check legal deadlines independently. |
+| Reporting and prevention | Overview, delegated case counts, 30- and 90-day snapshots, count-only PDF and JSON, prevention tips, imagery, preferences and breach-alert guides. | History reflects retention. No automatic enrollment with external services. |
+| Local assistant | Eight read-only MCP tools over stdio including optional case statuses. Owner MFA, session expiry, revocation, minimized results and auditing. | Disabled by default. Requires a trusted operator and confidential local bridge. No network or approval tools. |
+| Upgrade and review | Alembic `d47014d4c1ab`, authenticated reference conversion, backup restore, synthetic PostgreSQL and HTTPS checks. Regressions cover older URL lists and grants, changing identifiers, stale retries, stops and uncertain delivery. | Complete independent maintainer review before merge. Obtain separate owner authorization before any live acceptance. |
+
 ## Version 0.3.0
 
 | Deliverable | Status | Evidence and limits |
@@ -61,11 +75,11 @@ Reviewed 2026-12-21 for the Phase 1 engineering release. Each number refers to t
 
 | Section and deliverable | Status | Evidence and limits |
 | --- | --- | --- |
-| 8 · Normalization, overlay, source conflicts and coverage | Complete and demonstrated | [Matrix and import](brokers/coverage.md). Reproducible snapshots, versioned facts, exact reconciliation and quarantined contacts. 2,141 IDs, 40 guides, zero commissioned. |
+| 8 · Normalization, overlay, source conflicts and coverage | Complete and demonstrated | [Matrix and import](brokers/coverage.md). Reproducible snapshots, versioned facts, exact reconciliation and quarantined contacts. 2,161 IDs, 40 secondary reviews, zero commissioned. |
 | 8 · Rich broker metadata, controller and relationship graph | Partially implemented | Selected parent, alias, related product, route, contact, geography, provenance, history and workflow facts. Many access, fee, time, jurisdiction, supplier, health and validation facts are unknown. No transitive authorizations. |
 | 8 · Shared controller suppression | Implemented but partially validated | One laboratory controller covers two separately verified brands. Real relationships remain research leads. |
 | 9 · Household-only discovery and identity matching | Implemented but partially validated | Local findings, historical claims, alias and approximate matching, multiple signals, temporal conflicts, false-positive and missed-finding feedback. Synthetic directories exercise duplicate URLs, several listings and wrong identities. Scores have no calibrated population accuracy. |
-| 9 · Live public search, search engines, account and portal adapters | Not implemented | Manual findings and review tasks only. No bypass of access restrictions or credentials for live websites. |
+| 9 · Live public search, search engines, account and portal adapters | Owner-assisted | Private search plans, index and source checks, manual findings and review tasks. No bypass of access restrictions or credentials for live websites. |
 | 10 · Declarative removal lifecycle | Complete and demonstrated | [Controlled recipes](architecture/cases.md), exact preview, approval, optional recurrence, version and listing checks, scope binding, cooldown, confirmation and review on change. All effects stay inside the simulator transaction. |
 | 10 · Voluntary, rights and custom requests | Partially implemented | Owner drafts, deadlines, appeals, private URL targets, follow-ups and manual outcome recording. No external dispatch, account actions, automatic terms acceptance or payments. |
 | 10 · Safe retry of irreversible real requests | Deferred with justification | Requires provider-specific receipts, uncertainty handling, recovery and independent pre-dispatch authorization. Local idempotency cannot establish real-world delivery safety. |

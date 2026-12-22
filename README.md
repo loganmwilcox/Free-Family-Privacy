@@ -8,7 +8,7 @@
 <br><br>
 
 [![CI](https://github.com/loganmwilcox/Free-Family-Privacy/actions/workflows/ci.yml/badge.svg)](https://github.com/loganmwilcox/Free-Family-Privacy/actions/workflows/ci.yml)
-![Brokers reachable](https://img.shields.io/badge/brokers_reachable-1%2C346-104ef7)
+![Catalog entries with routes](https://img.shields.io/badge/entries_with_routes-1%2C345-104ef7)
 ![Self-hosted](https://img.shields.io/badge/self--hosted-Docker-104ef7)
 [![License](https://img.shields.io/badge/license-free_for_noncommercial_use-104ef7)](LICENSE.md)
 ![Telemetry](https://img.shields.io/badge/telemetry-none-0a8f63)
@@ -25,6 +25,10 @@ It runs on a computer you own. There is no account to create with us and no subs
 > **Early release.** The full cycle is tested against a local mail server, not yet against live brokers at scale. If you pay for a removal service today, keep it until you have compared results.
 
 ## What it does
+
+Open **Overview** for active exposures, unresolved checks, reported returns and independent verification. Use **Brokers** for private search checklists, rechecks and custom websites. Save monthly or quarterly reports locally in **Reports**. Public searches, index refreshes and form submissions require the adult. Automatic discovery and independent verification are currently demonstrated only with fictional listings.
+
+**Upgrading an existing installation** requires a fresh mail approval. Back up before migrating. Read [household privacy operations](docs/operations/privacy-operations.md) for evidence retention, approval changes, the optional local MCP service and acceptance testing.
 
 | | |
 | --- | --- |
@@ -62,7 +66,7 @@ The script builds the app, creates your encryption keys, starts everything and a
 3. **Connect an email address** with an app password. A free address used only for this keeps your inbox quiet.
 4. **Read the letter and approve it.** You can close the tab.
 
-After that, set aside about 80 minutes for the 20 web-form sites. You can split it up, and the app remembers where you stopped.
+After that, review the 19 priority web-form sites. You can split it up, and the app remembers where you stopped.
 
 > [!IMPORTANT]
 > Copy the `.private` folder somewhere safe and offline. Backups cannot be opened without it.
@@ -140,12 +144,12 @@ Your approval covers one exact letter. If you change a detail that is in it, sen
 | **Guided web forms.** 19 priority sites plus a longer list | 246 sites | Checklist |
 | **California DROP.** The state's own service for California residents, linked in the app | 600+ brokers | Link |
 
-One contact often covers several brands. Together, the mail and guided routes reach **1,345 of the 2,161 brokers** in the catalog. The rest have no usable contact yet. [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
+One contact often covers several brands. The catalog has **2,161 entries**. Of these, **1,345** have a mail route or guided reference. Actual removal outcomes are unmeasured. See the [maturity matrix](docs/brokers/assisted-coverage.md). [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
 
 ## Your data stays yours
 
 - **Encrypted at rest.** Names, addresses, passwords and history are sealed with a key that only your computer has.
-- **One way out.** The app and database have no internet access. A separate mail process does, and its code connects only to your mail provider.
+- **One way out.** The app and database have no internet access. The isolated courier handles mail and any separately enabled assistant or alert providers. Local MCP has no outbound tools.
 - **You choose what is shared.** Phone numbers and street addresses stay out of the letter unless you tick them.
 - **Nobody is watching.** No telemetry, no analytics. AI is off by default; if you opt in with a cloud API key (Gemini, OpenAI, or Claude), your personal details are scrubbed locally before sending.
 - **Replies are treated as hostile.** Links are never opened and attachments are never read.

@@ -98,8 +98,8 @@ def revoke(
 def _authorize(db, token):
     if not settings.mcp or settings.demo or not re.fullmatch(r"[a-zA-Z0-9_-]{43}", token):
         raise PermissionError
-    at = now()
     ops.installation(db, lock=True)
+    at = now()
     entry = db.execute(
         select(AssistantGrant, Profile, auth.User)
         .join(Profile, Profile.id == AssistantGrant.profile_id)
@@ -123,7 +123,11 @@ def _authorize(db, token):
     except HTTPException:
         raise PermissionError from None
     scope = unseal(grant.encrypted, _context(grant))
-    if scope["owner"] != user.id or scope["policy"] != profile.policy_version:
+    if (
+        grant.expires <= now()
+        or scope["owner"] != user.id
+        or scope["policy"] != profile.policy_version
+    ):
         raise PermissionError
     return profile, scope
 

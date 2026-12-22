@@ -133,7 +133,13 @@ def check(body: Check, user: User = ACTOR, db: Session = DB):
         if result.outcome == "confirmed" or file.case.exposure not in {"confirmed", "reappeared"}:
             for candidate in reading.rows:
                 file = manual.log_observation(
-                    db, profile.id, broker, fields, candidate.model_dump(), at
+                    db,
+                    profile.id,
+                    broker,
+                    fields,
+                    candidate.model_dump(),
+                    at,
+                    profile.policy_version,
                 )
     c, d = file.case, file.data
     c.health = result.health
@@ -173,7 +179,7 @@ def check(body: Check, user: User = ACTOR, db: Session = DB):
         result=result.outcome,
         confidence=result.confidence,
         reason=reading.outcome,
-        checked=[reading.original] if reading.original else [],
+        original_checked=bool(reading.original),
     )
     audit(db, user.id, profile.id, "discovery.assessed", c.id)
     return {"case_id": c.id, **asdict(result)}

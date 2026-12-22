@@ -49,7 +49,13 @@ def record(db: Session, profile: Profile, broker_id: str, observation: dict, at:
     if broker_id in SITES:
         raise HTTPException(422, "Use the simulated directory for this fixture")
     return manual.log_observation(
-        db, profile.id, operations.broker(broker_id), identifiers(profile), observation, at
+        db,
+        profile.id,
+        operations.broker(broker_id),
+        identifiers(profile),
+        observation,
+        at,
+        profile.policy_version,
     ).case
 
 
@@ -282,6 +288,9 @@ def _feedback(db, file, group, action, at):
                 other.save(db, "authorization_revoked", at)
     if action == "revoke":
         return
+    if action in {"dispute", "report", "dismiss"}:
+        d.pop("checks", None)
+        d.pop("assessment", None)
     if action == "dispute":
         c.exposure, c.progress = "disputed", "dismissed"
         c.verification = "limited"
@@ -305,6 +314,7 @@ def _feedback(db, file, group, action, at):
         )
     elif action == "marked_submitted":
         c.progress = "submitted"
+        c.response = "none"
         d.update(due_at=at + 30 * 86400)
     elif action == "marked_confirmed":
         c.progress, c.response = "completed", "suppression_confirmed"

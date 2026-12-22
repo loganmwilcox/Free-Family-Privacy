@@ -25,7 +25,14 @@ def summary(db, profile, rows, days: int):
     first = []
     events = []
     for row in rows:
-        first_match = next((e for e in row["history"] if e["exposure"] in positive), None)
+        first_match = next(
+            (
+                e
+                for e in row["history"]
+                if e["event"] in {"matched", "owner_observation"} and e["exposure"] in positive
+            ),
+            None,
+        )
         if first_match and within(first_match):
             first.append(row)
         events.extend(e for e in row["history"] if within(e))

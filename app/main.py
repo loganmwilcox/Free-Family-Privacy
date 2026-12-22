@@ -209,12 +209,15 @@ def state(
     # Delegations allow case counts only. Never combine targets, mail, tasks or reports.
     household = []
     if owner and len(profiles) > 1:
-        from app.workflows.store import Case, dimensions
+        from app.workflows.store import Case, File, dimensions
 
         for item in profiles:
             visible = identity.access(db, user, item["id"])
             stats = ops.metrics(
-                [dimensions(c) for c in db.scalars(select(Case).filter_by(profile_id=visible.id))]
+                [
+                    dimensions(File.load(c).case)
+                    for c in db.scalars(select(Case).filter_by(profile_id=visible.id))
+                ]
             )
             household.append(
                 {

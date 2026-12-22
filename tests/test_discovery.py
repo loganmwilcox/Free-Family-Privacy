@@ -258,3 +258,17 @@ def test_capture_is_private_bound_and_expires(db, subject, adult, profile):
         discovery.view(c.id, phase, adult, db)
     discovery.purge(db, profile, now() + 1)
     assert db.scalar(select(Capture)) is None
+
+
+def test_unsuccessful_recheck_does_not_extend_evidence_retention(
+    db, subject, adult, profile, monkeypatch
+):
+    t = now()
+    monkeypatch.setattr(discovery, "now", lambda: t)
+    discovery.check(discovery.Check(**subject, reading=reading("listings", rows=[ROW])), adult, db)
+    c = db.scalar(select(cases.Case))
+    assert File.load(c).data["urls"]
+    t += 90 * ops.DAY
+    discovery.check(discovery.Check(**subject, reading=reading("blocked")), adult, db)
+    cases.purge(db, profile, t - ops.DAY)
+    assert not File.load(c).data["urls"]

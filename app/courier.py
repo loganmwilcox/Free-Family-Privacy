@@ -21,6 +21,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 from sqlalchemy import func, or_, select, update
+from sqlalchemy.orm import aliased
 
 from app import ai, autopilot, jurisdictions, mail, notify, routes
 from app import db as database
@@ -170,8 +171,10 @@ def deliver(box: dict, message: EmailMessage, *, authorize=None):
         code, text = client.data(message.as_bytes(policy=policy.SMTP))
         if 400 <= code < 500:
             raise NotSent
-        if code != 250:
+        if 500 <= code < 600:
             raise _refusal(text)
+        if code != 250:
+            raise RuntimeError("Unexpected SMTP acknowledgement")
     finally:
         try:
             client.quit()
@@ -715,11 +718,20 @@ def claim(profile_id: str, at: int) -> dict | None:
         jurisdiction = plan.get("jurisdiction", "voluntary")
         remind_after = jurisdictions.get(jurisdiction).response_days * DAY
         reachable = autopilot.allowed_routes(plan)
+        newer = aliased(Outreach)
         late = select(Outreach).where(
+            ~select(newer.id)
+            .where(
+                newer.profile_id == Outreach.profile_id,
+                newer.route_id == Outreach.route_id,
+                newer.cycle > Outreach.cycle,
+            )
+            .exists(),
             Outreach.profile_id == profile_id,
             Outreach.state.in_(autopilot.WAITING),
             Outreach.reminded_at.is_(None),
             Outreach.sent_at <= at - remind_after,
+            Outreach.due_at <= at,
         )
         fresh = select(Outreach).where(
             Outreach.profile_id == profile_id, Outreach.state == "queued", Outreach.due_at <= at
@@ -727,10 +739,18 @@ def claim(profile_id: str, at: int) -> dict | None:
         for reminder, query in ((True, late.order_by(Outreach.sent_at)), (False, fresh)):
             if not reminder:
                 query = query.order_by(Outreach.due_at, Outreach.id)
-            for row in db.scalars(query.limit(200).with_for_update(skip_locked=True)):
+            query = query.where(Outreach.route_id.in_(reachable))
+            for row in db.scalars(query.with_for_update(skip_locked=True)):
                 route = reachable.get(row.route_id)
                 if not route or autopilot.paused(db, route):
                     continue
+                if reminder or route.id not in plan["routes"]:
+                    from app.crypto import unseal
+
+                    if unseal(row.encrypted, row.context).get("scope") != autopilot.route_scope(
+                        route
+                    ):
+                        continue
                 person = autopilot.full_name(fields)
                 since = (
                     datetime.fromtimestamp(row.sent_at, UTC).strftime("%B %-d, %Y")
@@ -778,7 +798,7 @@ def settle(profile_id: str, job: dict, outcome: str, at: int):
         if not row or row.state != "sending" or row.profile_id != profile_id:
             return
         if outcome in ("accepted", "uncertain"):
-            row.state = "sent" if outcome == "accepted" or job["reminder"] else "uncertain"
+            row.state = "sent" if outcome == "accepted" else "uncertain"
             row.sent_at = row.sent_at or at
         elif outcome == "rejected":
             row.state = "bounced"
@@ -1229,8 +1249,32 @@ def summarize(profile_id: str, *, transport=deliver) -> bool:
             "",
         ]
     )
+
+    def authorize():
+        with database.Sessions.begin() as db:
+            profile = db.get(Profile, profile_id)
+            if not profile or not settings.email or settings.demo:
+                raise Withdrawn
+            current = ops.guard(db, profile)
+            approval, _, address = autopilot.standing(db, current)
+            mailbox = db.get(Mailbox, profile_id)
+            if (
+                not approval["summary"]
+                or approval["digest"] != plan["digest"]
+                or address != sender
+                or not mailbox
+                or mailbox.status != "ok"
+                or mailbox.revision != box.revision
+            ):
+                raise Withdrawn
+
     try:
-        transport(config, compose(sender, sender, "Family Privacy", "Your privacy summary", body))
+        message = compose(sender, sender, "Family Privacy", "Your privacy summary", body)
+        authorize()
+        if transport is deliver:
+            transport(config, message, authorize=authorize)
+        else:
+            transport(config, message)
     except Exception:
         return False
     return True

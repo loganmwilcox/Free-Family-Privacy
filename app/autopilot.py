@@ -235,6 +235,7 @@ def digest(fields: list[dict], sender: str, plan: dict) -> str:
         "summary": plan["summary"],
         "routes": sorted(plan["routes"]),
         "scope": plan.get("scope"),
+        "existing": plan.get("existing"),
         "jurisdiction": plan.get("jurisdiction", "voluntary"),
         "warmup": plan.get("warmup", True),
     }
@@ -316,6 +317,10 @@ def standing(db: Session, profile: Profile) -> tuple[dict, list[dict], str]:
     plan = terms(grant)
     fields = _values(profile, plan["fields"])
     sender = mailbox_settings(box)["address"]
+    if "scope" not in plan or "existing" not in plan:
+        raise HTTPException(
+            409, "Review the updated destination controls and approve the letter again."
+        )
     if digest(fields, sender, plan) != plan["digest"]:
         raise HTTPException(409, "Your details changed. Review Autopilot before it continues.")
     return plan, fields, sender
@@ -329,12 +334,17 @@ def route_scope(route: routes.Route) -> str:
 def allowed_routes(plan: dict) -> dict[str, routes.Route]:
     """Approved mailboxes that still ship. New ones join only with the adult's opt-in."""
     known = set(plan["routes"])
+    existing = set(plan.get("existing", []))
+    scopes = plan.get("scope", {})
     return {
         key: route
         for key, route in routes.book().items()
         if route.group in plan["groups"]
         and (key in known or plan["include_new"])
-        and (key not in known or plan.get("scope", {}).get(key) == route_scope(route))
+        and (
+            scopes.get(key) == route_scope(route)
+            or (key not in known and key not in scopes and not existing.intersection(route.brokers))
+        )
     }
 
 
@@ -348,11 +358,18 @@ def paused(db: Session, route: routes.Route) -> bool:
 def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
     """Create missing requests and start the next cycle when it is due."""
     latest, contacted = {}, {}
+    held = set()
+    previous = {}
+    prior_brokers = set()
     for row in db.scalars(
         select(Outreach).where(Outreach.profile_id == profile.id).order_by(Outreach.cycle)
     ):
         latest[row.route_id] = row
         details = unseal(row.encrypted, row.context)
+        previous[row.route_id] = details
+        prior_brokers.update(details["brokers"])
+        if row.state in {"sending", "uncertain", *ATTENTION}:
+            held.update(details["brokers"])
         if row.sent_at and row.state != "bounced":
             for bid in details["brokers"]:
                 contacted[bid] = max(contacted.get(bid, 0), row.sent_at)
@@ -361,12 +378,19 @@ def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
     ordered = sorted(allowed_routes(plan).values(), key=lambda r: (r.rank, r.names[0], r.id))
     for position, route in enumerate(ordered):
         row = latest.get(route.id)
+        if held.intersection(route.brokers):
+            continue
+        if route.id not in plan["routes"] and (
+            (row and previous[row.route_id].get("scope") != route_scope(route))
+            or (not row and prior_brokers.intersection(route.brokers))
+        ):
+            continue
         if row:
             if row.state in ("queued", "sending", "skipped", "bounced", "uncertain", *ATTENTION):
                 continue
             if not row.sent_at or at < row.sent_at + repeat:
                 continue
-        elif all(at < contacted.get(bid, -repeat) + repeat for bid in route.brokers):
+        elif any(at < contacted.get(bid, -repeat) + repeat for bid in route.brokers):
             continue  # The contact moved. This broker already has a current request.
         if row:
             close_task(db, row)  # The new request replaces any open question.
@@ -380,7 +404,12 @@ def enqueue(db: Session, profile: Profile, plan: dict, at: int) -> int:
             state="queued",
         )
         entry.encrypted = seal(
-            {"brokers": list(route.brokers), "names": list(route.names), "reply": None},
+            {
+                "brokers": list(route.brokers),
+                "names": list(route.names),
+                "scope": route_scope(route),
+                "reply": None,
+            },
             entry.context,
         )
         db.add(entry)
@@ -429,9 +458,12 @@ def note_reply(
     details["reply"] = reply_record
     row.encrypted = seal(details, row.context)
     row.reply_at = at
+    if row.state in ("uncertain", "sending"):
+        audit(db, None, row.profile_id, "autopilot.reply_held", row.id)
+        return False
     if row.state in ("skipped", "queued", "resolved"):
         return False
-    if outcome == "acknowledged" and row.state not in ("sent", "uncertain", "acknowledged"):
+    if outcome == "acknowledged" and row.state not in ("sent", "acknowledged"):
         return False
     if outcome == "bounced" and row.state in SETTLED + ATTENTION:
         return False
@@ -513,10 +545,12 @@ def overview(db: Session, profile: Profile) -> dict:
         "counts": counts(db, profile.id),
         "guided_done": sum(site["id"] in checks for site in priority),
         "guided_total": len(priority),
+        "held_routes": 0,
     }
     if result["enabled"]:
         try:
-            standing(db, profile)
+            plan, _, _ = standing(db, profile)
+            result["held_routes"] = len(set(plan["routes"]) - set(allowed_routes(plan)))
         except HTTPException as exc:
             result["review"] = exc.detail
     return result
@@ -589,7 +623,9 @@ def state(
         "address": mailbox_settings(box)["address"] if box else None,
         "mailbox_error": box.error if box else None,
         "checked_at": box.checked_at if box else None,
-        "plan": {k: v for k, v in plan.items() if k not in ("digest", "routes", "scope")}
+        "plan": {
+            k: v for k, v in plan.items() if k not in ("digest", "routes", "scope", "existing")
+        }
         if plan
         else None,
         "granted_at": grant.granted_at if grant else None,
@@ -719,6 +755,7 @@ def _proposal(db: Session, profile: Profile, body: Plan) -> tuple[dict, list[dic
     plan["groups"] = sorted(set(plan["groups"]))
     plan["routes"] = _selected(plan["groups"])
     plan["scope"] = {key: route_scope(routes.book()[key]) for key in plan["routes"]}
+    plan["existing"] = sorted({bid for r in routes.book().values() for bid in r.brokers})
     fields = _values(profile, plan["fields"])
     sender = mailbox_settings(box)["address"]
     plan["digest"] = digest(fields, sender, plan)
@@ -765,7 +802,9 @@ def enable(
     # Requests queued under an earlier, wider approval must not go out.
     keep = allowed_routes(plan)
     for row in db.scalars(select(Outreach).filter_by(profile_id=profile.id, state="queued")):
-        if row.route_id not in keep:
+        if row.route_id not in keep or unseal(row.encrypted, row.context).get(
+            "scope"
+        ) != route_scope(keep[row.route_id]):
             db.delete(row)
     db.flush()
     enqueue(db, profile, plan, now())

@@ -48,6 +48,9 @@ CURATED = {
     "delistd:mobilemonkey-inc": "customers-ai",
     "delistd:lightcast-llc": "lightcast",
 }
+HOLDS = {
+    "radaris": "An archived court transfer notice indicates changed control. Do not disclose information."
+}
 CAPABILITIES = (
     "cataloged",
     "researched",
@@ -195,6 +198,17 @@ def _research(records: dict, pilots: dict):
             automation_prohibition_reported=item.get("automation_prohibition_reported", False),
             pilot="spec" not in item,
             spec_reference=item.get("spec"),
+        )
+
+    for bid, reason in HOLDS.items():
+        records[bid].update(
+            health="changed",
+            instructions=reason,
+            method="hold",
+            mechanism="On hold until current control is established",
+            checkpoint=reason,
+            limitation="Requalify the current controller.",
+            opt_out_url=None,
         )
 
     # These are research links, not evidence of a shared database or authority

@@ -46,6 +46,7 @@ def log_observation(
     fields: list[dict],
     observation: dict,
     at: int,
+    policy_version: int,
 ) -> File:
     try:
         row = Observation.model_validate(observation)
@@ -68,21 +69,26 @@ def log_observation(
     if c.exposure not in {"confirmed", "reappeared"} and result.status == "confirmed":
         # An unrelated prior URL cannot inherit another listing's strong match.
         d["urls"] = []
+    checks = d.get("checks", {})
+    returned = (
+        bool(checks.get("second"))
+        and result.status == "confirmed"
+        and c.exposure in {"confirmed", "reappeared"}
+        and checks["scope"] == {"policy": policy_version, "originals": sorted(d["urls"])}
+    )
     if row.url and row.url not in d["urls"] and len(d["urls"]) >= 20:
         raise HTTPException(409, "Listing limit reached")
     if row.url:
         d["urls"] = sorted(set(d["urls"]) | {row.url})
     # A sighting after two owner checks is a reported return, never an independent removal.
-    returned = bool(d.get("checks", {}).get("second")) and result.status == "confirmed"
     d.pop("checks", None)
     d.pop("assessment", None)
     c.health = "healthy"
     c.exposure = "reappeared" if returned or c.exposure == "reappeared" else result.status
-    if returned:
-        c.progress, c.response = "manual", "none"
-        d["due_at"] = None
+    if returned and c.progress == "completed":
+        c.progress = "manual"
     # A repeat observation must not erase an existing request or broker claim.
-    if c.progress not in {"submitted", "completed"}:
+    if c.progress not in {"submitted", "completed", "drafted"}:
         c.progress = "manual" if result.status == "confirmed" else "review"
     c.verification = "limited"
     d.update(

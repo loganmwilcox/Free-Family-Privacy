@@ -672,3 +672,102 @@ def test_uncertain_is_not_repeated_next_cycle(db, running):
     plan, _, _ = autopilot.standing(db, running)
     assert requests(db, state="uncertain")
     assert autopilot.enqueue(db, running, plan, start + 366 * DAY) == 0
+
+
+def test_uncertain_reminder_and_late_reply_are_held(db, running):
+    at = now()
+    assert courier.send_one(running.id, at=at, transport=lambda *args: None)
+    for row in requests(db, state="queued"):
+        row.state = "skipped"
+    db.commit()
+
+    def lost(*args):
+        raise OSError
+
+    assert courier.send_one(running.id, at=at + 50 * DAY, transport=lost)
+    row = requests(db, state="uncertain")[0]
+    for reply_type in ("acknowledged", "done", "bounced"):
+        autopilot.note_reply(db, row, reply_type, "office@example.test", at + 51 * DAY)
+        assert row.state == "uncertain"
+    plan, _, _ = autopilot.standing(db, running)
+    assert not autopilot.enqueue(db, running, plan, at + 366 * DAY)
+
+
+@pytest.mark.parametrize("summary", [False, True])
+def test_revoke_during_smtp_session_prevents_data(db, running, monkeypatch, summary):
+    class Session:
+        def mail(self, *args):
+            return 250, b"OK"
+
+        def rcpt(self, *args):
+            db.get(Grant, running.id).enabled = False
+            db.commit()
+            return 250, b"OK"
+
+        def data(self, *args):
+            pytest.fail("SMTP data after revocation")
+
+        def quit(self):
+            pass
+
+    monkeypatch.setattr(courier, "_session", lambda _: Session())
+    db.get(Grant, running.id).summary_at = now() - 31 * DAY
+    db.commit()
+    assert not (courier.summarize if summary else courier.send_one)(running.id)
+    db.expire_all()
+    assert not db.get(Grant, running.id).enabled
+
+
+def test_no_overdue_reminder_after_new_cycle(db, running):
+    at = now()
+    assert courier.send_one(running.id, at=at, transport=lambda *_: None)
+    for row in requests(db, state="queued"):
+        row.state = "skipped"
+    db.commit()
+    plan, _, _ = autopilot.standing(db, running)
+    assert autopilot.enqueue(db, running, plan, at + 190 * DAY) == 1
+    db.commit()
+    intent = courier.claim(running.id, at + 191 * DAY)
+    assert intent and not intent["reminder"]
+    assert intent["id"] == requests(db, cycle=2)[0].id
+
+
+def test_moved_automatic_destination_needs_new_approval(db, adult, house, monkeypatch):
+    from dataclasses import replace
+
+    original = routes.Route("m-new", "role@new.test", "filed", ("new",), ("New",), 0)
+    book = {}
+    monkeypatch.setattr(routes, "book", lambda: book)
+    connect(db, house.id)
+    book["m-first"] = replace(original, id="m-first", brokers=("first",))
+    approve(db, adult, house, include_new=True)
+    plan, _, _ = autopilot.standing(db, house)
+    book.clear()
+    book[original.id] = original
+    assert autopilot.enqueue(db, house, plan, now()) == 1
+    db.commit()
+    for key in ("m-new", "m-moved"):
+        book.clear()
+        book[key] = replace(original, id=key, mailbox="different@new.test")
+        assert not autopilot.enqueue(db, house, plan, now() + 366 * DAY)
+        assert not courier.claim(house.id, now() + 366 * DAY)
+    approve(db, adult, house, include_new=True)
+    assert courier.claim(house.id, now())["route"].mailbox == "different@new.test"
+
+
+def test_unexpected_smtp_ack_is_uncertain(db, running, monkeypatch):
+    class Session:
+        def mail(self, *_):
+            return 250, b"OK"
+
+        rcpt = mail
+
+        def data(self, *_):
+            return 354, b"Unexpected"
+
+        def quit(self):
+            pass
+
+    monkeypatch.setattr(courier, "_session", lambda _: Session())
+    assert courier.send_one(running.id)
+    assert len(requests(db, state="uncertain")) == 1

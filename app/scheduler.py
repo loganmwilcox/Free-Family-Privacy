@@ -48,11 +48,17 @@ def schedule(db, profile, at):
     from app.workflows.store import File
 
     synthetic = {b["id"] for b in demo_brokers()} if settings.demo else set()
-    watches = {
-        bid: File.load(c).data.get("monitor", "default")
-        for bid, c in tracked.items()
-        if bid not in synthetic
-    }
+    watches = {}
+    if profile.authorized and not profile.suspended:
+        for bid, case in tracked.items():
+            if bid in synthetic:
+                continue
+            try:
+                watches[bid] = File.load(case).data.get("monitor", "default")
+            except ValueError:
+                # A damaged case has no usable consent. Continue unrelated schedules.
+                watches[bid] = "off"
+                ops.task(db, profile.id, "health", bid, case.id)
 
     def interval(bid):
         if watches.get(bid) in CHECKS:
@@ -120,7 +126,11 @@ def heartbeat(db, at):
     if system.stopped:
         return
     for profile in db.scalars(select(Profile).where(Profile.synthetic == settings.demo)):
-        schedule(db, profile, at)
+        try:
+            with db.begin_nested():
+                schedule(db, profile, at)
+        except ValueError:
+            ops.task(db, profile.id, "health", reference="schedule")
 
 
 def claim(db, at):

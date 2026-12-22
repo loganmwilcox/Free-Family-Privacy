@@ -6,6 +6,8 @@ import hmac
 import json
 import re
 import secrets
+from collections import Counter
+from functools import cache
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -206,6 +208,63 @@ def destinations(*, inventory=False):
     return rows
 
 
+@cache
+def _single_domains():
+    from app.registry import bundled_catalog
+
+    return {
+        row["id"]: row["domains"][0]
+        for row in bundled_catalog()
+        if len(row["domains"]) == 1 and "shared_domain" not in row["conflicts"]
+    }
+
+
+def executor_destinations():
+    """Extra compiled rules do not widen the legacy helper or agent inventories."""
+    rows = [r for r in destinations() if r["purpose"] == "removal"]
+    if not settings.builtin or settings.demo or not reviewed.REVIEWED:
+        return rows
+    known = {row["broker_id"] for row in rows}
+    guided = routes.guided()
+    counts = Counter(row["url"] for row in guided)
+    domains = _single_domains()
+    at = now()
+    for site in guided:
+        bid = site["id"]
+        if (
+            bid in known
+            or site["covers"]
+            or counts[site["url"]] != 1
+            or bid not in domains
+            or bid not in reviewed.REVIEWED
+        ):
+            continue
+        rule = reviewed.current(bid, at)
+        if (
+            not rule
+            or rule.controller != bid
+            or rule.origin + rule.open != site["url"]
+            or rule.origin not in {"https://" + domains[bid], "https://www." + domains[bid]}
+            or rule.listing_origin != "https://" + domains[bid]
+        ):
+            continue
+        if bid in assisted.ADAPTERS:
+            evidence = assisted.describe(ops.broker(bid))
+            if evidence["stale"] or evidence["health"] == "changed":
+                continue
+        rows.append(
+            dict(
+                broker_id=bid,
+                purpose="removal",
+                destination=site["url"],
+                scope=[bid],
+                version="reviewed-v1/" + rule.digest,
+                product="public_listing",
+            )
+        )
+    return rows
+
+
 def _current_fields(p, *kinds):
     """One current, discovery-authorized value per kind. Ambiguity is never resolved here."""
     found = {}
@@ -235,9 +294,8 @@ def accepted(db, pid):
 
 def _scope(db, p, target, method, mode, capabilities):
     bid, purpose = target.broker_id, target.purpose
-    route = next(
-        (r for r in destinations() if r["broker_id"] == bid and r["purpose"] == purpose), None
-    )
+    candidates = executor_destinations() if method in EXECUTOR else destinations()
+    route = next((r for r in candidates if r["broker_id"] == bid and r["purpose"] == purpose), None)
     require(
         route and needed(purpose, method).issubset(capabilities),
         "Choose a supported task and the capabilities it requires.",
@@ -1294,10 +1352,9 @@ def options(
     p = _owner(db, user, profile_id)
     capabilities = set().union(*REQUIRED.values()) | {"confined"}
     rows = []
-    for route in destinations():
+    candidates = executor_destinations() if method in EXECUTOR else destinations()
+    for route in candidates:
         purpose = route["purpose"]
-        if method in EXECUTOR and purpose != "removal":
-            continue
         if method == "helper" and purpose not in ("research", "removal"):
             continue
         if method == "handoff" and purpose != "research":

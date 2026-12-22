@@ -147,7 +147,7 @@ def _current(db, t, d, at):
     identity.require_adult(identity.identifiers(p))
     rule = reviewed.current(t.broker_id, at)
     require(rule and rule.digest == d["workflow"])
-    from app.browser_tasks import destinations
+    from app.browser_tasks import executor_destinations
 
     require(
         any(
@@ -156,7 +156,7 @@ def _current(db, t, d, at):
             and s["scope"] == [t.broker_id]
             and s["version"] == d["route_version"]
             and s["destination"] == rule.origin + rule.open
-            for s in destinations()
+            for s in executor_destinations()
         )
     )
     file = store.File.load(store.find(db, t.profile_id, t.case_id))

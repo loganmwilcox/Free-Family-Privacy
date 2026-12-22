@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.identity import BrokerId
+
 Key = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,47}$")]
 Path = Annotated[str, Field(pattern=r"^/[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*$", max_length=160)]
 Text = Annotated[str, Field(pattern=r"^[a-zA-Z0-9 .'-]{1,80}$")]
@@ -50,8 +52,8 @@ class HumanCheck(Fixed):
 class Workflow(Fixed):
     version: Literal[1]
     revision: int = Field(ge=1)
-    broker: Key
-    controller: Key
+    broker: BrokerId
+    controller: BrokerId
     origin: str = Field(pattern=r"^https://[a-z0-9.-]{3,253}$")
     listing_origin: str = Field(pattern=r"^https://[a-z0-9.-]{3,253}$")
     listing_prefix: Path

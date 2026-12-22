@@ -2,6 +2,7 @@
 
 import imaplib
 import json
+import re
 import shutil
 import socket
 import ssl
@@ -377,8 +378,8 @@ def test_link_correlation_and_crash(controlled, home, site, monkeypatch):
 
 
 @pytest.fixture
-def twenty(controlled, home, site, monkeypatch):
-    """Invent extra form rules and a closed list of 20 confirmed targets."""
+def twenty(controlled, home, site):
+    """Test-only rules for exact release routes, using the production resolver."""
     from app import routes
 
     make, start, _ = controlled
@@ -395,36 +396,40 @@ def twenty(controlled, home, site, monkeypatch):
         domain = ops.broker(bid)["domains"][0]
         if domain in [ops.broker(b)["domains"][0] for b in extra + BROKERS]:
             continue
-        path = "/controlled-" + str(len(extra))
+        url = urlsplit(candidate["url"])
+        if url.path in ("/opt-out", "/suppress", "/confirm") or not url.path:
+            continue
+        path = url.path
+        if (
+            domain not in (url.hostname, url.hostname.removeprefix("www."))
+            or url.query
+            or url.fragment
+        ):
+            continue
+        if not re.fullmatch(r"/[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*", path):
+            continue
         rule = reviewed.Workflow(
             **(
                 spec(BROKERS[0])
                 | dict(
                     broker=bid,
                     controller=bid,
-                    origin="https://" + domain,
+                    origin="https://" + url.hostname,
                     listing_origin="https://" + domain,
                     open=path,
                 )
             )
         )
         reviewed.REVIEWED[bid] = rule
+        if bid not in {r["broker_id"] for r in work.executor_destinations()}:
+            del reviewed.REVIEWED[bid]
+            continue
         site.pages[path] = FORM
-        routes_before.append(
-            dict(
-                broker_id=bid,
-                purpose="removal",
-                scope=[bid],
-                destination=rule.origin + path,
-                version="test-v1",
-                product="public_listing",
-            )
-        )
         extra.append(bid)
         if len(extra) == 16:
             break
     assert len(extra) == 16
-    monkeypatch.setattr(work, "destinations", lambda: routes_before)
+    assert work.destinations() == routes_before
     home.confirm(*extra)
     selected = BROKERS[:4] + extra
     return selected
@@ -961,3 +966,26 @@ def test_revoking_parent_fences_both_workers(controlled, home, twenty, site, cli
     assert not status["session"] and len(status["tasks"]) == 20
     assert all(t["result"] == "stopped" and not t["released"] for t in status["tasks"])
     assert not site.seen
+
+
+def test_reviewed_routes_cannot_broaden_other_clients_or_follow_moved_targets(twenty, monkeypatch):
+    from app import routes
+
+    bid = twenty[-1]
+    assert not any(r["broker_id"] == bid and r["purpose"] == "removal" for r in work.destinations())
+    source = routes.guided()
+
+    def exposed():
+        return any(r["broker_id"] == bid for r in work.executor_destinations())
+
+    assert exposed()
+    for change in (dict(covers=["sibling"]), dict(url="https://elsewhere.test/moved")):
+        monkeypatch.setattr(
+            routes,
+            "guided",
+            lambda change=change: tuple(r | change if r["id"] == bid else r for r in source),
+        )
+        assert not exposed()
+    sibling = next(r for r in source if r["id"] == bid) | dict(id="unrelated")
+    monkeypatch.setattr(routes, "guided", lambda: (*source, sibling))
+    assert not exposed()

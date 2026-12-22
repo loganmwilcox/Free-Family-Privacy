@@ -84,3 +84,14 @@ Load it explicitly using `docker compose -f compose.yaml -f .private/catalog.ove
 | `FP_MAIL_FILE` | An older, separate way to read replies to manual cases. See [correspondence](../operations/mail.md) |
 
 `FP_DISCOVERY`, `FP_EXTERNAL_REQUESTS`, `FP_CONFIRMATIONS`, `FP_RECURRING` and `FP_UPDATES` have no implementation in household mode. The app refuses to start if one is on.
+
+## Post-0.5 branch
+
+Back up 0.5.0 before upgrading. Migration `f503c0de0001` adds browser
+continuations. Leave `FP_BUILTIN` unset. There are no qualified built-in
+workflows and no deployed browser service in Compose. Upgrade the private
+agent launcher with the API. On restrictive development checkouts ensure
+the container users can read the public deployment scripts and Nginx
+configuration. Never broaden private key or backup permissions.
+See [controlled removals](../operations/reviewed-removals.md) and the
+[standalone offline planner](../operations/planner.md).

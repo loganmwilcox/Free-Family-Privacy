@@ -33,6 +33,15 @@ You choose who gets which details. The app runs on a computer in your home and b
 > [!NOTE]
 > **This is an early release.** Everything is tested with invented people and local mail servers. It has not yet been measured against real brokers. If you pay for a removal service, keep it until you have compared the two.
 
+## Post-0.5 development preview
+
+Try the [offline planner](docs/operations/planner.md) to draft one voluntary
+request and save an encrypted local plan. It sends nothing. The new
+[built-in browser and follow-up loop](docs/operations/reviewed-removals.md)
+ran on controlled services with invented data. There are **zero qualified live
+routes** for that worker. It is disabled by default. See the
+[development report](docs/post-05-report.md) before considering a trial.
+
 ## What you get
 
 | | |
@@ -241,7 +250,7 @@ Every request stays in one list, so you can always see who answered.
 | **Corroborated brokers.** Privacy mailbox on the broker's own domain, found in two directories | 47 contacts | ✅ |
 | **Extended reach.** Privacy mailbox on the broker's own domain, found in one directory | 356 contacts | ✅ |
 | **European brokers** | 81 contacts | Your choice |
-| **Guided web forms.** 19 priority sites plus a longer list | 246 sites | Checklist |
+| **Guided web forms.** 19 priority sites plus a longer list | 246 rows, 179 distinct URLs | Checklist |
 | **California DROP.** The state's own service for California residents, linked in the app | 600+ brokers | Link |
 
 One contact often covers several brands. The catalog has **2,161 entries**, and **1,345** of them have an email contact or a guided form. None has been tried live yet, so there are no success rates to show. See [what each number rests on](docs/brokers/coverage.md). Missing a broker? [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)

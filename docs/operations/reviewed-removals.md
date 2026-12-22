@@ -1,0 +1,93 @@
+# Controlled removal loop
+
+**Integration-tested with synthetic data. Pending external qualification.** No
+built-in workflow ships enabled for a household. No real broker or mail provider
+was contacted. The existing owner helper and personal-agent trial remain separate.
+
+## Walkthrough
+
+After installing the pinned development dependencies and building the web client
+as in [validation](../testing/validation.md), run these from the project root.
+
+```sh
+.venv/bin/python -m pytest -q -s tests/test_reviewed.py
+.venv/bin/python -m pytest -q tests/test_agent_browser.py tests/test_browser_tasks.py
+.venv/bin/python -m app.registry --backlog
+```
+
+The test harness supplies its own rules, loopback DNS mapping and ephemeral TLS
+inbox. It turns off Chromium sandboxing and accepts the stand-in HTTPS certificate
+**only in tests**. Host names in test output identify the logical destinations
+of local requests. Paths, control names and responses are invented. Never use
+them as site instructions. The release index in `app/workflows/reviewed.py` is
+empty. Setting `FP_BUILTIN=true` alone does not expose a runnable site.
+
+1. The test adult confirms the original listings. In a configured test build,
+   open **Action Center → Handle my removals**. Select the built-in browser and
+   choose sites. Opt in separately to each offered link and check schedule.
+   Without a mailbox, a required email check goes to the adult.
+2. Review controller, destinations, listing, fields, confirmation sender and
+   schedule. Use password and fresh authenticator code. Until two arrivals are
+   acknowledged, allow each offline filled form separately. After commissioning
+   the default is bounded. Each approval covers at most 16 sites and 30 minutes.
+3. Chromium opens a fresh script-free context, closes the gate, binds the
+   reviewed controls and waits for admission. A current challenge leaves a task
+   and the other requests proceed. If the check is resolved outside the app,
+   signal resume only if nothing was submitted. The browser reopens and checks
+   the form. It does not transport a CAPTCHA cookie. If the owner already sent
+   the form, record that instead.
+4. The courier reads matching messages in the connected inbox. The approved
+   continuation can outlive the session. An exact sender, receiving provider
+   verdict, recipient, reference and time window must match. Only one plain-text
+   removal URL with a reviewed path and token grammar can be consumed. No
+   account codes, HTML, redirects, attachments or arbitrary navigation.
+5. Review **Removal history**. Sent, confirmation completed, the broker’s reply
+   in Exposures and the dated observations are separate. Direct checks prove
+   nothing about other listings, products or search engines. A return creates
+   review work. No resubmission is implied.
+
+The private dispatcher is in `app/executor.py`. Its child runs
+`tools.reviewed_browser` over inherited pipes. Use the test suite to exercise
+this code. It is not packaged as a production Compose browser. The isolated
+test of coordinated operation pairs via `app.agent` and offers only
+`browser_advance` with an empty argument object. A client cannot supply data,
+pick a URL, enter a result or obtain a resume credential from this tool. The
+separately approved local follow-ups run independently. No hosted MCP transport,
+model or third-party client has been qualified for this mode.
+
+## Recovery drill
+
+- Before dispatch, stop a broker or change its workflow after filling. Check
+  for a refused admission and zero POSTs. Resume requires a still-current grant.
+- Interrupt after admission, including after the first confirmation GET could
+  have left. Let the lease expire. Expect uncertainty and no automatic replay.
+  Check sent history, receipt and original listing before reconciling.
+- Choose **Stop follow-ups for this listing** for one continuation. **Revoke
+  session and all follow-ups** stops all of this adult’s browser continuations.
+  The existing broker pause and global emergency stop also apply. A stop cannot
+  recall data already sent. Disable the worker and operator switch before
+  investigating a suspected incident.
+- Back up before migration. Restore only into a clean database with matching
+  keys. [Recovery](recovery.md) starts stopped. Browser sessions and usable link
+  handles are excluded. Reconcile effects after the snapshot independently
+  before any fresh grant. For rollback, use the matching pre-upgrade backup and
+  0.5.0 checkout. Downgrading the schema discards follow-up history.
+
+## Separate operator pilot, only after new authorization
+
+There is no live pilot in this build. First obtain independent security review,
+verify worker isolation, TLS, DNS pinning, script confinement, provider header
+sanitization, the current product controller and a reviewed rule for one exact
+revision. Verify policy source, applicable legal and eligibility restrictions,
+disclosed fields and receipt semantics. A preference for manual work alone
+does not change eligibility. Never defeat an access check or make an attestation.
+
+With a consenting adult and express authorization for a supervised pilot,
+record an opaque adult reference, UTC date, software and browser versions,
+operation, policy URL and date, controller, revision digest, expiry and stops
+tested. Use one attempt. Retain minimal sealed evidence, exact result category,
+confirmation outcome, exceptions and dates of independent observations. Stop
+at any unknown destination, changed disclosure, wrong match, unexpected request,
+credential prompt or possible duplicate. Pause the route, preserve history and
+reconcile. Promote only that observed revision and operation after review. Do
+not publish household notes or infer general availability from one pilot.

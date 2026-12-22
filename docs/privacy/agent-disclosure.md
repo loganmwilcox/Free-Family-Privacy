@@ -31,3 +31,17 @@ This covers [browser tasks](../operations/browser-tasks.md). Email requests and 
 | Record a removal | Nobody can declare it | Only the ordinary recheck rules can support it |
 
 An agent, a site or an administrator can never add a site, a detail, a recipient, more time or another person. Agent access is refused when saved birth details show, or cannot rule out, someone under 18. [Dependent records](dependents.md) are never offered to any agent. A guardian declaration does not change that.
+
+## Optional built-in execution under development
+
+The new controlled executor needs neither a model nor an agent. A paired
+coordinator receives a fixed status only. A separately authorized link lets
+the courier read matching messages in the connected inbox and lets the browser
+open one removal URL. The site sees the token and visit. A monitoring approval
+lets it see later requests for that exact original address. Both may run after
+sign-out until their separate limits. Revoke them in Action Center.
+
+The app seals the listing, receipt, workflow, timestamps and observations for
+the adult. Encrypted backups exclude usable link handles. A restored copy
+cannot continue a follow-up. The [offline planner](../operations/planner.md)
+keeps inputs in memory and offers explicit clipboard and file exports.

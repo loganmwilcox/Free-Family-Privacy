@@ -1,6 +1,6 @@
 # Implementation ledger
 
-What works today, how it was shown, and what is missing. Current for the 0.5.0 release candidate. See the [qualification report](release-qualification.md) for test results and the [change log](../CHANGELOG.md) for history.
+What works today, how it was shown, and what is missing. The 0.5.0 baseline is preserved below the development notes. See the [qualification report](release-qualification.md) for test results and the [change log](../CHANGELOG.md) for history.
 
 **Evidence levels**
 
@@ -10,6 +10,18 @@ What works today, how it was shown, and what is missing. Current for the 0.5.0 r
 | Simulated | Works only in the built-in demonstration |
 | Research | Read from public sources. Not tried |
 | Live | Shown with a real service. **Nothing has reached this level** |
+
+## Development since 0.5.0
+
+| Capability | Evidence | Limit |
+| --- | --- | --- |
+| Built-in submission, controlled email confirmation and direct rechecks | Local Chromium, TLS IMAP, sealed intents, delayed mail, two worker sessions | Disabled, empty reviewed index, no external qualification |
+| Status-only MCP action | Private child process in a synthetic integration test | No hosted transport or real model |
+| Guided coverage and audit | 179 unique URLs, 257 product rows, 14 research and search routes | Offline inventory only |
+| Standalone planner | Mobile, offline cache, encrypted draft round trip and generic calendar | No transfer to full app or identity persistence by default |
+
+Read the [development report](post-05-report.md) for remaining work. The following
+sections describe the prior release.
 
 ## Changes in 0.5.0
 

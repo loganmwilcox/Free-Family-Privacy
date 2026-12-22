@@ -33,7 +33,23 @@ The [provider maturity matrix](assisted-coverage.md) covers 20 local handoffs. N
 
 Happierleads is a separate, checksummed company entry with no contact route. MaxPreps retains its prior ID. Reconciliation checks stable IDs and normalized brand and domain pairs. Repeated names on distinct sites require a qualifying domain. Ambiguous names alone never resolve. Preserve the [source projections and notices](../../app/catalog/README.md) when updating coverage.
 
-## Capability matrix · 0.5.0
+## Guided destination audit
+
+Run `python -m app.registry --backlog` to group all 246 guided rows by their
+179 exact URL strings. The 257 product rows include 15 awaiting shared-scope
+evidence, 233 missing adapters, six missing end-to-end receipt workflows, two
+missing record selection and one needing unapproved fields. A URL shared by
+multiple products does not establish common authority. Candidate mail route
+IDs confer no fallback approval. Unknown evidence dates stay null. Happierleads
+and the Radaris ownership hold remain visible outside the guided list.
+
+Compared with 0.5.0, historical challenges at TruePeopleSearch and FamilyTreeNow
+now allow research and a separately authorized search. A current challenge stops
+the task. The seven helper routes include six agent form candidates. None has
+a qualified built-in workflow. The weekly read-only workflow checks pinned
+data and coverage offline. It neither probes sites nor writes updates.
+
+## Capability matrix · post-0.5 working tree
 
 The offline command below reads local files, performs no network I/O and includes one row per candidate. Omit `--matrix` for aggregate counts. Observe [data licenses](../../app/catalog/README.md) before sharing derivatives. The counts below reflect the bundled household configuration on 2026-12-22. Browser handoffs are omitted from real entries in demo mode and expire when their site notes go stale.
 
@@ -48,7 +64,7 @@ python -m app.registry --matrix
 | Contact validated · `contact_validated` | 0 | Requires current destination, ownership and product confirmation |
 | Email request route · `mail_route` | 1,110 | 977 distinct mailboxes. Dispatch needs independent approval |
 | Guided web route · `guided_route` | 257 | 246 sites. Includes associated brands, without asserting shared suppression |
-| Browser research · `browser_research` | 12 | Explicit priority destinations eligible for review without identity disclosure. An agent can also search 11 of them for the adult when the operator enables form work. Synthetic tests only |
+| Browser research · `browser_research` | 14 | Explicit priority destinations eligible for review without identity disclosure. An agent can also search all 14 for the adult when the operator enables form work. Synthetic tests only |
 | Assisted form handoff · `manual_helper` | 7 | Eligible after corroboration and consent. The owner submits, or a [confined agent](../operations/browser-tasks.md) when the operator enables form work. Synthetic tests only |
 | Local discovery · `local_discovery` | 16 | Owner-authorized CSV or JSON-LD analysis of public listing evidence |
 | Synthetic tests · `synthetic_tested` | 16 | Each supported product domain exercised offline with invented data. No real format or website tested |

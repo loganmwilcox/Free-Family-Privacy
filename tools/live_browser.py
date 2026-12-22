@@ -2,10 +2,11 @@
 
 import base64
 import contextlib
+import html
 import os
 import subprocess
 from datetime import date
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from playwright.sync_api import Error, sync_playwright
 
@@ -73,6 +74,7 @@ class Visit:
         self.rejected = False
         self.posts = set()
         self.attempts = 0
+        self.redirects = 0
         self.context.route("**/*", self.network)
         self.context.on("page", lambda popup: popup.close())
 
@@ -102,6 +104,36 @@ class Visit:
                 q.is_navigation_request() or q.method == "POST"
             ):
                 self.rejected = True
+            if reply["status"] in (301, 302, 303, 307, 308):
+                # Playwright applies route interception only to the first URL of an
+                # HTTP redirect chain. Start a fresh document request for every hop
+                # so the networkless browser sends it through the dispatcher too.
+                self.redirects += 1
+                url = urljoin(q.url, reply["headers"]["location"])
+                dest = urlsplit(url)
+                if (
+                    not q.is_navigation_request()
+                    or self.redirects > 10
+                    or dest.scheme != "https"
+                    or dest.netloc not in self.rule["hosts"]
+                    or "\\" in url
+                    or q.method == "POST"
+                    and reply["status"] in (307, 308)
+                ):
+                    raise Drift
+                headers = {
+                    "content-type": "text/html; charset=utf-8",
+                    "referrer-policy": "no-referrer",
+                }
+                if "set-cookie" in reply["headers"]:
+                    headers["set-cookie"] = reply["headers"]["set-cookie"]
+                return route.fulfill(
+                    status=200,
+                    headers=headers,
+                    body='<meta http-equiv="refresh" content="0;url='
+                    + html.escape(url, quote=True)
+                    + '">',
+                )
             route.fulfill(
                 status=reply["status"],
                 headers=reply["headers"],

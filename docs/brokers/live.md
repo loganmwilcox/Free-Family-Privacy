@@ -41,6 +41,14 @@ terms text and the acceptance and refusal messages used in the
 files and the first rendered page were observed. No verification link
 shape, post-login search, final suppression receipt or absence signal is known.
 
+An offline browser also replayed the public JavaScript and CSS against a
+local, simulated response with synthetic data. The client generated a single
+matching email POST and displayed the verification message. It showed its
+failure message when the simulated response omitted credentialed CORS.
+The relay forwards the site's own application and device headers only on
+the exact approved API write. No header values or site assets ship in Git.
+This replay establishes the shape of the first step only.
+
 ### Repository owner test
 
 1. Run `./setup.sh`, sign in with MFA, authorize processing and save one email in Family.

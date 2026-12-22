@@ -107,7 +107,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                 />
               </label>
               <label>
-                Fresh authenticator code
+                Browser visit authenticator code
                 <input
                   inputMode="numeric"
                   autoComplete="one-time-code"

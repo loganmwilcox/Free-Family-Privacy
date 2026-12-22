@@ -229,7 +229,7 @@ def test_shared_confirmation_stays_ambiguous_across_polls(db, standing, monkeypa
     db.commit()
     at = now()
     batch = [message(at)]
-    for item in ([other, row] if reverse else [row, other]):
+    for item in [other, row] if reverse else [row, other]:
         visit_mail.receive(db, item, batch, "google.com", at)
         db.commit()
         db.expire_all()

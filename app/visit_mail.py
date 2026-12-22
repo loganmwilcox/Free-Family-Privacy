@@ -110,15 +110,18 @@ def receive(db, row, batch, issuer, at):
         rule = visits.PROGRAMS.get(other.site)
         if not rule or not rule.confirmation or rule.confirmation.sender != c.sender:
             continue
-        if rule.digest != prior["digest"] or assess(
-            batch[0],
-            rule.confirmation,
-            prior["values"]["email"],
-            issuer,
-            prior["admitted"],
-            prior["deadline"],
-            at,
-        )[0]:
+        if (
+            rule.digest != prior["digest"]
+            or assess(
+                batch[0],
+                rule.confirmation,
+                prior["values"]["email"],
+                issuer,
+                prior["admitted"],
+                prior["deadline"],
+                at,
+            )[0]
+        ):
             review(db, row, d, [link])
             return
     # Persist with the state transition, so a redelivery with a new IMAP UID

@@ -19,6 +19,8 @@ A second review added sentence-level notice handling, retries of outages before 
 
 The [isolated Compose profile](operations/reviewed-removals.md) packages a private dispatcher, a networkless renderer and a separate HTTPS relay. The packaged sandbox ran a synthetic handoff. Offline archive replay supports one public PeopleFinders form inspection. The owner supplies all details and completes the request. No live pilot has occurred.
 
+A follow-up review found that terms inside closed details, dialogs or popovers went unread before disclosure, and that a full renderer left the dispatcher waiting instead of refusing. Both are fixed with regression tests.
+
 | Capability | Evidence | Limit |
 | --- | --- | --- |
 | Built-in submission, controlled email confirmation and direct rechecks | Local Chromium, TLS IMAP, sealed intents, delayed mail, two worker sessions | Disabled, only an inspection ships, no external qualification |

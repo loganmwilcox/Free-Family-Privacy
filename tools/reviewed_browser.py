@@ -164,6 +164,20 @@ class ReviewedBrowser(Worker):
         )
         self.cdp.send("Fetch.fulfillRequest", args)
 
+    def _text(self):
+        """Body text, including what the browser itself keeps collapsed. CSS never loads.
+
+        A collapsed part that holds a control stays shut, so its control stays unusable.
+        """
+        self.page.evaluate(
+            """() => document.querySelectorAll("details,dialog,[popover]").forEach(e => {
+            if (e.querySelector("form,input,textarea,select,button")) return;
+            e.removeAttribute("popover");
+            if (e.matches("details,dialog")) e.setAttribute("open", "");
+        })"""
+        )
+        return self.page.locator("body").inner_text()
+
     def _guarded(self):
         return self.page.locator(
             "input[type=password],input[type=file],iframe,[class*=captcha i],[id*=captcha i],.cf-turnstile"
@@ -214,7 +228,7 @@ class ReviewedBrowser(Worker):
 
     def _form(self, rule):
         page = self.page
-        if any(binding(s) for s in sentences(page.locator("body").inner_text())):
+        if any(binding(s) for s in sentences(self._text())):
             return None
         form = page.locator("form")
         inputs = page.locator("input,textarea,select,button")
@@ -260,7 +274,7 @@ class ReviewedBrowser(Worker):
             node.count() != 1
             or not node.is_visible()
             or node.inner_text().strip() != marker
-            or settled(self.page.locator("body").inner_text()) != marker
+            or settled(self._text()) != marker
         ):
             return None
         ref = node.get_attribute("data-reference") or ""
@@ -275,7 +289,7 @@ class ReviewedBrowser(Worker):
             marker.count() != 1
             or not marker.is_visible()
             or self.page.locator("input,form,button,a,textarea,select").count()
-            or settled(self.page.locator("body").inner_text()) != check["prompt"]
+            or settled(self._text()) != check["prompt"]
             or marker.inner_text().strip() != check["prompt"]
         ):
             return None
@@ -397,7 +411,7 @@ class ReviewedBrowser(Worker):
                 or node.get_attribute("data-listing") != job["url"].rsplit("/", 1)[1]
             ):
                 return "unknown"
-            body = settled(self.page.locator("body").inner_text())
+            body = settled(self._text())
             if body == node.inner_text().strip():
                 for key in ("absent", "visible"):
                     if body == rule[key]:

@@ -325,7 +325,9 @@ the exact released fields. Check the intercepted form body before transmission.
 No automatic redirects, cookies, page headers, subresources or script execution.
 Resolve public addresses at connection time, pin the socket and verify TLS
 against the approved hostname. Limit responses to bounded HTML. Enforce a
-restrictive content policy before parsing. Inert scripts and styles may accompany
+restrictive content policy before parsing. Read text the browser collapses on its
+own, such as closed details, dialogs and popovers. Refuse a connection at once when
+the renderer is full, so one household member cannot hold up another. Inert scripts and styles may accompany
 a static form. Hidden terms, extra fields and active dependencies must fail
 closed. Keep logs free of URLs, values, tokens, page contents and errors.
 

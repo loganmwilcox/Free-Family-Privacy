@@ -96,4 +96,5 @@ def handle(sock):
 
 
 if __name__ == "__main__":
-    listen(RELAY, handle)
+    # More than the renderer can ask for, so an admitted request is never refused here.
+    listen(RELAY, handle, limit=16)

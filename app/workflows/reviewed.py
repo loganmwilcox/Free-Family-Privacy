@@ -135,7 +135,6 @@ class Workflow(Fixed):
         return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
 
 
-# No catalog record, environment flag, or user input can populate this index.
 class Inspection(Fixed):
     """A GET-only review has no submit, receipt or follow-up authority."""
 
@@ -155,6 +154,7 @@ class Inspection(Fixed):
         return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
 
 
+# No catalog record, environment flag, or user input can populate this index.
 REVIEWED: dict[str, Workflow | Inspection] = {"peoplefinders": Inspection()}
 
 

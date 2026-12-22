@@ -48,9 +48,16 @@ def exchange(sock, message, deadline, limit=65536):
     raise ValueError
 
 
-def listen(path, run):
+def listen(path, run, limit=6):
     class Server(socketserver.ForkingUnixStreamServer):
-        max_children = 6
+        max_children = limit + 1  # Never reached. The base class would block every client.
+
+        def process_request(self, request, client_address):
+            # Refuse at once when full. A silent wait would hold up the whole dispatcher.
+            self.collect_children()
+            if len(self.active_children or ()) >= limit:
+                return self.shutdown_request(request)
+            super().process_request(request, client_address)
 
         def handle_error(self, request, client_address):
             pass  # Never log request data or upstream error text.

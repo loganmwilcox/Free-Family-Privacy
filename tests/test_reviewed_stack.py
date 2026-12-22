@@ -224,3 +224,107 @@ def test_peer_uid_must_match(tmp_path):
         listener.listen()
         with pytest.raises(OSError, match="identity"):
             worker_socket.connect(path, os.getuid() + 1)
+
+
+TERMS = "By submitting you agree to our terms."
+
+
+@pytest.mark.parametrize(
+    "extra,result",
+    [
+        (f"<details><summary>More</summary>{TERMS}</details>", "form_changed"),
+        (f"<dialog>{TERMS}</dialog>", "form_changed"),
+        (f"<p popover>{TERMS}</p>", "form_changed"),
+        ("<details><summary>Help</summary>Call us on weekdays.</details>", "waiting_for_owner"),
+    ],
+)
+def test_collapsed_terms_stop_before_disclosure(controlled, home, site, extra, result):
+    bid = BROKERS[1]
+    site.pages[reviewed.REVIEWED[bid].open] = FORM + extra
+    grant = home.start(method="builtin", ids=[bid]).json()
+    browser = executor.PrivateBrowser(executor.Dispatcher(builtin=grant["grant_id"]))
+    try:
+        assert browser.advance() == result
+        (task,) = home.status()["tasks"]
+        assert bool(task["released"]) == (result == "waiting_for_owner")
+    finally:
+        browser.close()
+
+
+def test_collapsed_control_stays_unusable(controlled, home, site):
+    bid = BROKERS[1]
+    site.pages[reviewed.REVIEWED[bid].open] = f"<dialog>{FORM}</dialog>"
+    grant = home.start(method="builtin", ids=[bid]).json()
+    browser = executor.PrivateBrowser(executor.Dispatcher(builtin=grant["grant_id"]))
+    try:
+        assert browser.advance() == "form_changed"
+        assert not home.status()["tasks"][0]["released"]
+    finally:
+        browser.close()
+
+
+def test_full_worker_refuses_at_once_and_recovers(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    path = str(tmp_path / "worker")
+    code = (
+        "import sys; from tools.worker_socket import listen\n"
+        "def echo(s):\n"
+        "    while data := s.recv(99): s.sendall(data)\n"
+        "listen(sys.argv[1], echo, limit=2)"
+    )
+    server = subprocess.Popen([sys.executable, "-c", code, path])
+
+    def ask():
+        for _ in range(100):
+            try:
+                sock = worker_socket.connect(path, os.getuid())
+                break
+            except OSError:
+                time.sleep(0.05)
+        try:
+            assert worker_socket.exchange(sock, "hi", time.monotonic() + 5) == "hi"
+        except BaseException:
+            sock.close()
+            raise
+        return sock
+
+    held = []
+    try:
+        held = [ask(), ask()]
+        began = time.monotonic()
+        with pytest.raises(OSError) as caught:
+            ask()
+        assert not isinstance(caught.value, TimeoutError) and time.monotonic() - began < 2
+        held.pop().close()
+        time.sleep(0.6)
+        held.append(ask())
+    finally:
+        for sock in held:
+            sock.close()
+        server.kill()
+        server.wait()
+
+
+@pytest.mark.parametrize("method,flags", [("coordinated", []), ("local", ["--coordinated"])])
+def test_misplaced_code_is_refused_and_still_works(
+    controlled, home, db, monkeypatch, method, flags
+):
+    from app import agent, browser_tasks
+
+    if method == "coordinated":
+        grant = home.start(method=method, ids=[BROKERS[1]], audience="my-agent").json()
+    else:
+        grant = home.start(method=method, audience="my-agent").json()
+    token = grant["token"]
+    monkeypatch.setattr("sys.argv", ["app.agent", *flags])
+    monkeypatch.setattr(type(agent.settings), "validate", lambda self: None)
+    monkeypatch.setenv("FP_AGENT_TOKEN", token)
+    monkeypatch.setenv("FP_AGENT_AUDIENCE", "my-agent")
+    monkeypatch.setattr(agent, "serve", lambda *a, **kw: pytest.fail("Bridge opened"))
+    with pytest.raises(SystemExit, match="unavailable"):
+        agent.main()
+    db.expire_all()
+    assert browser_tasks.peek(db, token, "my-agent")["method"] == method

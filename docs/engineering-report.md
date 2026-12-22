@@ -41,7 +41,7 @@ We selected an original modular monolith. FastAPI serves a React and TypeScript 
 | Optery directory | Reused a reduced snapshot with separate provenance, tier reconstruction and historical changes. |
 | Data Takedown | Excluded broad mail and model-driven browser execution. |
 
-The review also covered Eraser, Gary23w's broker tool, Scrubbr, PrivacyBot, DSRHub and the historical Unbroker workflow. [Exact revisions, implementation paths, forks, issues and limitations](research/upstream-project-assessment.md) and [overlap analysis](research/capability-comparison.md) document the static assessment. We did not benchmark third-party stacks on real sites.
+The review also covered Eraser, Gary23w's broker tool, Scrubbr, PrivacyBot, DSRHub and the historical Unbroker workflow. [Exact revisions, implementation paths, forks, issues and limitations](research/upstream-project-assessment.md) document the static assessment. We did not benchmark third-party stacks on real sites.
 
 ### Ownership and licensing
 

@@ -1,6 +1,6 @@
 # Architecture decision · original household core
 
-Accepted 2026-12-21 for Phase 1. [Review record](upstream-project-assessment.md) · [Quantitative comparison](capability-comparison.md) · [Source and licensing constraints](license-inventory.md).
+Accepted 2026-12-21 for Phase 1. [Review record](upstream-project-assessment.md) · [Source and licensing constraints](license-inventory.md).
 
 ## Decision
 

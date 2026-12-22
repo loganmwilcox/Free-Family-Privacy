@@ -36,3 +36,9 @@ The first command checks SHA-256 before parsing Git blobs. It regenerates the tw
 | CA [registry.csv](https://cppa.ca.gov/data_broker_registry/registry.csv) | SHA-256 `9a465f1104a55eec20fd733d7f7fa395b10f87d8c974ef7f291e553a567b870d`, fetched 2026-12-21. Live file may change. |
 
 Check the diff and affected broker IDs before changing `PINS` in [registry.py](../registry.py). An unreviewed change fails the integrity check. These pins detect drift against the installed code. They cannot protect a compromised host or establish accuracy. Historical disappearance does not mean closure. Preserve old IDs where the same entity remains, investigate name or domain changes and never reassign a past ID to a new controller.
+
+## Public company information
+
+`company.jsonl` contains independently summarized public facts, separate from both directory datasets. Reviewed 2026-12-22 using the archived [Happierleads privacy choices](https://web.archive.org/web/20261208221433/https://happierleads.com/opt-out) and [privacy policy](https://web.archive.org/web/20261205191926/https://happierleads.com/privacy-policy). The B2B visitor identification product also appears in the [Zapier directory](https://zapier.com/apps/happierleads/integrations). The brand and website identify the entry. Legal entity and mailbox ownership remain unverified.
+
+The opt-out page describes a form requiring email, immediate first-party email suppression and review within 45 days. It separately describes a privacy inbox for access, correction and deletion. The policy also discusses a browser cookie preference for personalized advertising. These have distinct scopes. Verify the current entity, jurisdiction, contact and requirements before sharing anything. No live qualification, routing permission, subscription tier or deletion is implied.

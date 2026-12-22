@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 DATA = Path(__file__).with_name("catalog")
 # Review dataset changes and provenance before repinning. See catalog/README.md.
 PINS = {
+    "company.jsonl": "6c4dc6d1e8e4d1829df84008fcc3e3b1b0b30a323e7a1258a1256ea8e127c6ce",
     "ca-contacts.jsonl": "512f0465961ddef44ce0843748ec64cc7e06d7bfb620cc6224e21de5b26fab74",
     "ca-registrants.jsonl": "885cb044f754169a5fc68c6d2c52fa1e00f1994217d5b4115e4d345e7e2577f8",
     "ca-registrations.jsonl": "eddab820a229a42d243853330c59c7776c46b98bf9e6d2e7249d54035c137937",
@@ -304,6 +305,20 @@ def _bundled() -> _Index:
     for row in _read("ca-registrants.jsonl"):
         records[row["id"]] = _new(row["id"], row)
         _add_claim(records[row["id"]], row["id"].replace("cppa-", "cppa-2026:"), row)
+    # Independent public company facts stay out of licensed directory projections.
+    identities = _index(records)
+    for row in _read("company.jsonl"):
+        if identities.names.get(_key(row["name"])) or identities.domains.get(row["domain"]):
+            raise ValueError("Reconcile company identity before importing")
+        record = _new(row["id"], row)
+        _add_claim(record, "company:" + row["id"], row)
+        record.update(
+            instructions=row["instructions"],
+            reviewed_on=row["reviewed_on"],
+            confidence="published_policy",
+        )
+        identities.add(record)
+        records[row["id"]] = record
     _filings(records)
     _research(records, pilots)
     return _index(records)

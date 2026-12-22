@@ -1,6 +1,6 @@
 # Upstream engineering assessment
 
-Reviewed 2026-12-21 UTC. The question was whether an existing project could take responsibility for two independent adults' identities, authorization, disclosures and recurring evidence with minimal changes. [Decision and reconsideration criteria](reuse-decisions.md) · [Capability comparison and overlap](capability-comparison.md) · [License inventory](license-inventory.md) · [Broker research](broker-source-assessment.md).
+Reviewed 2026-12-21 UTC. The question was whether an existing project could take responsibility for two independent adults' identities, authorization, disclosures and recurring evidence with minimal changes. [Decision and reconsideration criteria](reuse-decisions.md) · [License inventory](license-inventory.md) · [Broker research](broker-source-assessment.md).
 
 ## Scope and reproducibility
 

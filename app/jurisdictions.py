@@ -304,6 +304,42 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
 
 OFFICIAL_HUBS: tuple[dict, ...] = (
     {
+        "id": "street-view",
+        "name": "Google Street View home blur",
+        "url": "https://support.google.com/maps/answer/7011973?hl=en",
+        "scope": "Google Maps imagery",
+        "minutes": 5,
+        "region": "ALL",
+        "note": "Open your home in Street View and choose Report a problem. Frame only your home and request a blur. Published blurring is permanent. Recheck other angles and newer imagery separately.",
+    },
+    {
+        "id": "apple-imagery",
+        "name": "Apple Maps image blurring",
+        "url": "https://maps.apple.com/imagecollection/",
+        "scope": "Apple Maps imagery",
+        "minutes": 5,
+        "region": "ALL",
+        "note": "Use the official contact on the image collection page to request a blur of your own house, face or plate. Share only what identifies the image. Check Look Around afterward.",
+    },
+    {
+        "id": "global-privacy-control",
+        "name": "Global Privacy Control",
+        "url": "https://globalprivacycontrol.org/",
+        "scope": "Browser privacy preference",
+        "minutes": 3,
+        "region": "ALL",
+        "note": "Enable the signal in a supported browser on each device. It communicates a sale or sharing preference where recognized. Existing records may remain.",
+    },
+    {
+        "id": "breach-notices",
+        "name": "Have I Been Pwned notifications",
+        "url": "https://haveibeenpwned.com/NotifyMe",
+        "scope": "Optional breach alerts",
+        "minutes": 3,
+        "region": "ALL",
+        "note": "Only if you choose to share an email with this service, enter it directly and verify ownership. Never enter a password here. Use unique passwords and MFA. Review alerts at the affected service.",
+    },
+    {
         "id": "ca-drop",
         "name": "California DROP",
         "url": "https://privacy.ca.gov/drop/",

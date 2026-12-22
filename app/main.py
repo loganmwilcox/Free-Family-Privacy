@@ -1,5 +1,6 @@
 """Same-origin application server. It has no internet route. The courier delivers mail."""
 
+import base64
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,13 +20,16 @@ from starlette.staticfiles import StaticFiles
 
 from app import (
     ai,
+    assistant,
     auth,
     autopilot,
     discovery,
     identity,
+    jurisdictions,
     mail,
     migration,
     notify,
+    reporting,
     rights,
     scheduler,
     targets,
@@ -146,7 +150,18 @@ async def conflict(_, exc):
     return error(409, "State changed. Refresh before retrying.")
 
 
-for module in (ai, auth, autopilot, discovery, identity, notify, rights, migration, targets):
+for module in (
+    ai,
+    assistant,
+    auth,
+    autopilot,
+    discovery,
+    identity,
+    notify,
+    rights,
+    migration,
+    targets,
+):
     app.include_router(module.router)
 
 
@@ -191,6 +206,24 @@ def state(
     owner = profile.owner_id == user.id
     system = ops.installation(db)
     rows = cases.case_states(db, profile, redacted=not owner)
+    # Delegations allow case counts only. Never combine targets, mail, tasks or reports.
+    household = []
+    if owner and len(profiles) > 1:
+        from app.workflows.store import Case, dimensions
+
+        for item in profiles:
+            visible = identity.access(db, user, item["id"])
+            stats = ops.metrics(
+                [dimensions(c) for c in db.scalars(select(Case).filter_by(profile_id=visible.id))]
+            )
+            household.append(
+                {
+                    "id": visible.id,
+                    "active": stats["active"],
+                    "verified": stats["verified"],
+                    "reappeared": stats["reappeared"],
+                }
+            )
     summary = identity.profile_state(db, user, profile)
     summary["vault_loaded"] = owner and (vault or settings.demo)
     if not summary["vault_loaded"]:
@@ -209,11 +242,13 @@ def state(
         "user": auth.session_state(request, user),
         "demo": settings.demo,
         "profiles": profiles,
+        "household": household,
         "profile": summary,
         "cases": rows,
         "brokers": ops.inventory()[1],
         "activity": activity,
         "overview": {"history": ops.trend(rows), **ops.metrics(rows)},
+        "jurisdictions": jurisdictions.catalog() if owner else [],
         "targets": targets.target_state(db, profile) if owner else [],
         "imports": migration.import_state(db, profile, rows) if owner else {},
         "rights": rights.rights_state(db, profile) if owner else {},
@@ -225,6 +260,7 @@ def state(
         "stopped": system.stopped,
         "paused_brokers": json.loads(system.paused),
         "controls": settings.controls,
+        "assistant_available": owner and settings.mcp and not settings.demo,
         "worker": {
             "last_seen": system.last_seen,
             "healthy": bool(system.last_seen and now() - system.last_seen < 120),
@@ -421,15 +457,33 @@ def complete(
     return {"ok": True}
 
 
+class Period(Subject):
+    days: Literal[30, 90] = 30
+
+
+@app.post("/api/report/summary")
+def report_summary(
+    body: Period,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    from app.cases import case_states
+
+    profile = owner(db, user, body)
+    counts = reporting.summary(db, profile, case_states(db, profile, redacted=True), body.days)
+    audit(db, user.id, profile.id, "report.prepared")
+    return {"summary": counts, "pdf": base64.b64encode(reporting.pdf(counts)).decode("ascii")}
+
+
 @app.post("/api/report")
 def report(
-    body: Subject,
+    body: Period,
     user: User = Depends(current_user),
     db: Session = Depends(get_db, scope="function"),
 ):
     profile = owner(db, user, body)
     audit(db, user.id, profile.id, "report.created")
-    return ops.report(db, profile)
+    return ops.report(db, profile, body.days)
 
 
 @app.post("/api/mail/preview")

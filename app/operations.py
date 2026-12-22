@@ -167,7 +167,8 @@ def metrics(rows):
         reappeared=sum(x["exposure"] == "reappeared" for x in rows),
         limited=sum(x["verification"] in ("limited", "unverifiable") for x in rows),
         pending=sum(
-            x["progress"] in ("prepared", "authorized", "submitted", "verifying") for x in rows
+            x["progress"] in ("drafted", "prepared", "authorized", "submitted", "verifying")
+            for x in rows
         ),
     )
 
@@ -194,11 +195,12 @@ def trend(rows, days=90):
     return result
 
 
-def report(db, profile):
+def report(db, profile, days=30):
     from app.cases import case_states
+    from app.reporting import summary
 
     rows = case_states(db, profile, redacted=True)
-    snapshot = metrics(rows) | {
+    snapshot = summary(db, profile, rows, days) | {
         "at": now(),
         "statuses": dict(Counter(r["verification"] for r in rows)),
     }

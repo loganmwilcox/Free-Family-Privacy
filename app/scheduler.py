@@ -37,6 +37,7 @@ def schedule(db, profile, at):
         ("deadlines", None, DAY),
         ("retention", None, DAY),
         ("report", None, 30 * DAY),
+        ("quarterly_report", None, 90 * DAY),
         ("catalog_review", None, 30 * DAY),
         ("private_review", None, 90 * DAY),
     ]
@@ -183,8 +184,8 @@ def _run(db, profile, job, at, batch):
         c = cases.scan(db, profile, job.broker_id, at)
         if c.health in ("broken", "failed"):
             return False
-    elif job.kind == "report":
-        ops.report(db, profile)
+    elif job.kind in {"report", "quarterly_report"}:
+        ops.report(db, profile, 90 if job.kind == "quarterly_report" else 30)
     elif job.kind == "inbox":
         mail.process(db, profile, batch)
     elif job.kind == "retention":

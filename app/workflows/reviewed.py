@@ -37,6 +37,16 @@ class Confirmation(Fixed):
     receipt: Text
 
 
+class HumanCheck(Fixed):
+    """Only sites with an independent verification page and a read-only status endpoint."""
+
+    verify: Path
+    status: Path
+    prompt: Text
+    pending: Text
+    passed: Text
+
+
 class Workflow(Fixed):
     version: Literal[1]
     revision: int = Field(ge=1)
@@ -58,6 +68,7 @@ class Workflow(Fixed):
     intent: Literal["suppress_listing"]
     receipt: Text
     confirmation: Confirmation | None
+    human_check: HumanCheck | None = None
     # Direct checks never authorize a resubmission.
     checks: tuple[int, ...] = Field(max_length=8)
     absent: Text
@@ -91,6 +102,16 @@ class Workflow(Fixed):
             != urlsplit(self.origin).hostname.removeprefix("www.")
         ):
             raise ValueError("Invalid confirmation")
+        if check := self.human_check:
+            paths = {self.open, self.submit, self.policy}
+            if self.confirmation:
+                paths.add(self.confirmation.path)
+            if (
+                check.verify == check.status
+                or paths.intersection((check.verify, check.status))
+                or len({check.prompt, check.pending, check.passed}) != 3
+            ):
+                raise ValueError("Ambiguous human check")
         if any(day < 1 or day > 365 for day in self.checks) or any(
             b - a < 2 for a, b in zip(self.checks, self.checks[1:], strict=False)
         ):

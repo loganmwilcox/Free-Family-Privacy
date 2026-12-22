@@ -506,12 +506,41 @@ def test_manifest_binds_order_expiry_and_membership(controlled, home, twenty, cl
             child.call("claim")
 
 
+CHECK_REF = "PrivateCheck_01234567890123456"
+STATUS = "/check-state/" + CHECK_REF
+PASSED = f'<main data-reference="{CHECK_REF}">Verification complete</main>'
+PENDING = PASSED.replace("complete", "pending")
+CHECKED_FORM = FORM.replace("<form ", f'<form data-check="{CHECK_REF}" ')
+
+
+def human_gate(site):
+    rule = reviewed.REVIEWED[BROKERS[1]]
+    reviewed.REVIEWED[BROKERS[1]] = reviewed.Workflow(
+        **(
+            rule.model_dump()
+            | dict(
+                human_check=dict(
+                    verify="/human",
+                    status="/check-state",
+                    prompt="Human check needed",
+                    passed="Verification complete",
+                    pending="Verification pending",
+                )
+            )
+        )
+    )
+    site.pages["/opt-out"] = (
+        f'<main class="captcha" data-reference="{CHECK_REF}">Human check needed</main>'
+    )
+    site.pages[STATUS] = PENDING
+
+
 def test_twenty_selections_one_approval_with_interruptions(
     controlled, home, site, monkeypatch, twenty
 ):
     make, start, server = controlled
     selected = twenty
-    site.pages["/opt-out"] = '<div class="captcha">Challenge</div>'
+    human_gate(site)
     first = start(selected, "bounded")
     assert first["sessions"] == [16, 4]
     with database.Sessions() as db:
@@ -556,15 +585,34 @@ def test_twenty_selections_one_approval_with_interruptions(
         "human_required",
         "scope_changed",
     }
-    # The adult completes the challenge out of band and explicitly signals resume.
-    site.pages["/opt-out"] = FORM
-    assert home.decide(
-        next(t["id"] for t in remaining if t["result"] == "human_required"), "resume"
-    ).is_success
-    assert browser.advance() == "submitted"
+    task = next(t for t in remaining if t["result"] == "human_required")
+    assert task["state"] == "handoff" and not task["released"]
+    assert not home.decide(task["id"], "resume").is_success
+    assert not any(r[2] == STATUS for r in site.seen)
+    assert home.decide(task["id"], "open_check").json()["url"] == (
+        reviewed.REVIEWED[BROKERS[1]].origin + "/human/" + CHECK_REF
+    )
+    assert not home.decide(task["id"], "open_check").is_success
     browser.close()
     browser = make(executor.Dispatcher(builtin=first["grant_id"], child=children[1]))
     assert [browser.advance() for _ in range(5)] == ["submitted"] * 4 + ["finished"]
+    browser.close()
+    # Independent work ran while the owner was away. No additional click to resume.
+    assert len(site.posts()) == 17
+    monkeypatch.setattr(work, "now", lambda: at + 241)
+    browser = make(dispatcher)
+    assert browser.advance() == "check_pending"
+    assert browser.advance() == "waiting"
+    assert len(site.posts()) == 17
+    browser.close()
+    # Simulate a successful private verification at the controlled service.
+    site.pages[STATUS] = PASSED
+    site.pages["/opt-out"] = CHECKED_FORM
+    monkeypatch.setattr(work, "now", lambda: at + 272)
+    executor.cycle(make)
+    assert CHECK_REF not in json.dumps(home.status())
+    assert sum(r[2] == STATUS for r in site.seen) == 2
+    browser = make(None)
     assert len(site.posts()) == len({host for _, host, _, _ in site.posts()}) == 18
     # The first session is gone. The exact follow-up grant survives it.
     monkeypatch.setattr(courier, "now", lambda: at + 4000)
@@ -615,9 +663,10 @@ def test_hidden_change_after_supervised_fill(controlled, home, site, monkeypatch
 
 
 @pytest.mark.parametrize("large", [False, True])
-def test_reviewed_mobile_plan(controlled, client, request, large):
+def test_reviewed_mobile_plan(controlled, client, request, large, site, home, monkeypatch):
     if large:
         request.getfixturevalue("twenty")
+        human_gate(site)
     from pathlib import Path
 
     from playwright.sync_api import expect, sync_playwright
@@ -627,8 +676,15 @@ def test_reviewed_mobile_plan(controlled, client, request, large):
     if not Path("web/dist/index.html").exists() or not AXE.exists():
         pytest.skip("Build the web client and install axe first")
 
+    private_url = reviewed.REVIEWED[BROKERS[1]].origin + "/human/" + CHECK_REF
+    opened = []
+
     def intercept(route):
         req = route.request
+        if req.url == private_url:
+            assert not req.headers.get("referer") and not req.headers.get("cookie")
+            opened.append(req.url)
+            return route.fulfill(content_type="text/html", body="<p>Private verification here</p>")
         assert req.url.startswith(settings.origin + "/")
         response = client.request(
             req.method,
@@ -647,7 +703,7 @@ def test_reviewed_mobile_plan(controlled, client, request, large):
             service_workers="block", viewport=dict(width=390, height=844), reduced_motion="reduce"
         )
         page.set_default_timeout(8000)
-        page.route("**/*", intercept)
+        page.context.route("**/*", intercept)
         page.goto(settings.origin + "/#action-center", wait_until="networkidle")
         page.get_by_text("Handle my removals", exact=True).press("Enter")
         page.get_by_label("Confirm one removal link").check()
@@ -661,6 +717,55 @@ def test_reviewed_mobile_plan(controlled, client, request, large):
         expect(page.get_by_text("Revisit this listing", exact=False)).to_be_visible()
         page.evaluate(AXE.read_text())
         assert not inspect(page, "mobile approval")
+        if large:
+            _, _, server = controlled
+            creds = home.credentials()
+            form = page.locator("form").filter(has_text="One approval for 20 sites")
+            form.get_by_label("Current password").fill(creds["password"])
+            form.get_by_label("Fresh authenticator code").fill(creds["otp"])
+            form.get_by_label("I approve only").check()
+            form.get_by_role("button", name="Start removal plan").click()
+            expect(page.get_by_text("Session 2 · 4 sites · 0 of 8 attempts used")).to_be_visible()
+            port = site.resolve("controlled.test")[0][1]
+            monkeypatch.setattr(
+                executor.PrivateBrowser, "_entrypoint", lambda _: ["tests.reviewed_pipe", str(port)]
+            )
+            executor.cycle(executor.PrivateBrowser)
+            assert len(site.posts()) == 19
+            page.reload(wait_until="networkidle")
+            expect(page.get_by_text("Needs you · 1", exact=True)).to_be_visible()
+            assert CHECK_REF not in page.content()
+            page.evaluate(AXE.read_text())
+            assert not inspect(page, "mobile private handoff")
+            with page.context.expect_page() as result:
+                page.get_by_role("button", name="Open private check").press("Enter")
+            private = result.value
+            expect(private.get_by_text("Private verification here")).to_be_visible()
+            assert private.evaluate("window.opener === null")
+            assert opened == [private_url]
+            expect(page.get_by_text("Waiting for verification", exact=True)).to_be_visible()
+            assert not page.get_by_role("button", name="Resume after the check").count()
+            # The stand-in represents a person completing verification privately.
+            # Neither the application nor its browser handles the challenge answer.
+            private.close()
+            page.close()
+            site.pages[STATUS] = PASSED
+            site.pages["/opt-out"] = CHECKED_FORM
+            at = now()
+            monkeypatch.setattr(work, "now", lambda: at + 31)
+            executor.cycle(executor.PrivateBrowser)
+            assert len(site.posts()) == len({host for _, host, _, _ in site.posts()}) == 20
+            assert not home.status()["tasks"]
+            monkeypatch.setattr(courier, "now", lambda: at + 3700)
+            monkeypatch.setattr(followups, "now", lambda: at + 3700)
+            monkeypatch.setattr(database, "now", lambda: at + 3700)
+            server.receive(message(at + 3600))
+            assert courier.poll_removals(home.profile.id) == 1
+            executor.cycle(executor.PrivateBrowser)
+            assert sum(path.startswith("/confirm") for _, _, path, _ in site.seen) == 1
+            print(
+                "Mobile one approval, 20 accepted, 19 without help, 1 private handoff, 0 restarts by owner, 1 delayed confirmation"
+            )
         browser.close()
 
 
@@ -718,3 +823,141 @@ def test_advisory_changes_after_fill(controlled, home, site):
     assert executor.continuation(browser) == "confirmed"
     assert executor.continuation(browser) == "idle"
     assert sum(path.startswith("/confirm") for _, _, path, _ in site.seen) == 1
+
+
+@pytest.fixture
+def handoff(controlled, home, site):
+    make, start, _ = controlled
+    commission(home, make, start)
+    site.seen.clear()
+    human_gate(site)
+    grant = start([BROKERS[1]], "bounded")
+    dispatcher = executor.Dispatcher(builtin=grant["grant_id"])
+    browser = make(dispatcher)
+    assert browser.advance() == "human_required"
+    task = home.status()["tasks"][0]
+    assert task["state"] == "handoff" and not task["released"]
+    assert browser.advance() == "finished"
+    assert not site.posts()
+    return dispatcher, browser, task["id"]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "wrong_reference",
+        "changed_form",
+        "expired",
+        "revoke",
+        "redirect",
+        "pending",
+        "crash",
+        "pause",
+        "changed_rule",
+    ],
+)
+def test_check_requires_matching_evidence_and_fresh_scope(
+    handoff, home, site, client, monkeypatch, failure
+):
+    from tools.browser_client import Refused
+
+    dispatcher, browser, tid = handoff
+    assert home.decide(tid, "open_check").is_success
+    at = now()
+    monkeypatch.setattr(work, "now", lambda: at + 31)
+    site.pages[STATUS] = PASSED
+    site.pages["/opt-out"] = CHECKED_FORM
+    if failure == "expired":
+        monkeypatch.setattr(work, "now", lambda: at + 1900)
+    if failure == "revoke":
+        assert client.post("/api/browser/revoke", json={"profile_id": home.profile.id}).is_success
+    if failure in ("expired", "revoke"):
+        with pytest.raises(Refused):
+            browser.advance()
+        assert len(site.seen) == 1
+    elif failure == "crash":
+        packet = dispatcher.call("claim")
+        assert packet["check_url"].endswith(STATUS)
+        with pytest.raises(Refused):
+            dispatcher.call("field", packet, field="email")
+        monkeypatch.setattr(work, "now", lambda: at + 300)
+        assert browser.advance() == "finished"
+        with pytest.raises(Refused):
+            dispatcher.call("result", packet, outcome="check_passed")
+    elif failure == "pending":
+        site.pages[STATUS] = PENDING
+        for i in range(work.CHECK_LIMIT):
+            monkeypatch.setattr(work, "now", lambda i=i: at + 31 * (i + 1))
+            assert browser.advance() == "check_pending"
+        assert browser.advance() == "finished"
+        assert home.status()["tasks"][0]["result"] == "check_unconfirmed"
+    elif failure in ("wrong_reference", "redirect"):
+        site.pages[STATUS] = (
+            PASSED.replace(CHECK_REF, REF)
+            if failure == "wrong_reference"
+            else (302, "", ("location", "/unapproved"))
+        )
+        assert browser.advance() == "check_unknown"
+        assert browser.advance() == "finished"
+        assert len(site.seen) == 2
+    else:
+        assert browser.advance() == "check_passed"
+        if failure == "pause":
+            assert client.post(
+                "/api/brokers/" + BROKERS[1] + "/pause", json={"paused": True}
+            ).is_success
+        if failure == "changed_rule":
+            rule = reviewed.REVIEWED[BROKERS[1]]
+            reviewed.REVIEWED[BROKERS[1]] = rule.model_copy(update={"revision": 2})
+        if failure == "changed_form":
+            site.pages["/opt-out"] = FORM
+            assert browser.advance() == "form_changed"
+        assert browser.advance() == "finished"
+    assert not site.posts()
+    assert all(not t["released"] for t in home.status()["tasks"])
+
+
+def test_check_never_releases_after_stop_at_admission(handoff, home, site, client, monkeypatch):
+    from tools.browser_client import Refused
+
+    dispatcher, browser, tid = handoff
+    assert home.decide(tid, "open_check").is_success
+    at = now()
+    monkeypatch.setattr(work, "now", lambda: at + 31)
+    site.pages[STATUS] = PASSED
+    site.pages["/opt-out"] = CHECKED_FORM
+    assert browser.advance() == "check_passed"
+    real = dispatcher.call
+
+    def call(action, *args, **kwargs):
+        if action == "admit":
+            assert browser.values["email"] == EMAIL
+            assert client.post("/api/stop", json=dict(stopped=True)).is_success
+        return real(action, *args, **kwargs)
+
+    monkeypatch.setattr(dispatcher, "call", call)
+    with pytest.raises(Refused):
+        browser.advance()
+    assert not site.posts() and not browser.values and browser.task is None
+
+
+def test_revoking_parent_fences_both_workers(controlled, home, twenty, site, client):
+    from tools.browser_client import Refused
+
+    _, start, _ = controlled
+    plan = start(twenty, "bounded")
+    with database.Sessions() as db:
+        grant = db.get(work.BrowserGrant, home.profile.id)
+        children = work.unseal(grant.encrypted, work._context(grant))["children"]
+    workers = [executor.Dispatcher(builtin=plan["grant_id"], child=key) for key in children]
+    packets = [worker.call("claim") for worker in workers]
+    assert client.post("/api/browser/revoke", json=dict(profile_id=home.profile.id)).is_success
+    for worker, packet in zip(workers, packets, strict=True):
+        with pytest.raises(Refused):
+            worker.call("field", packet, field="email")
+        with pytest.raises(Refused):
+            worker.call("claim")
+    status = home.status()
+    assert not status["session"] and len(status["tasks"]) == 20
+    assert all(t["result"] == "stopped" and not t["released"] for t in status["tasks"])
+    assert not site.seen

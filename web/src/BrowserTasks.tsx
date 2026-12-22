@@ -3,6 +3,10 @@ import { problem, profileBlocked, request, timestamp, title, useHousehold } from
 import { Check, Choice, Note, Panel, Pill } from "./ui";
 
 type Route = {
+  verify?: string;
+  status_url?: string;
+  status_limit?: number;
+  status_interval?: number;
   controller?: string;
   submit?: string;
   sender?: string;
@@ -40,6 +44,9 @@ type Task = {
   lease_until: number;
   attempts: number;
   limit: number;
+  fields?: string[];
+  verify?: string;
+  polls?: number;
   destination?: string;
   released?: string[];
 };
@@ -113,6 +120,8 @@ const skills = [
 const next: Record<string, string> = {
   human_required:
     "The site wants a person, often for a CAPTCHA. Open the page and finish it yourself.",
+  check_unconfirmed:
+    "The site did not confirm this check. Nothing was sent. Review the site before starting over.",
   blocked: "The site refused the visit. Try again later or open the page yourself.",
   form_changed: "The page no longer matches our notes. Check it before sharing anything.",
   missing_information:
@@ -286,6 +295,15 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
                   <p className="browser-url">
                     Controller {t.controller} · POST {t.submit}
                   </p>
+                  {t.verify && (
+                    <p className="browser-url">
+                      If needed, you’ll complete a private check at {t.verify}. Once opened, the
+                      worker can read its status at {t.status_url} up to {t.status_limit} times,
+                      {t.status_interval} seconds apart. The site receives its check reference. A
+                      matching success lets the browser resume automatically while this plan is
+                      active.
+                    </p>
+                  )}
                   {t.confirm ? (
                     <p className="browser-url">
                       Use one removal link from {t.sender} at {t.confirm} within {t.hours} hours of
@@ -658,6 +676,7 @@ export function BrowserTasks() {
   const [error, setError] = useState("");
   const [token, setToken] = useState("");
   const [claim, setClaim] = useState<Claim>();
+  const [checkError, setCheckError] = useState("");
   const counter = useRef(0);
   const load = useCallback(async () => {
     const current = ++counter.current;
@@ -714,13 +733,63 @@ export function BrowserTasks() {
       </button>
     );
   }
+  async function openCheck(t: Task) {
+    if (!t.verify || !session?.current || t.grant_id !== session.id) return;
+    setCheckError("");
+    const popup = window.open("about:blank", "_blank");
+    if (!popup) {
+      setCheckError("Allow a new tab for this check, then try again.");
+      return;
+    }
+    popup.opener = null;
+    const reply = await change<{ url: string }>(
+      "browser/decision",
+      {
+        ...subject,
+        task_id: t.id,
+        decision: "open_check",
+      },
+      { refresh: false },
+    );
+    const prefix = t.verify + "/";
+    if (
+      reply?.url.startsWith(prefix) &&
+      /^https:\/\//.test(prefix) &&
+      /^[A-Za-z0-9_-]{16,64}$/.test(reply.url.slice(prefix.length)) &&
+      !popup.closed
+    ) {
+      popup.location.replace(reply.url);
+    } else {
+      popup.close();
+      setCheckError("The private check could not open. Check your plan before continuing.");
+    }
+    void load();
+  }
   const native = session?.method === "builtin";
   const manual = session && ["helper", "handoff"].includes(session.method);
   const queued = status.tasks.some((t) => t.state === "queued" && t.grant_id === session?.id);
   const active = status.tasks.some(
-    (t) => ["leased", "admitted", "waiting"].includes(t.state) && t.grant_id === session?.id,
+    (t) =>
+      ["leased", "admitted", "waiting", "handoff", "checking", "observing"].includes(t.state) &&
+      t.grant_id === session?.id,
   );
-  const working = session && (queued || active);
+  const working = session?.current && (queued || active);
+  const needs = (t: Task) => ["handoff", "waiting", "attention", "uncertain"].includes(t.state);
+  const attention = status.tasks.filter(needs);
+  const remaining = status.tasks.filter((t) => !needs(t));
+  const arrivals = status.unchecked.map((t) => (
+    <div key={t.id} className="inset stack">
+      <strong>{brokerName(t.broker_id)} · Did the request arrive?</strong>
+      <p>
+        The browser reported a request on {timestamp(t.at)}. Check your email for a confirmation
+        link or receipt, or look on the site.
+      </p>
+      <div className="buttons">
+        {decision(t, "arrived", "Yes, it arrived")}
+        {decision(t, "not_received", "No, nothing came")}
+      </div>
+    </div>
+  ));
   return (
     <Panel
       title="Browser tasks"
@@ -842,11 +911,99 @@ export function BrowserTasks() {
             </button>
           </>
         )}
+        {checkError && <p role="alert">{checkError}</p>}
+        {!!attention.length && <h3>Needs you · {attention.length}</h3>}
+        {[...attention, ...remaining].map((t) => (
+          <div key={t.id} className="inset stack">
+            <strong>
+              {brokerName(t.broker_id)} · {labels[t.purpose]}
+            </strong>
+            <span>
+              {["checking", "observing"].includes(t.state)
+                ? "Waiting for verification"
+                : title(t.result || t.state)}
+            </span>
+            {t.state === "handoff" && (
+              <>
+                <p>
+                  Complete only the human check. The site opens in your browser and can use its own
+                  cookies and history. Never submit the removal there.
+                </p>
+                <p className="browser-url">{t.verify}</p>
+                <p>
+                  On success, the worker will recheck the form and send only the approved{" "}
+                  {t.fields?.map(title).join(", ")}. No restart is needed.
+                </p>
+                {session?.current && t.grant_id === session.id && (
+                  <button className="primary" disabled={blocked} onClick={() => void openCheck(t)}>
+                    Open private check
+                  </button>
+                )}
+              </>
+            )}
+            {["checking", "observing"].includes(t.state) && (
+              <p role="status">
+                Finish the check in the other tab. The worker will continue automatically if the
+                site confirms it before expiry. Status checks started · {t.polls}
+              </p>
+            )}
+            {t.state === "uncertain" && (
+              <Note warning>
+                Check provider history before another attempt. Automatic retry is blocked.
+              </Note>
+            )}
+            {t.state === "attention" && (
+              <p>{next[t.result || ""] || "Check the page yourself before trying again."}</p>
+            )}
+            {t.state === "waiting" && (
+              <p>
+                The form on {t.destination} is filled and nothing has been sent. Allow it within
+                five minutes.
+              </p>
+            )}
+            {!!t.released?.length && (
+              <p>
+                {t.state === "waiting" ? "Will share" : "Typed into the page"}:{" "}
+                {t.released.map(title).join(", ")}
+              </p>
+            )}
+            {!!t.lease_until && <small>Task expires {timestamp(t.lease_until)}</small>}
+            <div className="buttons">
+              {t.state === "waiting" && decision(t, "allow", "Allow once")}
+              {t.state === "attention" && t.destination && !data.demo && (
+                <a className="button" target="_blank" rel="noreferrer" href={t.destination}>
+                  Open the page
+                </a>
+              )}
+              {t.state === "attention" &&
+                ["human_required", "blocked", "retry_later"].includes(t.result || "") &&
+                session?.current &&
+                t.attempts < t.limit &&
+                t.grant_id === session.id &&
+                decision(
+                  t,
+                  "resume",
+                  native ? "Resume after the check" : "Let the agent try again",
+                )}
+              {(t.state === "uncertain" || (t.state === "attention" && !data.demo)) &&
+                t.purpose === "removal" &&
+                decision(
+                  t,
+                  "submitted",
+                  t.state === "uncertain" ? "I confirmed submission" : "I sent it myself",
+                )}
+              {t.state === "uncertain"
+                ? decision(t, "reconciled", "I checked and reconciled this")
+                : decision(t, "cancel", "Cancel task")}
+            </div>
+          </div>
+        ))}
         {!working && (
           <>
             <p>
-              Work through site forms yourself, or let your own AI agent do the repetitive part. You
-              approve every site and detail first.
+              {status.builtin
+                ? "Choose the built-in browser, an agent or manual steps. Review every destination and detail first."
+                : "Work through site forms yourself, or let your own AI agent do the repetitive part. You approve every site and detail first."}
             </p>
             <Setup
               status={status}
@@ -902,76 +1059,14 @@ export function BrowserTasks() {
             )}
           </div>
         ))}
-        {status.unchecked.map((t) => (
-          <div key={t.id} className="inset stack">
-            <strong>{brokerName(t.broker_id)} · Did the request arrive?</strong>
-            <p>
-              The browser reported a request on {timestamp(t.at)}. Check your email for a
-              confirmation link or receipt, or look on the site.
-            </p>
-            <div className="buttons">
-              {decision(t, "arrived", "Yes, it arrived")}
-              {decision(t, "not_received", "No, nothing came")}
-            </div>
-          </div>
-        ))}
-        {status.tasks.map((t) => (
-          <div key={t.id} className="inset stack">
-            <strong>
-              {brokerName(t.broker_id)} · {labels[t.purpose]}
-            </strong>
-            <span>{title(t.result || t.state)}</span>
-            {t.state === "uncertain" && (
-              <Note warning>
-                Check provider history before another attempt. Automatic retry is blocked.
-              </Note>
-            )}
-            {t.state === "attention" && (
-              <p>{next[t.result || ""] || "Check the page yourself before trying again."}</p>
-            )}
-            {t.state === "waiting" && (
-              <p>
-                The form on {t.destination} is filled and nothing has been sent. Allow it within
-                five minutes.
-              </p>
-            )}
-            {!!t.released?.length && (
-              <p>
-                {t.state === "waiting" ? "Will share" : "Typed into the page"}:{" "}
-                {t.released.map(title).join(", ")}
-              </p>
-            )}
-            {!!t.lease_until && <small>Task expires {timestamp(t.lease_until)}</small>}
-            <div className="buttons">
-              {t.state === "waiting" && decision(t, "allow", "Allow once")}
-              {t.state === "attention" && t.destination && !data.demo && (
-                <a className="button" target="_blank" rel="noreferrer" href={t.destination}>
-                  Open the page
-                </a>
-              )}
-              {t.state === "attention" &&
-                ["human_required", "blocked", "retry_later"].includes(t.result || "") &&
-                session?.current &&
-                t.attempts < t.limit &&
-                t.grant_id === session.id &&
-                decision(
-                  t,
-                  "resume",
-                  native ? "Resume after the check" : "Let the agent try again",
-                )}
-              {(t.state === "uncertain" || (t.state === "attention" && !data.demo)) &&
-                t.purpose === "removal" &&
-                decision(
-                  t,
-                  "submitted",
-                  t.state === "uncertain" ? "I confirmed submission" : "I sent it myself",
-                )}
-              {t.state === "uncertain"
-                ? decision(t, "reconciled", "I checked and reconciled this")
-                : decision(t, "cancel", "Cancel task")}
-            </div>
-          </div>
-        ))}
+        {native && status.accepted >= status.graduate && arrivals.length > 0 ? (
+          <details className="operations">
+            <summary>Optional arrival reports ({arrivals.length})</summary>
+            {arrivals}
+          </details>
+        ) : (
+          arrivals
+        )}
       </div>
     </Panel>
   );

@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 from typing import Literal
 from urllib.parse import urlsplit
@@ -23,7 +24,9 @@ from app.models import BrowserGrant, BrowserWork, Task
 from app.workflows import assisted, directory, manual, recipes, removal, reviewed, store
 
 router = APIRouter(prefix="/api/browser")
-ACTIVE = ("queued", "leased", "waiting", "admitted")
+ACTIVE = ("queued", "leased", "waiting", "admitted", "handoff", "checking", "observing")
+CHECK_INTERVAL = 30
+CHECK_LIMIT = 6
 SESSION_SIZE = 16
 PLAN_SIZE = 2 * SESSION_SIZE
 LEASE = 180
@@ -130,6 +133,7 @@ class Decision(Subject):
     decision: Literal[
         "allow",
         "resume",
+        "open_check",
         "cancel",
         "reconciled",
         "submitted",
@@ -260,6 +264,13 @@ def _scope(db, p, target, method, mode, capabilities):
             follow_link=target.follow_link,
             monitor=target.monitor,
         )
+        if method == "builtin" and mode == "bounded" and rule.human_check:
+            route.update(
+                verify=rule.origin + rule.human_check.verify,
+                status_url=rule.origin + rule.human_check.status,
+                status_limit=CHECK_LIMIT,
+                status_interval=CHECK_INTERVAL,
+            )
     else:
         require(not target.follow_link and not target.monitor)
     for brand in route["scope"]:
@@ -393,6 +404,8 @@ def _plan(db, p, body):
             meta["excluded"].append(target.model_dump(exclude_defaults=True))
             continue
         spec, fields = _scope(db, p, target, body.method, body.mode, body.capabilities)
+        if spec.get("verify"):
+            require(body.attempts >= 2, "Reserve an attempt for resuming after a human check.")
         specs.append(spec | {"disclosure": fields})
     require(
         specs, "No task matches those capabilities. Check the client or choose another operation."
@@ -422,7 +435,7 @@ def _read(t, w):
 
 
 def _save(db, t, w, d, state, until=0):
-    if state not in ("leased", "admitted", "waiting"):
+    if state not in ("leased", "admitted", "waiting", "observing"):
         d.pop("proof", None)
     w.state, w.lease_until = state, until
     if state in ("cancelled", "done"):
@@ -454,6 +467,9 @@ def work_summary(t, w):
             "destination",
             "released",
             "arrived",
+            "fields",
+            "verify",
+            "polls",
         )
     } | {"state": w.state, "lease_until": w.lease_until}
 
@@ -832,11 +848,11 @@ def _packet(db, g, t, w, d, state, until, **result):
 
 
 def _claim(db, g, p, meta, rows, at, session):
-    if any(w.state in ("leased", "admitted", "waiting") for t, w in rows):
+    if any(w.state in ("leased", "admitted", "waiting", "observing") for t, w in rows):
         return {"waiting": True}
     future = False
     for t, w in sorted(rows, key=lambda row: meta["tasks"].index(row[0].id)):
-        if w.state != "queued":
+        if w.state not in ("queued", "checking"):
             continue
         if t.due_at > at:
             future = True
@@ -851,6 +867,22 @@ def _claim(db, g, p, meta, rows, at, session):
         except HTTPException:
             _end(db, t, w, d, "scope_changed")
             continue
+        if w.state == "checking":
+            ref = meta["checks"][t.id]
+            require(d["polls"] < CHECK_LIMIT and d.get("verify") and not d["released"])
+            d["polls"] += 1
+            return _packet(
+                db,
+                g,
+                t,
+                w,
+                d,
+                "observing",
+                min(g.expires, at + LEASE),
+                check_url=d["status_url"] + "/" + ref,
+                reference=ref,
+                workflow=reviewed.current(t.broker_id, at).model_dump(mode="json"),
+            )
         if session is not meta:
             require(session["claims"] < session["budget"])
             session["claims"] += 1
@@ -874,6 +906,7 @@ def _claim(db, g, p, meta, rows, at, session):
             allowed_outcomes=sorted(OUTCOMES[d["purpose"]] | EXCEPTIONS),
             synthetic=settings.demo,
             owner_only=meta["method"] == "helper",
+            **({"check_reference": meta["checks"][t.id]} if d.get("passed_check") else {}),
             **(
                 {"workflow": reviewed.current(t.broker_id, at).model_dump(mode="json")}
                 if meta["method"] in EXECUTOR
@@ -1036,6 +1069,25 @@ def _record(db, p, t, w, d, outcome, at, receipt=None):
     return {"recorded": outcome}
 
 
+def _check_result(db, p, meta, t, w, d, outcome, at):
+    """A fresh claim and clean form are still required after a positive status."""
+    require(outcome in {"check_passed", "check_pending", "check_unknown"})
+    _current(db, p, meta, d)
+    require(t.id in meta["checks"] and d.get("verify") and not d["released"])
+    if outcome == "check_passed":
+        d.update(passed_check=True, result=None)
+        t.due_at = at
+        _save(db, t, w, d, "queued")
+    elif outcome == "check_pending" and d["polls"] < CHECK_LIMIT:
+        t.due_at = at + CHECK_INTERVAL
+        _save(db, t, w, d, "checking")
+    else:
+        d["result"] = "check_unconfirmed"
+        _save(db, t, w, d, "attention")
+    audit(db, p.owner_id, p.id, "browser." + outcome, t.id)
+    return {"recorded": outcome}
+
+
 def _session(meta, child, at):
     """Return only the task set and counters for this private worker session."""
     if "children" not in meta:
@@ -1081,7 +1133,7 @@ def run(
         t, w = found
         d = _read(t, w)
         require(
-            w.state in ("leased", "admitted", "waiting")
+            w.state in ("leased", "admitted", "waiting", "observing")
             and w.lease_until > at
             and step.destination == d["destination"]
             and secrets.compare_digest(_digest(step.proof), d["proof"])
@@ -1093,8 +1145,30 @@ def run(
             and (step.listing is not None) == (step.action == "candidate")
             and (step.outcome is not None) == (step.action == "result")
         )
-        if step.action == "result":
-            result = _record(db, p, t, w, d, step.outcome, at, receipt)
+        if w.state == "observing":
+            require(builtin and step.action == "result")
+            result = _check_result(db, p, meta, t, w, d, step.outcome, at)
+        elif step.action == "result":
+            if (
+                builtin
+                and step.outcome == "human_required"
+                and receipt
+                and d.get("verify")
+                and not d.get("passed_check")
+                and w.state == "leased"
+                and not d["released"]
+                and d["attempts"] < d["limit"]
+            ):
+                _current(db, p, meta, d)
+                require(re.fullmatch(followups.REFERENCE, receipt))
+                checks = meta.setdefault("checks", {})
+                require(t.id not in checks and receipt not in checks.values())
+                checks[t.id] = receipt
+                d.update(result="human_required", polls=0)
+                _save(db, t, w, d, "handoff")
+                result = {"recorded": "human_required"}
+            else:
+                result = _record(db, p, t, w, d, step.outcome, at, receipt)
         elif step.action == "candidate":
             require(w.state == "leased")
             _candidate(db, p, t, d, step.listing, at)
@@ -1336,6 +1410,20 @@ def decide(
         p = ops.guard(db, p, t.broker_id)
         require(meta["policy"] == p.policy_version)
         _current(db, p, meta, d)
+        if choice == "open_check":
+            require(
+                w.state == "handoff"
+                and d.get("verify")
+                and not d["released"]
+                and meta["method"] == "builtin"
+                and meta["mode"] == "bounded"
+            )
+            g, p, meta = _authorize(db, builtin=g.id)
+            ref = meta["checks"][t.id]
+            t.due_at = now() + CHECK_INTERVAL
+            _save(db, t, w, d, "checking")
+            audit(db, user.id, p.id, "browser.owner_open_check", t.id)
+            return {"state": "checking", "url": d["verify"] + "/" + ref}
         if choice == "allow":
             require(w.state == "waiting")
             d["allowed"] = True

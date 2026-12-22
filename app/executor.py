@@ -137,6 +137,9 @@ class PrivateBrowser:
                     result
                     in {
                         "confirmed",
+                        "check_pending",
+                        "check_passed",
+                        "check_unknown",
                         "visible",
                         "absent",
                         "unknown",

@@ -78,6 +78,8 @@ class ReviewedBrowser(Worker):
         inputs = page.locator("input,textarea,select,button")
         if not self._clean() or form.count() != 1 or inputs.count() != 1 + len(rule["controls"]):
             return None
+        if form.get_attribute("data-check") != self.task.get("check_reference"):
+            return None
         if not form.evaluate(
             """(f, url) => f.method === 'post' && f.action === url &&
               !f.target && f.enctype === 'application/x-www-form-urlencoded'""",
@@ -122,6 +124,38 @@ class ReviewedBrowser(Worker):
         ref = node.get_attribute("data-reference") or ""
         return ref if re.fullmatch(r"[A-Za-z0-9_-]{16,64}", ref) else None
 
+    def _challenge(self, check):
+        # A verification-only contract. No site-supplied URL, question or answer.
+        if not check or not self._clean():
+            return None
+        marker = self.page.locator("main.captcha[data-reference]")
+        if (
+            marker.count() != 1
+            or not marker.is_visible()
+            or self.page.locator("input,form,button,a,textarea,select").count()
+            or self.page.locator("body").inner_text().strip() != check["prompt"]
+            or marker.inner_text().strip() != check["prompt"]
+        ):
+            return None
+        ref = marker.get_attribute("data-reference") or ""
+        return ref if re.fullmatch(r"[A-Za-z0-9_-]{16,64}", ref) else None
+
+    def _check_status(self, claim):
+        rule = claim["workflow"]
+        check = rule["human_check"]
+        ref = claim["reference"]
+        result = "check_unknown"
+        try:
+            url = rule["origin"] + check["status"] + "/" + ref
+            if claim["check_url"] == url and self._page(url, rule["timeout_ms"]) == 200:
+                if self._receipt(check["passed"]) == ref:
+                    result = "check_passed"
+                elif self._receipt(check["pending"]) == ref:
+                    result = "check_pending"
+        except Error:
+            pass
+        return self._result(result)
+
     def advance(self):
         """One task per call. While supervised, hold the filled offline page."""
         admitted = False
@@ -131,10 +165,13 @@ class ReviewedBrowser(Worker):
                 if claim.get("waiting") or claim.get("finished"):
                     return "waiting" if claim.get("waiting") else "finished"
                 self.task = self.packet = claim
+                if "check_url" in claim:
+                    return self._check_status(claim)
                 r = claim["workflow"]
                 status = self._page(claim["destination"], r["timeout_ms"])
                 if self._guarded() or status in (401, 403):
-                    return self._result("human_required")
+                    ref = self._challenge(r.get("human_check")) if status == 200 else None
+                    return self._result("human_required", ref)
                 if status != 200 or self._form(r) is None:
                     return self._result("form_changed")
                 for control in r["controls"]:

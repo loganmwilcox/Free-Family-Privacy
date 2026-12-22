@@ -35,6 +35,7 @@ from app import (
     rights,
     scheduler,
     targets,
+    visit_clients,
     visits,
 )
 from app import db as database
@@ -166,6 +167,7 @@ for module in (
     rights,
     migration,
     targets,
+    visit_clients,
     visits,
 ):
     app.include_router(module.router)

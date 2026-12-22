@@ -167,6 +167,30 @@ class Visit:
             raise Drift
         return node
 
+    def field(self, key, selector):
+        label = self.step.get("labels", {}).get(key)
+        if not label or self.page.locator(selector).count():
+            return self.one(selector)
+        # Only a unique, visible control with a reviewed label can be suggested.
+        self.bound()
+        node = self.page.get_by_label(label, exact=True)
+        if node.count() != 1 or not node.is_visible():
+            raise Drift
+        if not self.ask(op="adapt", field=key).get("use_label"):
+            raise Drift
+        self.bound()
+        if self.page.locator(selector).count() or node.count() != 1 or not node.is_visible():
+            raise Drift
+        if self.rule["terms"] and norm(self.rule["terms"]) not in norm(
+            self.page.locator("body").inner_text()
+        ):
+            raise Drift
+        if not node.evaluate(
+            "e=>e.tagName==='INPUT' && (!e.value) && ['text','email','tel','number','search','url'].includes(e.type)"
+        ):
+            raise Drift
+        return node
+
     def records(self, step, fields):
         rows = self.page.locator(step["selector"])
         rows.first.wait_for(state="visible")
@@ -314,7 +338,7 @@ class Visit:
                     raise Drift
             elif action in ("fill", "search"):
                 for k, sel in s["fields"].items():
-                    node = self.one(sel)
+                    node = self.field(k, sel)
                     if node.evaluate("e=>e.tagName==='SELECT'"):
                         node.select_option(fields[k])
                     else:

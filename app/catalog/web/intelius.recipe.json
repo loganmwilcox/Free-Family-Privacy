@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "revision": 1,
+  "revision": 2,
   "site": "intelius",
   "start": "https://suppression.peopleconnect.us/",
   "hosts": ["suppression.peopleconnect.us", "suppression-api.peopleconnect.us", "fonts.googleapis.com", "fonts.gstatic.com"],
@@ -9,7 +9,7 @@
   "steps": [
     {"action": "goto", "host": "suppression.peopleconnect.us"},
     {"action": "wait", "host": "suppression.peopleconnect.us", "selector": "form", "text": "Enter your email address"},
-    {"action": "fill", "host": "suppression.peopleconnect.us", "fields": {"email": "form input[type=email][name=login-email]"}},
+    {"action": "fill", "host": "suppression.peopleconnect.us", "labels": {"email": "Email Address"}, "fields": {"email": "form input[type=email][name=login-email]"}},
     {"action": "choose", "host": "suppression.peopleconnect.us", "selector": "form input[type=checkbox][name=consent]", "text": "I agree to the Terms of Use and Privacy Policy, and consent to receive transactional emails regarding my use of the Suppression Tool."},
     {"action": "click", "host": "suppression.peopleconnect.us", "selector": "form button[type=submit]", "text": "Continue", "submit": true, "post": "https://suppression-api.peopleconnect.us/v1/users", "json_fields": {"email": "email"}},
     {"action": "expect", "host": "suppression.peopleconnect.us"}

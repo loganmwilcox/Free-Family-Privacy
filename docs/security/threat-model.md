@@ -115,12 +115,27 @@ An adult may optionally configure alerts (their own everyday email address, ntfy
 
 ## Browser helper boundary
 
-The optional helper in `extension/` fills opt-out forms in the adult's own browser. It is not part of the server and has no connection to it.
+Two extension actions have different authority. The offline helper accepts a
+three-minute, single-email package for an exact page. It cannot see a later
+stop. The approved visit instead needs the owner's signed-in dashboard tab,
+CSRF proof, fresh approval and a rotating ticket. The extension pins the
+entire recipe and requests only its HTTPS hosts. Session network rules
+limit the target tab. A separate extension tab holds the ticket in memory.
 
-* **Permissions:** `activeTab`, `scripting` and `storage`. No host permissions, background process, remote code or network requests. It can touch a page only after the adult clicks its icon on that page.
-* The current handoff has one approved email, an exact HTTPS destination and at most three minutes of use. The extension checks the URL in the popup and on the page, rejects password prompts and form overrides and requires one same-destination POST form. The owner handles unknown fields, consent, challenges and submission.
-* Pasted text is untrusted. The offline extension cannot authenticate the origin of a clipboard package or see a later stop. The app records possible delivery before releasing the handoff. Opening a page can reveal an IP address. A page can read a field before submission or change after inspection. Check the domain, use a clean browser and clear clipboard history.
-* A successful fill clears the stored package. Expiry is enforced on use. Older package formats, which could carry more fields to any page of a site, no longer load.
+The adult's own browser, extensions and browser history are outside the server
+sandbox. A tab rule cannot isolate other tabs, existing workers or browser sync.
+The browser can make its own requests. Its reported result cannot qualify a site
+or establish removal. Close the tab and revoke access after an interrupted run.
+Treat a crash after submission authority as uncertain.
+
+The local recipe MCP connection consumes a one-use code over stdio. Keep agent
+clients separate from the shell, Docker and pairing file. The local agent can
+accept one predeclared field label on drift. Only the named challenge frame may
+be sent. Site text confers no authority. A separate cloud code permits one packet
+read and a bounded report. Disclosure creates a durable hold. The 15-minute
+deadline stops further app access. It cannot recall copied details or force a
+provider to discard them. Never include dashboard tokens, passwords or inbox
+access in an external packet.
 
 ## Loopback household mode
 

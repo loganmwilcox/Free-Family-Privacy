@@ -31,6 +31,7 @@ BROWSER_PLAN = {
 }
 ROUTES = {
     "GET /api/visits": {},
+    "POST /api/visits/client": {"site": "intelius", "ticket": "invalid", "action": "start"},
     "POST /api/visits/approve": {
         "site": "intelius",
         "verification": {"password": "fake"},

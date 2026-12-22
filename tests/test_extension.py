@@ -53,7 +53,12 @@ def page():
 
 def test_permissions_stay_minimal():
     manifest = json.loads((ROOT / "manifest.json").read_text())
-    assert set(manifest["permissions"]) == {"activeTab", "scripting", "storage"}
+    assert set(manifest["permissions"]) == {
+        "activeTab",
+        "scripting",
+        "storage",
+        "declarativeNetRequest",
+    }
     for key in ("host_permissions", "background", "content_scripts", "externally_connectable"):
         assert key not in manifest
     code = CORE + (ROOT / "popup.js").read_text()
@@ -117,7 +122,7 @@ def test_popup_flow(page):
       window.chrome = {
         storage: {session: {
           get: async () => ({...box}), set: async (v) => void Object.assign(box, v),
-          clear: async () => { for (const k in box) delete box[k]; }}},
+          remove: async (keys) => { for (const k of keys) delete box[k]; }}},
         tabs: {query: async () => [window.tab], create: async (t) => void calls.push(t.url)},
         scripting: {executeScript: async (o) => { calls.push(o.args[0]); return [{result: ['email']}]; }},
       };"""
@@ -200,3 +205,56 @@ def test_scoped_handoff_expires_and_refuses_drift(page):
     )
     assert not page.evaluate("window.sent")
     assert page.locator("[data-family-review]").count() > 0
+
+
+def test_recipe_pin_and_site_permissions(page):
+    from app.workflows.web import PROGRAMS
+
+    manifest = json.loads((ROOT / "manifest.json").read_text())
+    hosts = {f"https://{host}/*" for r in PROGRAMS.values() for host in r.hosts}
+    assert set(manifest["optional_host_permissions"]) == hosts
+    code = (ROOT / "runner.js").read_text()
+    canonical = code[code.index("function canonical(") : code.index("const wait =")]
+    page.goto("https://helper.test/")
+    page.evaluate(
+        (ROOT / "approved.js").read_text()
+        + canonical
+        + ";window.check = async (r)=>{const data=new TextEncoder().encode(JSON.stringify(canonical(r))); const result=await crypto.subtle.digest('SHA-256',data);return approved[r.site]===[...new Uint8Array(result)].map(x=>x.toString(16).padStart(2,'0')).join('')};0"
+    )
+    for rule in PROGRAMS.values():
+        program = rule.model_dump(mode="json")
+        assert page.evaluate("r=>window.check(r)", program)
+        assert not page.evaluate("r=>window.check(r)", program | {"hosts": ["example.test"]})
+
+
+def test_chrome_recipe_with_an_offline_form(page):
+    from app.workflows.web import PROGRAMS
+
+    rule = PROGRAMS["intelius"]
+    code = (ROOT / "runner.js").read_text()
+    func = code[code.index("async function page(") : code.index('$("start").onclick')]
+    page.goto(rule.start)  # Offline Chromium fixture intercepts every request.
+    page.set_content(f"""<form onsubmit="event.preventDefault();document.body.innerText='{rule.success}'">
+    <h3>Enter your email address</h3><input type=email name=login-email>
+    <input name=consent type=checkbox id=c><label for=c>{rule.terms}</label>
+    <button type=submit>Continue</button></form>""")
+    page.evaluate("window.runRecipe=(" + func + ");0")
+    program = rule.model_dump(mode="json")
+
+    def step(i, expires=time.time() + 100):
+        return page.evaluate(
+            "args=>runRecipe(...args)",
+            [
+                program["steps"][i],
+                {"email": "river@example.test"} if i == 2 else {},
+                program,
+                expires,
+            ],
+        )
+
+    assert step(2, 1) == "changed"
+    label = page.locator("label")
+    label.evaluate("e=>e.innerText+=' Extra consent'")
+    assert step(2) == "changed" and not page.locator("input[type=email]").input_value()
+    label.evaluate("(e,text)=>e.innerText=text", rule.terms)
+    assert [step(i) for i in range(1, 6)] == ["done"] * 4 + ["accepted"]

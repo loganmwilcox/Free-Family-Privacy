@@ -47,6 +47,7 @@ class Step(Fixed):
     host: Host
     selector: Selector = "body"
     fields: dict[Detail, Selector] = {}
+    labels: dict[Detail, Selector] = {}
     match: dict[Literal["name", "city", "state", "age", "address"], Selector] = {}
     corroborate: tuple[Detail, ...] = ()
     url: str = ""
@@ -136,6 +137,8 @@ class Recipe(Fixed):
                 s.post and not allowed(s.post, self.hosts)
             ):
                 raise ValueError("Unexpected destination")
+            if not s.labels.keys() <= s.fields.keys():
+                raise ValueError("Recovery must use the original field")
             if s.fields and s.action not in ("fill", "search"):
                 raise ValueError("Invalid disclosure step")
             if s.action == "select_record" and (

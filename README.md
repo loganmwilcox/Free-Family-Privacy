@@ -66,8 +66,8 @@ It is free and runs on a computer in your home. There is no subscription and no 
 - **Alerts** by email, ntfy, Pushover, Discord, Slack or webhook. Choose daily or weekly counts, quiet hours and optional urgent alerts.
 - **Saved listing checks** compare an authorized CSV or JSON-LD file locally for 16 priority products. You confirm any leads.
 - **[Guardian reviews](docs/privacy/dependents.md)** keep concerns local and separate from adult mail and agent access.
-- **[Browser tasks](docs/operations/browser-tasks.md)** turn web-form sites into a short list. Do it yourself, or connect your own AI agent. It fills forms without ever seeing your details, and you approve what is sent. Off by default and tested only on fictional sites.
-- **[Browser helper](extension/README.md)** that types your details into a form. You solve the CAPTCHA and submit.
+- **[Browser tasks](docs/brokers/live.md)** use an isolated local browser by default. Your own MCP agent sees field names unless you share their values. A cloud browser sees all details in its packet. Only PeopleConnect’s first step has a page-checked recipe.
+- **[Chrome extension](extension/README.md)** for a visible approved visit or a single email fill. The extension can click Continue during an approved visit. The toolbar flow remains unverified.
 - **Your legal rights**, cited in the letter if you choose. Covers 20 US states, the EU, the UK and Canada.
 - **Search engines and other websites**, with checklists, drafts and deadlines.
 - **Reports** for one or three months as a PDF, with counts only.
@@ -275,7 +275,7 @@ One contact often covers several brands. The catalog has **2,161 entries**, and 
 - **One way out.** The app and database have no internet access. A separate mail service does, and its code connects only to your mail provider and to an AI or alert service you turn on. The isolated browser uses a separate HTTPS relay for approved hosts. The renderer itself has no network interface beyond loopback. The local assistant connection has no tool that sends anything.
 - **You choose what is shared.** Phone numbers and street addresses stay out of the letter unless you tick them.
 - **Nobody is watching.** No telemetry, no analytics. AI is off by default; if you turn on a cloud service (Gemini, OpenAI or Claude), your saved details are removed from each reply before it is sent. This is best effort, so a nickname or a relative's name can get through.
-- **Replies are treated as hostile.** Links are never opened and attachments are never read.
+- **Replies are treated as hostile.** General mail links stay with you and attachments are ignored. A qualified removal recipe can open one narrowly matched confirmation. No shipped recipe has this permission yet.
 - **A stop button that works.** Pause one person, one broker or everything.
 
 Read the [threat model](docs/security/threat-model.md) for the details and the remaining risks.

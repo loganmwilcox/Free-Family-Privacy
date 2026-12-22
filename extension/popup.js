@@ -11,7 +11,7 @@ async function currentTab() {
 async function show() {
   const { kit } = await session.get("kit");
   if (kit && kit.expires <= Date.now() / 1000) {
-    await session.clear();
+    await session.remove(["kit", "at"]);
     say("This handoff expired. Return to Action Center.");
     return show();
   }
@@ -80,7 +80,7 @@ el("fill").addEventListener("click", async () => {
         : "No approved empty fields here. Check the exact address, form and required fields.",
     );
     if (done.length) {
-      await session.clear();
+      await session.remove(["kit", "at"]);
       await show();
     }
   } catch {
@@ -97,9 +97,34 @@ el("next").addEventListener("click", async () => {
 });
 
 el("forget").addEventListener("click", async () => {
-  await session.clear();
+  await session.remove(["kit", "at"]);
   say("Forgotten.");
   await show();
 });
 
 show();
+
+el("recipe").addEventListener("click", async () => {
+  const tab = await currentTab();
+  const origin = new URL(tab.url).origin;
+  if (
+    !origin.startsWith("https://") &&
+    !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)
+  )
+    return say("Open Family Privacy first.");
+  await chrome.tabs.create({
+    url:
+      chrome.runtime.getURL("runner.html") +
+      "#" +
+      encodeURIComponent(JSON.stringify([tab.id, origin])),
+  });
+});
+session.get("visit").then(({ visit }) => {
+  if (!visit) return;
+  el("stopVisit").hidden = false;
+  el("stopVisit").onclick = async () => {
+    await chrome.tabs.remove(visit).catch(() => {});
+    await session.remove("visit");
+    say("Closed the visit. Check Browser tasks before retrying.");
+  };
+});

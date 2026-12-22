@@ -21,6 +21,11 @@ from app.workflows.web import PROGRAMS, Recipe, allowed
 router = APIRouter(prefix="/api/visits")
 BUSY = ("running", "waiting", "admitted")
 HOLD = (
+    "pairing",
+    "paired",
+    "chrome",
+    "exported",
+    "reported",
     *BUSY,
     "queued",
     "mail_review",
@@ -404,10 +409,21 @@ def handle(db, key, proof, msg):
         attention(db, row, d)
         row.state = "admitted" if d["sent"] else "running"
         row.transient = None
+    elif op == "adapt":
+        step = rule.steps[d["step"]]
+        k = msg["field"]
+        require(step.action in ("search", "fill") and k in step.labels)
+        if d.get("channel") == "mcp":
+            live(row, {"field": k, "label": step.labels[k], "id": uid()})
+            result = {"wait": True}
     elif op == "challenge":
         step = rule.steps[d["step"]]
         require(step.action == "captcha" and step.frame and step.challenge == "visual")
-        if d["model"] and d["tries"] < 3 and len(msg["image"]) <= 350000:
+        if d.get("channel") == "mcp" and d["tries"] < 3 and len(msg["image"]) <= 350000:
+            d["tries"] += 1
+            live(row, {"agent_image": msg["image"], "id": uid()})
+            result = {"wait": True}
+        elif d["model"] and d["tries"] < 3 and len(msg["image"]) <= 350000:
             d["tries"] += 1
             live(row, {"challenge": msg["image"], "id": uid()})
             result = {"wait": True}
@@ -426,6 +442,14 @@ def handle(db, key, proof, msg):
 
 def recover(db):
     ops.lock_work(db)
+    for row in db.scalars(
+        select(WebVisit).where(
+            WebVisit.state.in_(("pairing", "paired", "exported", "chrome", "armed")),
+            WebVisit.until <= now(),
+        )
+    ):
+        if read(row)["expires"] <= now():
+            halt(db, row, "expired")
     for row in db.scalars(
         select(WebVisit).where(
             WebVisit.state.in_(
@@ -491,6 +515,9 @@ class Approval(Choice):
     digest: str
     details: dict[str, str] = Field(max_length=12, repr=False)
     agree: Literal[True]
+    channel: Literal["local", "chrome", "cloud", "cloud_mcp", "mcp"] = "local"
+    provider: str = Field(default="", max_length=64, pattern=r"^[A-Za-z0-9 ._-]*$")
+    share_values: bool = False
     standing: bool = False
     interval: int = Field(default=90, ge=7, le=365)
     model: str | None = Field(default=None, max_length=36)
@@ -565,18 +592,21 @@ def authorize(
     if body.model:
         model = db.get(ai.AIConfig, p.id)
         require(model and model.enabled and model.revision == body.model)
-    return {
-        "state": approve(
-            db,
-            p,
-            rule,
-            body.details,
-            model=body.model,
-            mode="standing" if body.standing else "qualification",
-            days=365 if body.standing else 1,
-            interval=body.interval,
-        ).state
-    }
+    row = approve(
+        db,
+        p,
+        rule,
+        body.details,
+        model=body.model,
+        mode="standing" if body.standing else "qualification",
+        days=365 if body.standing else 1,
+        interval=body.interval,
+    )
+    if body.channel != "local":
+        from app.visit_clients import issue
+
+        return issue(db, row, body)
+    return {"state": row.state}
 
 
 @router.post("/input")

@@ -113,3 +113,44 @@ after an explicit absence followed by a matching record. A persistent listing,
 empty parser result or failed load does not authorize another send. Repeated
 failure affects only this adult's installation. Model, consent, host or
 workflow changes cannot authorize new disclosures.
+
+## Use a different browser or agent
+
+Choose a client in **Action Center → Browser tasks**. The same adult, recipe,
+site holds and stops apply. Each optional handoff lasts 15 minutes. Keep the
+dashboard open and clear the clipboard. Do not paste a pairing code into a
+chat, issue or website.
+
+* **Local agent.** Choose the local MCP option. On the household computer run
+  `bash tools/agent.sh connect` and paste the one-time code at the hidden prompt.
+  Configure your MCP client to run `bash /absolute/path/to/tools/agent.sh recipe`
+  over stdio. Ask it to advance the approved visit. It can poll progress, respond
+  to a challenge, accept a preapproved label or stop. It receives field names
+  unless you explicitly share values. A missing selector can fall back only
+  to a single visible control with an exact approved label. A changed agreement
+  always stops the visit.
+* **Your Chrome.** Follow the [extension instructions](../../extension/README.md).
+  This uses the signed-in tab and an explicit host permission request.
+* **Cloud browser.** Name your provider and review every detail it will see.
+  With a local MCP client, use the cloud option, connect as above and configure
+  `bash /absolute/path/to/tools/agent.sh cloud`. The client can call
+  `take_packet` once, then `report` with `accepted`, `failed` or `unsure`.
+  The provider must supply the browser. For a provider that accepts only text,
+  choose the copied packet option, send only that JSON to your browser agent
+  and record its response on the same dashboard panel. There is no hosted
+  MCP endpoint or provider-specific browser API integration.
+
+Use `bash tools/agent.sh forget` after pairing. Only one pairing file is used
+per install. Aim client settings at the same trusted computer. Keep Docker,
+shell, passwords and mailbox access outside the agent's tool permissions.
+
+### Client security review
+
+The local agent's pairing code cannot read a cloud packet. The app checks
+the owner, expiry, site scope, live grant and duplicate holds at dispatch.
+The cloud packet contains no reporting ticket or server secrets. Once details
+leave the household, a stop cannot recall them. Stop the remote session too.
+A lost or uncertain acknowledgement keeps the site on hold. External reports
+never qualify a site. Evidence so far covers offline Chromium form behavior and
+local protocol tests. A provider session and an installed toolbar have yet to
+be demonstrated.

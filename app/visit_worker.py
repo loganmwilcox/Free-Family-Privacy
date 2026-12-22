@@ -39,7 +39,7 @@ def execute(key):
                     continue
                 with db.Sessions.begin() as session:
                     command = visits.handle(session, key, proof, msg)
-                if msg["op"] == "challenge" and command.get("wait"):
+                if msg["op"] in ("challenge", "adapt") and command.get("wait"):
                     command = {}
                     for _ in range(45):
                         time.sleep(1)

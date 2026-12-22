@@ -301,3 +301,37 @@ checks continue. When a changed policy, rule or mailbox ends a follow-up, leave
 the adult a task. An explicit stop leaves none. Match confirmation mail
 from the moment of admission, with five minutes of clock tolerance. The exact
 reference, recipient, sender and provider verdict still bind it.
+
+### Isolated reviewed worker and inspection-only forms
+
+The optional reviewed stack adds an offline dispatcher, a networkless Chromium
+container and a separate HTTPS relay. Keep it outside the default profiles.
+Only the dispatcher holds the database credentials and vault key in this stack.
+Run the coordinated stdio bridge there too. The API and scheduler have neither
+browser sockets nor external routes. Never start a browser as a fallback.
+
+Use separate project-private Unix sockets. The dispatcher mounts each read-only,
+checks the service UID and limits message size, time and transitions. Neither
+service mounts the other's socket. Give Chromium its own non-root UID, PID and
+network namespaces, no capabilities, secrets, host mounts or Docker socket.
+Keep its sandbox on. Bound concurrent interpreters and discard each session
+on disconnect. A compromised interpreter could misreport observations or abuse
+an assigned task. Never let it name a network destination, add a field, change
+a value, repeat an admission or turn a result into proof of deletion.
+
+Only the dispatcher can ask the relay for a document. Derive one GET from
+a committed claim or follow-up and one POST from a current admission and
+the exact released fields. Check the intercepted form body before transmission.
+No automatic redirects, cookies, page headers, subresources or script execution.
+Resolve public addresses at connection time, pin the socket and verify TLS
+against the approved hostname. Limit responses to bounded HTML. Enforce a
+restrictive content policy before parsing. Inert scripts and styles may accompany
+a static form. Hidden terms, extra fields and active dependencies must fail
+closed. Keep logs free of URLs, values, tokens, page contents and errors.
+
+An archived form can support an inspection-only rule. Require a dated review,
+exact product and destination, signed owner approval and ordinary stops. Explain
+that loading a page reveals the network address. Permit only a public GET.
+Compare the documented controls and return the task to its owner. Never release
+a field, reuse a site token, approve a POST or create follow-ups under this rule.
+Promotion requires a separate reviewed contract and evidence of its receipt.

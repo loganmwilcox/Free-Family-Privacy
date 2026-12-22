@@ -13,14 +13,14 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import auth, cases, identity, routes
+from app import auth, cases, followups, identity, routes
 from app import operations as ops
 from app.config import settings
 from app.crypto import seal, unseal
 from app.db import audit, get_db, now, uid
 from app.identity import Input, Profile
 from app.models import BrowserGrant, BrowserWork, Task
-from app.workflows import assisted, directory, manual, recipes, removal, store
+from app.workflows import assisted, directory, manual, recipes, removal, reviewed, store
 
 router = APIRouter(prefix="/api/browser")
 ACTIVE = ("queued", "leased", "waiting", "admitted")
@@ -58,6 +58,7 @@ EXCEPTIONS = {
     "retry_later",
 }
 AGENT = {"local", "hosted"}
+EXECUTOR = {"builtin", "coordinated"}
 # What a form may ask an agent to handle. Anything else goes to the owner.
 FORM_FIELDS = {"email": "email", "listing URL": "listing_url", "name": "name"}
 
@@ -72,13 +73,15 @@ class Reconnect(Subject):
 
 
 class Target(Input):
+    follow_link: bool = False
+    monitor: bool = False
     broker_id: identity.BrokerId
     purpose: Literal["research", "discovery", "removal", "confirmation"]
 
 
 class Plan(Subject):
     targets: list[Target] = Field(min_length=1, max_length=16)
-    method: Literal["helper", "handoff", "local", "hosted"]
+    method: Literal["helper", "handoff", "local", "hosted", "builtin", "coordinated"]
     mode: Literal["review", "supervised", "bounded"]
     audience: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$")
     capabilities: list[
@@ -123,7 +126,14 @@ class Manual(Step, Subject):
 class Decision(Subject):
     task_id: str = Field(max_length=36)
     decision: Literal[
-        "allow", "resume", "cancel", "reconciled", "submitted", "arrived", "not_received"
+        "allow",
+        "resume",
+        "cancel",
+        "reconciled",
+        "submitted",
+        "arrived",
+        "not_received",
+        "stop_followup",
     ]
 
 
@@ -140,9 +150,9 @@ def needed(purpose, method):
     return REQUIRED[purpose] | ({"confined"} if confined else set())
 
 
-def destinations():
+def destinations(*, inventory=False):
     """Only release-pinned routes. Household handoffs are entirely owner-operated."""
-    if settings.demo:
+    if settings.demo and not inventory:
         return [
             dict(
                 broker_id=key,
@@ -166,7 +176,7 @@ def destinations():
         if not site["priority"] or key not in assisted.ADAPTERS:
             continue
         spec = assisted.describe(ops.broker(key))
-        if spec["stale"] or spec["health"] in ("restricted", "changed"):
+        if spec["stale"] or spec["health"] == "changed":
             continue
         base = dict(
             broker_id=key,
@@ -176,7 +186,12 @@ def destinations():
             scope=[key, *site["covers"]],
         )
         rows.append(dict(base, purpose="research"))
-        if settings.agent_forms and ops.broker(key).get("local_discovery"):
+        # An archived challenge is a checkpoint, not a standing exclusion.
+        # The actual page still has to pass the confined browser's checks.
+        if (inventory or settings.agent_forms) and (
+            ops.broker(key).get("local_discovery")
+            or (spec["health"] == "restricted" and len(ops.broker(key)["domains"]) == 1)
+        ):
             host = ops.broker(key)["domains"][0]
             rows.append(dict(base, purpose="discovery", destination=f"https://{host}/"))
         if spec["health"] == "archived_form" and "email" in spec["fields"] and not site["covers"]:
@@ -221,6 +236,30 @@ def _scope(db, p, target, method, mode, capabilities):
         route and needed(purpose, method).issubset(capabilities),
         "Choose a supported task and the capabilities it requires.",
     )
+    if method in EXECUTOR:
+        require(
+            settings.builtin and not settings.demo and purpose == "removal" and mode != "review"
+        )
+        require(method == "builtin" or (settings.agents and settings.agent_forms))
+        require(
+            mode == "supervised" or accepted(db, p.id) >= GRADUATE,
+            "Approve requests one at a time until two have arrived.",
+        )
+        rule = reviewed.current(bid, now())
+        require(
+            rule and rule.origin + rule.open == route["destination"] and route["scope"] == [bid],
+            "No current reviewed workflow for this product.",
+        )
+        route = route | dict(
+            needs=[c.field for c in rule.controls],
+            workflow=rule.digest,
+            controller=rule.controller,
+            submit=rule.origin + rule.submit,
+            follow_link=target.follow_link,
+            monitor=target.monitor,
+        )
+    else:
+        require(not target.follow_link and not target.monitor)
     for brand in route["scope"]:
         ops.guard(db, p, brand, lock=False)
     if purpose != "research":
@@ -241,6 +280,7 @@ def _scope(db, p, target, method, mode, capabilities):
         settings.demo
         or purpose == "research"
         or method == "helper"
+        or method in EXECUTOR
         or (confined and settings.agent_forms),
         "Agent work on real forms is off. The operator can start an owner trial.",
     )
@@ -287,7 +327,12 @@ def _scope(db, p, target, method, mode, capabilities):
             )
     if purpose == "discovery" and not settings.demo:
         fields = {"name": _name(p), **_current_fields(p, "city", "state")}
-    elif sensitive and not settings.demo and method in AGENT and "email" not in route["needs"]:
+    elif (
+        sensitive
+        and not settings.demo
+        and method in AGENT | EXECUTOR
+        and "email" not in route["needs"]
+    ):
         fields = {}
     elif purpose == "discovery" or (sensitive and not settings.demo):
         current = [
@@ -303,13 +348,19 @@ def _scope(db, p, target, method, mode, capabilities):
         emails = emails or current
         require(len(emails) == 1, "Choose one current email for this site in Family.")
         fields = {"email": emails[0]["value"]}
-    if sensitive and not settings.demo and method in AGENT:
+    if sensitive and not settings.demo and method in AGENT | EXECUTOR:
         require(None not in route["needs"], "This form asks for details only you should enter.")
         if "listing_url" in route["needs"]:
             require(len(file.data["urls"]) == 1, "Request each listing on this site yourself.")
             fields["listing_url"] = file.data["urls"][0]
         if "name" in route["needs"]:
             fields["name"] = _name(p)
+    if method in EXECUTOR:
+        require(rule.accepts(fields["listing_url"]), "Review the exact listing address.")
+        route.update(followups.review(db, p, rule, fields, target))
+        record["listing_binding"] = hmac.digest(
+            settings.key, b"listing-v1\0" + fields["listing_url"].encode(), "sha256"
+        ).hex()
     return route | record | dict(
         fields=list(fields),
         confidence="high" if sensitive else "unknown",
@@ -329,7 +380,7 @@ def _plan(db, p, body):
     meta["excluded"] = []
     for target in body.targets:
         if not needed(target.purpose, body.method).issubset(body.capabilities):
-            meta["excluded"].append(target.model_dump())
+            meta["excluded"].append(target.model_dump(exclude_defaults=True))
             continue
         spec, fields = _scope(db, p, target, body.method, body.mode, body.capabilities)
         specs.append(spec | {"disclosure": fields})
@@ -413,6 +464,7 @@ def _end(db, t, w, d, reason):
 
 def recover(db, at):
     """No new side effects. An interrupted admission is never put back on the queue."""
+    followups.expire(db, at)
     q = (
         select(Task, BrowserWork, BrowserGrant)
         .join(BrowserWork, Task.id == BrowserWork.task_id)
@@ -437,6 +489,7 @@ def _interrupt(db, t, w, at):
 
 
 def stop(db, bid=None, pid=None):
+    followups.stop(db, bid, pid)
     q = select(BrowserGrant)
     if pid:
         q = q.where(BrowserGrant.profile_id == pid)
@@ -552,7 +605,7 @@ def start(
     return {
         "grant_id": gid,
         "expires": g.expires,
-        "token": secret if body.method in AGENT else None,
+        "token": secret if body.method in AGENT | {"coordinated"} else None,
     }
 
 
@@ -580,7 +633,9 @@ def resume_code(key):
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def _authorize(db, *, code=None, key=None, owner=None, session_id=None, reconnect=False):
+def _authorize(
+    db, *, code=None, key=None, owner=None, session_id=None, reconnect=False, builtin=None
+):
     ops.lock_work(db)
     at = now()
     q = (
@@ -596,7 +651,10 @@ def _authorize(db, *, code=None, key=None, owner=None, session_id=None, reconnec
             BrowserGrant.expires > at,
         )
     )
-    if owner:
+    if builtin:
+        require(settings.builtin)
+        q = q.where(BrowserGrant.id == builtin)
+    elif owner:
         q = q.where(BrowserGrant.profile_id == owner.id, BrowserGrant.session_id == session_id)
     else:
         require(settings.agents)
@@ -608,7 +666,7 @@ def _authorize(db, *, code=None, key=None, owner=None, session_id=None, reconnec
     require(row)
     g, p, user = row
     meta = unseal(g.encrypted, _context(g))
-    if not owner and code is None:
+    if not owner and not builtin and code is None:
         require(secrets.compare_digest(_digest(secret), meta.get("key") or ""))
     p = ops.guard(db, p)
     require(
@@ -616,8 +674,14 @@ def _authorize(db, *, code=None, key=None, owner=None, session_id=None, reconnec
         and meta["owner"] == p.owner_id
         and meta["policy"] == p.policy_version
     )
-    require((meta["method"] in AGENT) == (owner is None or reconnect))
-    require(meta["method"] == "helper" or settings.agents)
+    if builtin:
+        require(meta["method"] == "builtin")
+    else:
+        require(meta["method"] != "builtin")
+        require((meta["method"] in AGENT | {"coordinated"}) == (owner is None or reconnect))
+        require(meta["method"] == "helper" or settings.agents)
+        if meta["method"] == "coordinated":
+            require(settings.builtin and settings.agent_forms)
     return g, p, meta
 
 
@@ -707,7 +771,12 @@ def _current(db, p, meta, d):
     spec, fields = _scope(
         db,
         p,
-        Target(broker_id=d["broker_id"], purpose=d["purpose"]),
+        Target(
+            broker_id=d["broker_id"],
+            purpose=d["purpose"],
+            follow_link=d.get("follow_link", False),
+            monitor=d.get("monitor", False),
+        ),
         meta["method"],
         meta["mode"],
         meta["capabilities"],
@@ -773,6 +842,11 @@ def _claim(db, g, p, meta, rows, at):
             allowed_outcomes=sorted(OUTCOMES[d["purpose"]] | EXCEPTIONS),
             synthetic=settings.demo,
             owner_only=meta["method"] == "helper",
+            **(
+                {"workflow": reviewed.current(t.broker_id, at).model_dump(mode="json")}
+                if meta["method"] in EXECUTOR
+                else {}
+            ),
         )
     return {"waiting": True} if future else {"finished": True}
 
@@ -811,9 +885,19 @@ def _admit(db, g, p, meta, t, w, d, fields, at):
 
 def _submitted(db, p, t, d, at):
     """A reported submission. Many sites drop it unless the owner opens an emailed link."""
-    method = "agent_report" if d["method"] in AGENT else "manual"
+    method = (
+        "executor"
+        if d["method"] in EXECUTOR
+        else "agent_report"
+        if d["method"] in AGENT
+        else "manual"
+    )
     cases.advance(db, p, t.case_id, "marked_submitted", {}, at, method=method)
-    if "email" in d["fields"]:
+    if (
+        "email" in d["fields"]
+        and not d.get("follow_link")
+        and (d["method"] not in EXECUTOR or d["requires_link"])
+    ):
         ops.task(db, p.id, "confirm", t.broker_id, t.case_id, due=at)
 
 
@@ -858,7 +942,7 @@ def _candidate(db, p, t, d, url, at):
     queue_review(db, p, c, at, inconclusive=True)
 
 
-def _record(db, p, t, w, d, outcome, at):
+def _record(db, p, t, w, d, outcome, at, receipt=None):
     purpose = d["purpose"]
     effect = purpose in ("removal", "confirmation")
     admitted = w.state == "admitted"
@@ -868,6 +952,23 @@ def _record(db, p, t, w, d, outcome, at):
         or (outcome in OUTCOMES[purpose] and admitted == effect)
     )
     agent = d["method"] in AGENT
+    if d["method"] in EXECUTOR:
+        require(outcome in EXCEPTIONS | {"submitted", "delivery_uncertain"})
+        if outcome == "submitted":
+            require(receipt and admitted)
+            # A second observation could have arrived after admission. Do not
+            # bind the receipt or its one-use follow-up to a different listing.
+            file = store.File.load(store.find(db, p.id, t.case_id))
+            if (
+                file.case.sequence != d["sequence"]
+                or len(file.data["urls"]) != 1
+                or hmac.digest(
+                    settings.key, b"listing-v1\0" + file.data["urls"][0].encode(), "sha256"
+                ).hex()
+                != d["listing_binding"]
+            ):
+                _end(db, t, w, d, "delivery_uncertain")
+                return {"recorded": "delivery_uncertain"}
     if agent and not settings.demo:
         # Only the confined browser's own observation. Never a broker's claim.
         require(not admitted or outcome in EXCEPTIONS | {"submitted", "delivery_uncertain"})
@@ -877,6 +978,8 @@ def _record(db, p, t, w, d, outcome, at):
         return {"recorded": "delivery_uncertain"}
     d["result"] = outcome
     d["evidence"] = "owner_report" if d["method"] == "helper" else "agent_report"
+    if d["method"] in EXECUTOR:
+        d["evidence"] = "executor"
     if outcome == "retry_later" and d["attempts"] < d["limit"] and not d["released"]:
         t.due_at = at + 15 * 2 ** (d["attempts"] - 1)
         _save(db, t, w, d, "queued")
@@ -888,18 +991,23 @@ def _record(db, p, t, w, d, outcome, at):
         if admitted and not settings.demo:
             _submitted(db, p, t, d, at)
         _save(db, t, w, d, "done")
-        if (purpose == "discovery" and settings.demo) or (admitted and not settings.demo):
+        if (purpose == "discovery" and settings.demo) or (
+            admitted and not settings.demo and not d.get("monitor")
+        ):
             ops.task(db, p.id, "recheck", t.broker_id, t.case_id, due=at + 7 * ops.DAY)
     if t.case_id and outcome not in EXCEPTIONS:
         # Never turn untrusted negative results into observations or verification.
         row = store.find(db, p.id, t.case_id)
         store.File.load(row).save(db, "browser_report", at, method=d["evidence"], outcome=outcome)
+    if outcome == "submitted" and d["method"] in EXECUTOR:
+        followups.create(db, p, t, w, d, receipt, at)
     return {"recorded": outcome}
 
 
-def run(db, key, step, *, owner=None, session_id=None):
-    g, p, meta = _authorize(db, key=key, owner=owner, session_id=session_id)
-    require(owner is not None or meta["paired"])
+def run(db, key, step, *, owner=None, session_id=None, builtin=None, executor=False, receipt=None):
+    g, p, meta = _authorize(db, key=key, owner=owner, session_id=session_id, builtin=builtin)
+    require(executor == (meta["method"] in EXECUTOR))
+    require(builtin or owner is not None or meta["paired"])
     at = now()
     recover(db, at)
     minute = at // 60
@@ -931,7 +1039,7 @@ def run(db, key, step, *, owner=None, session_id=None):
             and (step.outcome is not None) == (step.action == "result")
         )
         if step.action == "result":
-            result = _record(db, p, t, w, d, step.outcome, at)
+            result = _record(db, p, t, w, d, step.outcome, at, receipt)
         elif step.action == "candidate":
             require(w.state == "leased")
             _candidate(db, p, t, d, step.listing, at)
@@ -955,9 +1063,10 @@ def run(db, key, step, *, owner=None, session_id=None):
                 result = _packet(db, g, t, w, d, "leased", w.lease_until, search_allowed=True)
             elif step.action == "field":
                 require(
-                    meta["method"] in AGENT
+                    meta["method"] in AGENT | EXECUTOR
                     and (
-                        "confined" in meta["capabilities"]
+                        executor
+                        or "confined" in meta["capabilities"]
                         or (settings.demo and meta["method"] == "local")
                     )
                     and step.field in fields
@@ -1011,6 +1120,8 @@ def status(
         .limit(40)
     )
     return dict(
+        builtin=settings.builtin and not settings.demo and bool(reviewed.REVIEWED),
+        followups=followups.summary(db, p.id),
         agents=settings.agents,
         forms=settings.agent_forms or settings.demo,
         accepted=accepted(db, p.id),
@@ -1019,10 +1130,10 @@ def status(
             dict(id=t.id, broker_id=t.broker_id, at=t.completed_at)
             for t, d in ((t, _read(t, w)) for t, w in done)
             if not settings.demo
-            and d["method"] in AGENT
+            and d["method"] in AGENT | EXECUTOR
             and d["purpose"] == "removal"
             and d.get("result") == "submitted"
-            and d.get("evidence") == "agent_report"
+            and d.get("evidence") in ("agent_report", "executor")
             and d.get("arrived") is None
         ],
         destinations=destinations(),
@@ -1037,7 +1148,7 @@ def status(
 @router.get("/options")
 def options(
     profile_id: str,
-    method: Literal["helper", "handoff", "local", "hosted"] = "helper",
+    method: Literal["helper", "handoff", "local", "hosted", "builtin", "coordinated"] = "helper",
     user: auth.User = Depends(auth.current_user),
     db: Session = Depends(get_db, scope="function"),
 ):
@@ -1047,6 +1158,8 @@ def options(
     rows = []
     for route in destinations():
         purpose = route["purpose"]
+        if method in EXECUTOR and purpose != "removal":
+            continue
         if method == "helper" and purpose not in ("research", "removal"):
             continue
         if method == "handoff" and purpose != "research":
@@ -1058,8 +1171,24 @@ def options(
             _scope(db, p, target, method, mode, capabilities)
         except HTTPException as exc:
             reason = exc.detail
+        extra = {}
+        if method in EXECUTOR and not reason:
+            for choice in ("follow_link", "monitor"):
+                try:
+                    _scope(
+                        db, p, target.model_copy(update={choice: True}), method, mode, capabilities
+                    )
+                    extra[choice] = True
+                except HTTPException:
+                    extra[choice] = False
         rows.append(
-            dict(broker_id=route["broker_id"], purpose=purpose, ready=not reason, reason=reason)
+            dict(
+                broker_id=route["broker_id"],
+                purpose=purpose,
+                ready=not reason,
+                reason=reason,
+                **extra,
+            )
         )
     return {"options": rows}
 
@@ -1071,13 +1200,14 @@ def _arrival(db, p, tid, arrived):
     require(t and t.completed_at and w and w.state == "done")
     d = _read(t, w)
     require(
-        d["method"] in AGENT
+        d["method"] in AGENT | EXECUTOR
         and d["purpose"] == "removal"
         and d["result"] == "submitted"
-        and d["evidence"] == "agent_report"
+        and d["evidence"] in ("agent_report", "executor")
         and d.get("arrived") is None
     )
     if not arrived:
+        followups.stop(db, t.broker_id, p.id)
         row = store.find(db, p.id, t.case_id)
         if row.progress == "submitted":
             cases.advance(db, p, t.case_id, "marked_unanswered", {}, now())
@@ -1097,6 +1227,13 @@ def decide(
     ops.lock_work(db)
     recover(db, now())
     choice = body.decision
+    if choice == "stop_followup":
+        for task, row in followups.rows(db, p.id):
+            if task.id == body.task_id:
+                followups._halt(db, task, row, followups._read(task, row), "stopped")
+                audit(db, user.id, p.id, "browser.followup_stopped", task.id)
+                return {"state": "stopped"}
+        require(False)
     if choice in ("arrived", "not_received"):
         p = ops.guard(db, p)
         state = _arrival(db, p, body.task_id, choice == "arrived")

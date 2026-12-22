@@ -781,6 +781,9 @@ def connect(
             raise HTTPException(409, "Use a separate address for each adult")
     row = db.get(Mailbox, profile.id)
     if row:
+        from app import followups
+
+        followups.stop(db, pid=profile.id, mail_only=True)
         db.delete(row)
         db.flush()
     row = Mailbox(profile_id=profile.id, revision=uid(), status="pending", cursor=0, retry_at=0)
@@ -811,6 +814,9 @@ def disconnect(
     profile = _owner(db, user, body.profile_id)
     ops.installation(db, lock=True)
     if row := db.get(Mailbox, profile.id):
+        from app import followups
+
+        followups.stop(db, pid=profile.id, mail_only=True)
         db.delete(row)
     if grant := db.get(Grant, profile.id):
         grant.enabled = False

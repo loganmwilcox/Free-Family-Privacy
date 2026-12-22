@@ -10,6 +10,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import select
 import shutil
 import socket
@@ -201,6 +202,7 @@ class Gateway:
         self.path, self.command = Path(path), command
         self.process = self.client = None
         self.last = 0.0
+        self.channel = None
 
     def _store(self, audience, code):
         fd, name = tempfile.mkstemp(dir=self.path.parent)
@@ -215,7 +217,13 @@ class Gateway:
             raise Refused(
                 "No connection code. The owner can start a session and connect."
             ) from None
-        env = dict(os.environ, FP_AGENT_TOKEN=code, FP_AGENT_AUDIENCE=self.audience)
+        self.channel = secrets.token_urlsafe(32)
+        env = dict(
+            os.environ,
+            FP_AGENT_TOKEN=code,
+            FP_AGENT_AUDIENCE=self.audience,
+            FP_WORKER_CHANNEL=self.channel,
+        )
         self.process = subprocess.Popen(
             self.command,
             stdin=subprocess.PIPE,
@@ -227,7 +235,9 @@ class Gateway:
 
     def _greet(self, reader, writer):
         try:
-            self.client = self._timed(lambda: Client(reader, writer, CAPABILITIES))
+            self.client = self._timed(
+                lambda: Client(reader, writer, CAPABILITIES, channel=self.channel)
+            )
         except (RuntimeError, OSError):
             self.close()
             raise Refused(
@@ -691,7 +701,8 @@ class Worker:
 
     def close(self):
         self._drop()
-        self.gateway.close()
+        if self.gateway:
+            self.gateway.close()
         if self.browser:
             self.browser.close()
         if self.playwright:
@@ -831,7 +842,16 @@ def main():
     command = [shutil.which("docker") or "docker", "compose"]
     if options.project:
         command += ["-p", options.project]
-    command += ["exec", "-T", "-e", "FP_AGENT_TOKEN", "-e", "FP_AGENT_AUDIENCE"]
+    command += [
+        "exec",
+        "-T",
+        "-e",
+        "FP_AGENT_TOKEN",
+        "-e",
+        "FP_AGENT_AUDIENCE",
+        "-e",
+        "FP_WORKER_CHANNEL",
+    ]
     worker = Worker(
         Gateway(options.code_file, [*command, "api", "python", "-m", "app.agent"]),
         headed=options.headed,

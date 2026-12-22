@@ -166,13 +166,14 @@ class PipeGateway(privacy_browser.Gateway):
         audience, code = self.path.read_text().strip().split(":")
         self.audience = audience
         self.log.append(code)
+        self.channel = secrets.token_urlsafe(32)
         down, up = os.pipe(), os.pipe()
         ours, theirs = os.fdopen(up[0], "rb"), os.fdopen(down[0], "rb")
         self.writer = os.fdopen(down[1], "wb")
 
         def run():
             with os.fdopen(up[1], "w") as out, theirs:
-                agent.serve(theirs, out, code, audience)
+                agent.serve(theirs, out, code, audience, channel=self.channel)
 
         threading.Thread(target=run, daemon=True).start()
         self._greet(ours, self.writer)
@@ -572,13 +573,17 @@ def test_interrupted_agent_resumes_without_owner_or_replay(home, site, confined,
     assert second.worker.gateway.log == [code]
 
 
-def talk(code, *messages, audience="my-agent", caps=tuple(CAPS)):
+def talk(code, *messages, audience="my-agent", caps=tuple(CAPS), channel=None):
     """A raw client that sends whatever it likes."""
     lines = [
         dict(
             method="initialize",
             id=0,
-            params={"capabilities": {"experimental": {"familyPrivacy": {"capabilities": caps}}}}
+            params={
+                "capabilities": {
+                    "experimental": {"familyPrivacy": {"capabilities": caps, "channel": channel}}
+                }
+            }
             if caps is not None
             else {},
         ),
@@ -587,7 +592,7 @@ def talk(code, *messages, audience="my-agent", caps=tuple(CAPS)):
     ]
     raw = "".join(json.dumps({"jsonrpc": "2.0"} | m) + "\n" for m in lines).encode()
     out = io.StringIO()
-    agent.serve(io.BytesIO(raw), out, code, audience)
+    agent.serve(io.BytesIO(raw), out, code, audience, channel=channel)
     return [json.loads(line) for line in out.getvalue().splitlines()]
 
 
@@ -702,22 +707,27 @@ def test_malicious_leads_are_refused(home, listing):
     assert home.case() is None
 
 
-@pytest.mark.parametrize("purpose", ["removal", "discovery"])
-@pytest.mark.parametrize("stop", ["revoke", "global", "broker", "policy", "logout", "expiry"])
+@pytest.mark.parametrize("purpose", ["removal", "discovery", "post_search"])
+@pytest.mark.parametrize(
+    "stop", ["revoke", "global", "broker", "policy", "logout", "expiry", "lease"]
+)
 def test_revocation_between_fill_and_send_sends_nothing(
     home, site, confined, quick, client, monkeypatch, stop, purpose
 ):
     home.confirm(FAST)
     site.pages["/removal"] = FORM
     site.pages["/"], site.pages["/search"] = SEARCH, RESULTS
+    if purpose == "post_search":
+        site.pages["/"] = SEARCH.replace("<form ", "<form method=post ")
+        purpose = "discovery"
     model = Model(confined(home.code(purpose)))
     send = fill_all(model, model("next"))
     if purpose == "removal":
         model("submit", control=send)
         home.decide(home.status()["tasks"][0]["id"], "allow")
-    if stop == "expiry":
+    if stop in ("expiry", "lease"):
         real = work.now
-        monkeypatch.setattr(work, "now", lambda: real() + 1900)
+        monkeypatch.setattr(work, "now", lambda: real() + (1900 if stop == "expiry" else 310))
     else:
         path, body = {
             "broker": (f"brokers/{FAST}/pause", {"paused": True}),
@@ -736,7 +746,7 @@ def test_probing_client_ends_its_own_grant(home, db):
     home.confirm(FAST)
     code = home.code()
     bad = tool("field", task_id="x", grant_id="y", destination="z", proof="A" * 43, field="email")
-    replies = talk(code, tool("claim"), *[bad] * 60)
+    replies = talk(code, tool("claim"), *[bad] * 60, channel=secrets.token_urlsafe(32))
     assert len(replies) < 30 and all(r["result"].get("isError") for r in replies[2:])
     db.expire_all()
     assert work_meta(home)["denied"] == 20
@@ -914,3 +924,31 @@ def test_no_values_in_errors_logs_or_audit(home, site, confined, quick, db, capf
     rows = [tuple(r) for t in tables for r in db.execute(text("select * from " + t))]
     assert len(rows) > 4 and not any(v in str(rows) + out.out + out.err for v in (EMAIL, NAME))
     assert not model.saw(*PRIVATE)
+
+
+def test_self_declared_confined_has_no_raw_tools(home):
+    home.confirm(FAST)
+    code = home.code()
+    replies = talk(
+        code,
+        dict(method="tools/list"),
+        tool("field", task_id="x", grant_id="y", destination="z", proof="A" * 43, field="email"),
+    )
+    assert {t["name"] for t in replies[1]["result"]["tools"]} == {"browser_claim", "browser_result"}
+    assert "error" in replies[2]
+    assert EMAIL not in json.dumps(replies)
+
+
+@pytest.mark.parametrize("bid", ["truepeoplesearch", "familytreenow"])
+def test_historical_challenge_needs_current_page_evidence(home, site, confined, quick, bid):
+    site.pages["/"] = '<div class="captcha">Please complete the challenge</div>'
+    site.pages["/search"] = RESULTS
+    model = Model(confined(home.code("discovery", (bid,))))
+    assert model("next")["outcome"] == "human_required"
+    task = home.status()["tasks"][0]
+    assert task["released"] == []
+    site.pages["/"] = SEARCH
+    assert home.decide(task["id"], "resume").is_success
+    send = fill_all(model, model("next"))
+    assert model("submit", control=send)["outcome"] == "listing_found"
+    assert len([r for r in site.seen if r[2].startswith("/search?")]) == 1

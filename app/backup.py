@@ -56,6 +56,8 @@ def snapshot(db, path: Path):
         records = rows[table.name] = []
         for record in db.execute(select(table).execution_options(yield_per=100)).mappings():
             data = dict(record)
+            if table.name == "browser_followups":
+                data["handle"] = None
             size += len(json.dumps(data))
             if size > MAX_BYTES:
                 raise ValueError(
@@ -84,6 +86,7 @@ def restore(db, path: Path):
     data = json.loads(_box().decrypt(token))
     # A pre-operations archive lacks exactly these additive, initially empty tables.
     data["tables"].setdefault("browser_work", [])
+    data["tables"].setdefault("browser_followups", [])
     additive = {"case_captures", "catalog_baselines"}
     if set(data["tables"]) == {t.name for t in tables()} - additive:
         data["tables"].update({name: [] for name in additive})
@@ -122,8 +125,9 @@ def restore(db, path: Path):
     from app.workflows.store import upgrade_references
 
     upgrade_references(db, now())
-    from app import browser_tasks
+    from app import browser_tasks, followups
 
+    followups.stop(db)
     browser_tasks.recover(db, now())
     dependents.after_restore(db)
     autopilot.after_restore(db)

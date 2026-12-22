@@ -2,7 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { problem, profileBlocked, request, timestamp, title, useHousehold } from "./api";
 import { Check, Choice, Note, Panel, Pill } from "./ui";
 
-type Route = { broker_id: string; purpose: string; destination: string; scope: string[] };
+type Route = {
+  controller?: string;
+  submit?: string;
+  sender?: string;
+  confirm?: string;
+  hours?: number;
+  checks?: number[];
+  requires_link?: boolean;
+  broker_id: string;
+  purpose: string;
+  destination: string;
+  scope: string[];
+};
 type Plan = {
   profile_id: string;
   targets: { broker_id: string; purpose: string }[];
@@ -38,6 +50,16 @@ type Session = {
   expires: number;
 };
 type Status = {
+  builtin: boolean;
+  followups: {
+    task_id: string;
+    broker_id: string;
+    active: boolean;
+    confirmation: string;
+    deadline: number;
+    due: number[];
+    events: [string, number][];
+  }[];
   agents: boolean;
   forms: boolean;
   accepted: number;
@@ -47,7 +69,14 @@ type Status = {
   session?: Session;
   tasks: Task[];
 };
-type Option = { broker_id: string; purpose: string; ready: boolean; reason?: string };
+type Option = {
+  follow_link?: boolean;
+  monitor?: boolean;
+  broker_id: string;
+  purpose: string;
+  ready: boolean;
+  reason?: string;
+};
 type Claim = {
   task_id: string;
   grant_id: string;
@@ -121,7 +150,7 @@ function Verification() {
 
 function Setup({ status, started }: { status: Status; started: (code?: string) => void }) {
   const { data, change, brokerName, busy } = useHousehold();
-  const [worker, setWorker] = useState("helper");
+  const [worker, setWorker] = useState(status.builtin ? "builtin" : "helper");
   const [hosted, setHosted] = useState(false);
   const [purpose, setPurpose] = useState("");
   const [loaded, setLoaded] = useState<{ method: string; options: Option[] }>();
@@ -129,6 +158,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
   const [review, setReview] = useState<{ plan: Plan; preview: Preview }>();
   const method = worker === "agent" ? (hosted ? "hosted" : "local") : worker;
   const agent = worker === "agent";
+  const builtin = worker === "builtin";
   const id = data.profile.id;
   const version = data.profile.policy_version;
   useEffect(() => {
@@ -170,6 +200,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
       );
     // One list when every site gets the same details, so the difference that matters stands out.
     const same =
+      !builtin &&
       preview.targets.length > 1 &&
       new Set(preview.targets.map((t) => JSON.stringify(Object.entries(t.disclosure).sort())))
         .size === 1;
@@ -222,6 +253,31 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
               </strong>
               <p className="browser-url">{t.destination}</p>
               {disclosure(t.disclosure)}
+              {t.submit && (
+                <>
+                  <p className="browser-url">
+                    Controller {t.controller} · POST {t.submit}
+                  </p>
+                  {t.confirm ? (
+                    <p className="browser-url">
+                      Use one removal link from {t.sender} at {t.confirm} within {t.hours} hours of
+                      submission. Read only matching mail in the connected inbox.
+                    </p>
+                  ) : (
+                    t.requires_link && <p>You’ll need to confirm by email.</p>
+                  )}
+                  {!!t.checks?.length && (
+                    <p>
+                      Revisit this listing on days {t.checks.join(", ")} after submission. Checks
+                      never send another request.
+                    </p>
+                  )}
+                  <p>
+                    Approved follow-ups can run after this session ends. You can stop them here. A
+                    challenge requires your help.
+                  </p>
+                </>
+              )}
             </div>
           ))
         )}
@@ -254,7 +310,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
   }
   return (
     <details className="operations">
-      <summary>Set up browser tasks</summary>
+      <summary>{status.builtin ? "Handle my removals" : "Set up browser tasks"}</summary>
       <form
         className="stack"
         onSubmit={async (e) => {
@@ -265,10 +321,21 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             method,
             mode: review ? "review" : String(f.get("mode") || "supervised"),
             profile_id: id,
-            audience: agent ? String(f.get("audience")) : "personal-browser",
-            targets: f
-              .getAll("site")
-              .map((broker_id) => ({ broker_id: String(broker_id), purpose: chosen })),
+            audience: agent
+              ? String(f.get("audience"))
+              : builtin
+                ? "built-in-worker"
+                : "personal-browser",
+            targets: f.getAll("site").map((broker_id) => ({
+              broker_id: String(broker_id),
+              purpose: chosen,
+              ...(builtin
+                ? {
+                    follow_link: f.has("link-" + broker_id),
+                    monitor: f.has("monitor-" + broker_id),
+                  }
+                : {}),
+            })),
             capabilities: skills,
             minutes: Number(f.get("minutes")),
             attempts: 2,
@@ -285,6 +352,7 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
         <label>
           Who does the work
           <Choice value={worker} onChange={(e) => setWorker(e.target.value)}>
+            {status.builtin && <option value="builtin">Built-in browser · no AI needed</option>}
             <option value="helper">Me, with an optional form helper</option>
             {status.agents && <option value="agent">My AI agent, in a private browser</option>}
             {status.agents && <option value="handoff">Copy instructions for an assistant</option>}
@@ -335,11 +403,15 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             </Choice>
           </label>
         )}
-        {agent && chosen === "removal" && (
+        {(agent || builtin) && chosen === "removal" && (
           <>
             <label>
               Approval
-              <Choice name="mode" key={String(earned)} defaultValue="supervised">
+              <Choice
+                name="mode"
+                key={String(earned) + method}
+                defaultValue={builtin && earned ? "bounded" : "supervised"}
+              >
                 <option value="supervised">Ask me before each request</option>
                 <option value="bounded" disabled={!earned}>
                   Send the whole reviewed list
@@ -348,8 +420,8 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
             </label>
             {!earned && (
               <p className="muted">
-                You can approve a whole list once you confirm that {status.graduate} agent requests
-                arrived. So far: {status.accepted}.
+                You can approve a whole list once you confirm that {status.graduate} browser
+                requests arrived. So far: {status.accepted}.
               </p>
             )}
           </>
@@ -368,6 +440,25 @@ function Setup({ status, started }: { status: Status; started: (code?: string) =
           ))}
           {options && !ready.length && <p>Nothing is ready for this yet.</p>}
         </fieldset>
+        {builtin && ready.some((r) => r.follow_link || r.monitor) && (
+          <fieldset key={method}>
+            <legend>Optional follow-ups for selected sites</legend>
+            {ready.map((r) => (
+              <div key={r.broker_id}>
+                {r.follow_link && (
+                  <Check name={"link-" + r.broker_id}>
+                    Confirm one removal link from {brokerName(r.broker_id)}
+                  </Check>
+                )}
+                {r.monitor && (
+                  <Check name={"monitor-" + r.broker_id}>
+                    Check my listing later on {brokerName(r.broker_id)}
+                  </Check>
+                )}
+              </div>
+            ))}
+          </fieldset>
+        )}
         {!!waiting.length && (
           <details className="operations" open={!ready.length || undefined}>
             <summary>{waiting.length} not ready</summary>
@@ -585,6 +676,7 @@ export function BrowserTasks() {
       </button>
     );
   }
+  const native = session?.method === "builtin";
   const manual = session && ["helper", "handoff"].includes(session.method);
   const queued = status.tasks.some((t) => t.state === "queued" && t.grant_id === session?.id);
   const active = status.tasks.some(
@@ -605,7 +697,8 @@ export function BrowserTasks() {
           <>
             <p>
               {session.audience} · {title(session.mode)} · {session.claims} claimed ·{" "}
-              {!manual &&
+              {!native &&
+                !manual &&
                 session.current &&
                 (session.paired ? "Paired · " : "Waiting for client · ")}
               {session.current
@@ -627,13 +720,13 @@ export function BrowserTasks() {
                 <button onClick={() => setToken("")}>Hide code</button>
               </div>
             )}
-            {!manual && session.current && session.paired && (
+            {!native && !manual && session.current && session.paired && (
               <p>
                 If the agent restarts, it picks up again by itself until the session ends. Keep this
                 window signed in.
               </p>
             )}
-            {session.current && !manual && (queued || active) && (
+            {session.current && !native && !manual && (queued || active) && (
               <details className="operations">
                 <summary>Replace a lost connection</summary>
                 <form
@@ -699,7 +792,9 @@ export function BrowserTasks() {
                 }
               }}
             >
-              Revoke session
+              {status.followups.some((row) => row.active)
+                ? "Revoke session and all follow-ups"
+                : "Revoke session"}
             </button>
           </>
         )}
@@ -718,11 +813,56 @@ export function BrowserTasks() {
             />
           </>
         )}
+        {status.followups.map((row) => (
+          <div key={row.task_id} className="inset stack">
+            <strong>{brokerName(row.broker_id)} · Removal history</strong>
+            <ol>
+              {row.events.map(([event, at], index) => (
+                <li key={index}>
+                  {timestamp(at)} ·{" "}
+                  {event === "absent_once"
+                    ? "Checked absent once"
+                    : event === "sustained_absence"
+                      ? "Checked absent on separate dates"
+                      : title(event)}
+                </li>
+              ))}
+            </ol>
+            <p>
+              Email confirmation · {title(row.confirmation)}
+              {row.deadline > 0 &&
+                ["pending", "ready"].includes(row.confirmation) &&
+                " · due " + timestamp(row.deadline)}
+            </p>
+            {!!row.due.length && <p>Next listing check {timestamp(row.due[0])}</p>}
+            <small>
+              Checks cover this exact listing only. A receipt or a confirmation cannot prove
+              deletion.
+            </small>
+            {row.active && (
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  if (
+                    await change("browser/decision", {
+                      ...subject,
+                      task_id: row.task_id,
+                      decision: "stop_followup",
+                    })
+                  )
+                    void load();
+                }}
+              >
+                Stop follow-ups for this listing
+              </button>
+            )}
+          </div>
+        ))}
         {status.unchecked.map((t) => (
           <div key={t.id} className="inset stack">
             <strong>{brokerName(t.broker_id)} · Did the request arrive?</strong>
             <p>
-              Your agent reported a request on {timestamp(t.at)}. Check your email for a
+              The browser reported a request on {timestamp(t.at)}. Check your email for a
               confirmation link or receipt, or look on the site.
             </p>
             <div className="buttons">
@@ -770,7 +910,11 @@ export function BrowserTasks() {
                 session?.current &&
                 t.attempts < t.limit &&
                 t.grant_id === session.id &&
-                decision(t, "resume", "Let the agent try again")}
+                decision(
+                  t,
+                  "resume",
+                  native ? "Resume after the check" : "Let the agent try again",
+                )}
               {(t.state === "uncertain" || (t.state === "attention" && !data.demo)) &&
                 t.purpose === "removal" &&
                 decision(

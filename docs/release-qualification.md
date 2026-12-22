@@ -1,5 +1,10 @@
 # Family Privacy 0.5.0 release qualification
 
+**Post-merge development remains unqualified.** See the separate
+[results and remaining work](route-replay.md) and [pilot prerequisites](operations/one-adult-pilot.md).
+The primary-site correction, replay code and offline audit do not activate
+any new production workflow. No live run or release was authorized.
+
 This page records the previous release. The [post-0.5 development report](post-05-report.md)
 covers the new branch. Its built-in executor has no live qualification.
 The new code remains on hold for independent review. The following decision

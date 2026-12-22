@@ -1,5 +1,17 @@
 # Change log
 
+## Unreleased · scoped fallbacks and controlled replay
+
+* Require the primary product and approved group at selection and delivery.
+  Hold partial and ambiguous product claims for review.
+* Preview fields per recipient, validate exact search and form payloads,
+  constrain emailed continuations to one grant and recheck mailbox identity.
+* Add offline workflow review tools, per-product drift checks and controlled
+  TLS and mailbox replays. No new live removal definition ships.
+  See the [test results and limitations](docs/route-replay.md).
+* Add a guided local MCP pairing check, unused-code revocation and
+  [client instructions](docs/agents/family-privacy/SKILL.md).
+
 ## 0.5.0 · Release candidate for independent review
 
 ### Household operations

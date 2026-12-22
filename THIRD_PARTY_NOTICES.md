@@ -4,6 +4,12 @@ Family Privacy's own code and documentation are under the [PolyForm Noncommercia
 
 Family Privacy uses original application code. No code, selectors or templates from other opt-out projects are included.
 
+The [December route review](docs/brokers/route-evidence.md) cites public
+guides as research leads. Test markup, paths, sender addresses and receipts
+are synthetic. The supplied research archive, source pages, suggested patch
+and audit program are outside the distribution. No third-party guide grants
+recipient authorization or a right to redistribute its contents.
+
 * Optery, Inc. directory data and adaptations in `app/catalog/optery*` remain separately licensed under CC BY-NC-SA 4.0. Preserve attribution, change notices, noncommercial use and share-alike requirements. See [license](app/catalog/OPTERY-LICENSE.md) and [provenance](app/catalog/README.md).
 * Delistd data is separately attributed under the [MIT notice](app/catalog/DELISTD-LICENSE.txt). The datasets and their terms do not grant permission to use any website or mailbox.
 * Distributed web packages including React, React DOM, Scheduler, Lucide, qrcode-generator and Inter have notices in [web/public/licenses.txt](web/public/licenses.txt), also served at `/licenses.txt`. No remote font or asset service is needed.

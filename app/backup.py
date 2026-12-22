@@ -56,6 +56,9 @@ def snapshot(db, path: Path):
         records = rows[table.name] = []
         for record in db.execute(select(table).execution_options(yield_per=100)).mappings():
             data = dict(record)
+            if table.name == "web_visits":
+                # Keep duplicate holds. Never restore a live browser or bearer link.
+                data["transient"] = data["storage"] = None
             if table.name == "browser_followups":
                 data["handle"] = None
             size += len(json.dumps(data))
@@ -85,6 +88,7 @@ def restore(db, path: Path):
         raise ValueError("Archive too large")
     data = json.loads(_box().decrypt(token))
     # A pre-operations archive lacks exactly these additive, initially empty tables.
+    data["tables"].setdefault("web_visits", [])
     data["tables"].setdefault("browser_work", [])
     data["tables"].setdefault("browser_followups", [])
     additive = {"case_captures", "catalog_baselines"}
@@ -125,8 +129,9 @@ def restore(db, path: Path):
     from app.workflows.store import upgrade_references
 
     upgrade_references(db, now())
-    from app import browser_tasks, followups
+    from app import browser_tasks, followups, visits
 
+    visits.stop(db)
     followups.stop(db)
     browser_tasks.recover(db, now())
     dependents.after_restore(db)

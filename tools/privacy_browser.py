@@ -59,6 +59,9 @@ TYPES = {
     "email": ("email", "text"),
     "listing_url": ("url", "text", "search"),
     "name": ("text", "search"),
+    "phone": ("tel", "text"),
+    "address": ("text", "search"),
+    "birth_year": ("number", "text", "select"),
     "city": ("text", "search"),
     "state": ("text", "search", "select"),
 }

@@ -38,7 +38,7 @@ def lock_work(db):
     return installation(db, lock=True)
 
 
-def nonmail_holds(db, pid, *, admitted_task=None):
+def nonmail_holds(db, pid, *, admitted_task=None, web_site=None):
     from app.models import BrowserWork
     from app.workflows.store import Case
 
@@ -56,10 +56,20 @@ def nonmail_holds(db, pid, *, admitted_task=None):
     submitted = select(Case.broker_id).where(
         Case.profile_id == pid, Case.progress.in_(("submitted", "verifying"))
     )
-    return set(db.scalars(pending.union(submitted)))
+    from app.models import WebVisit
+    from app.visits import HOLD, group
+
+    sites = db.scalars(
+        select(WebVisit.site).where(
+            WebVisit.profile_id == pid, WebVisit.state.in_(HOLD), WebVisit.site != web_site
+        )
+    )
+    return set(db.scalars(pending.union(submitted))) | {
+        bid for site in sites for bid in group(site)
+    }
 
 
-def delivery_holds(db, pid, *, exclude=None, for_browser=False, admitted_task=None):
+def delivery_holds(db, pid, *, exclude=None, for_browser=False, admitted_task=None, web_site=None):
     """Check the other channel's durable intent before authorizing any delivery."""
     from app.autopilot import ATTENTION, Outreach
 
@@ -73,7 +83,7 @@ def delivery_holds(db, pid, *, exclude=None, for_browser=False, admitted_task=No
     rows = db.scalars(
         select(Outreach).where(Outreach.profile_id == pid, Outreach.id != exclude, condition)
     )
-    return nonmail_holds(db, pid, admitted_task=admitted_task) | {
+    return nonmail_holds(db, pid, admitted_task=admitted_task, web_site=web_site) | {
         bid for row in rows for bid in unseal(row.encrypted, row.context)["brokers"]
     }
 
@@ -152,6 +162,9 @@ def broker(bid):
 
 
 INSTRUCTIONS = {
+    "web_visit": "A browser is waiting. Open Browser tasks in Action Center to continue.",
+    "web_review": "The page changed or refused the request. Review Browser tasks for the guided route.",
+    "web_uncertain": "The browser may have sent a request. Check your inbox and reconcile before repeating.",
     "browser": "Open Browser tasks in Action Center to review this session.",
     "guardian_review": "Open Family to review a private concern. No information is sent.",
     "new_broker": "New catalog entry. Check provenance and eligibility before deciding whether to monitor it.",

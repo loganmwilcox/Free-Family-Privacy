@@ -66,7 +66,7 @@ def tools(meta):
         if name == "field":
             fields = ["email", "listing_url"]
             if not settings.demo:
-                fields += ["name", "city", "state"]
+                fields += ["name", "city", "state", "phone", "address", "birth_year"]
             args["field"] = {"type": "string", "enum": fields}
         if name == "candidate":
             args["listing"] = {"type": "string", "maxLength": 512}

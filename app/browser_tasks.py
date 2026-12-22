@@ -67,7 +67,16 @@ EXCEPTIONS = {
 AGENT = {"local", "hosted"}
 EXECUTOR = {"builtin", "coordinated"}
 # What a form may ask an agent to handle. Anything else goes to the owner.
-FORM_FIELDS = {"email": "email", "listing URL": "listing_url", "name": "name"}
+FORM_FIELDS = {
+    "email": "email",
+    "listing URL": "listing_url",
+    "name": "name",
+    "address": "address",
+    "phone": "phone",
+    "city": "city",
+    "state": "state",
+    "birth year": "birth_year",
+}
 
 
 class Subject(Input):
@@ -121,7 +130,10 @@ class Step(Input):
     task_id: str = Field(default="", max_length=36)
     proof: str = Field(default="", max_length=64)
     destination: str = Field(default="", max_length=256)
-    field: Literal["email", "listing_url", "name", "city", "state"] | None = None
+    field: (
+        Literal["email", "listing_url", "name", "city", "state", "phone", "address", "birth_year"]
+        | None
+    ) = None
     listing: str | None = Field(default=None, max_length=512, repr=False)
     outcome: str | None = Field(default=None, max_length=32)
 
@@ -430,6 +442,12 @@ def _scope(db, p, target, method, mode, capabilities, *, admitted_task=None):
         if "listing_url" in route["needs"]:
             require(len(file.data["urls"]) == 1, "Request each listing on this site yourself.")
             fields["listing_url"] = file.data["urls"][0]
+        extra = set(route["needs"]).intersection(
+            {"address", "phone", "city", "state", "birth_year"}
+        )
+        if extra:
+            fields.update(_current_fields(p, *extra))
+            require(extra.issubset(fields))
         if "name" in route["needs"]:
             fields["name"] = _name(p)
     if route.get("inspection"):

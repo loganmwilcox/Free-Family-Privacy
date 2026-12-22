@@ -336,8 +336,14 @@ def _extract_json(text: str) -> dict:
     return json.loads(raw[start : end + 1])
 
 
-def call_provider(config: dict, system_prompt: str, user_prompt: str) -> dict:
+def call_provider(
+    config: dict, system_prompt: str, user_prompt: str, *, image: str | None = None
+) -> dict:
     """Invoke the selected AI provider and return a parsed JSON object."""
+    if image is not None and (
+        len(image) > 350000 or not re.fullmatch(r"iVBORw0KGgo[A-Za-z0-9+/=]+", image)
+    ):
+        raise ValueError("Invalid challenge image")
     provider = config["provider"]
     model = config["model"]
     if PROVIDER_META[provider]["cloud"] and not config.get("cloud_acknowledged"):
@@ -354,7 +360,11 @@ def call_provider(config: dict, system_prompt: str, user_prompt: str) -> dict:
                 "options": {"temperature": 0, "num_predict": 280},
                 "messages": [
                     {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
+                    {
+                        "role": "user",
+                        "content": user_prompt,
+                        **({"images": [image]} if image else {}),
+                    },
                 ],
             },
         )
@@ -369,7 +379,17 @@ def call_provider(config: dict, system_prompt: str, user_prompt: str) -> dict:
             {"x-goog-api-key": api_key},
             {
                 "system_instruction": {"parts": [{"text": system_prompt}]},
-                "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [{"text": user_prompt}]
+                        + (
+                            [{"inline_data": {"mime_type": "image/png", "data": image}}]
+                            if image
+                            else []
+                        ),
+                    }
+                ],
                 "generationConfig": {
                     "maxOutputTokens": MAX_OUTPUT,
                     "responseMimeType": "application/json",
@@ -389,7 +409,18 @@ def call_provider(config: dict, system_prompt: str, user_prompt: str) -> dict:
                 "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": user_prompt},
+                            {
+                                "type": "image_url",
+                                "image_url": {"url": "data:image/png;base64," + image},
+                            },
+                        ]
+                        if image
+                        else user_prompt,
+                    },
                 ],
             },
         )
@@ -403,7 +434,24 @@ def call_provider(config: dict, system_prompt: str, user_prompt: str) -> dict:
                 "model": model,
                 "max_tokens": MAX_OUTPUT,
                 "system": system_prompt,
-                "messages": [{"role": "user", "content": user_prompt}],
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": "image/png",
+                                    "data": image,
+                                },
+                            },
+                            {"type": "text", "text": user_prompt},
+                        ]
+                        if image
+                        else user_prompt,
+                    }
+                ],
             },
         )
         blocks = [b.get("text", "") for b in resp.get("content", []) if b.get("type") == "text"]

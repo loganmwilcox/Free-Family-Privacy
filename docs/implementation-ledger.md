@@ -13,6 +13,13 @@ What works today, how it was shown, and what is missing. The 0.5.0 baseline is p
 
 ## Development since 0.5.0
 
+The [live check](brokers/live.md) covers the 20 explicit guided entries. One partial
+PeopleConnect flow reaches an email request in offline Chromium replay. No real
+submission or authenticated continuation has been attempted. New recipes use
+the isolated browser services installed by setup. Earlier static-form and
+personal-agent results below describe the previous paths.
+
+
 Review coverage includes passive terms notices, distinct conflicting confirmation links and a stop during a browser visit. Ambiguous links now produce owner work while separate listing checks stay scheduled. Late receipts cannot overwrite a stop.
 
 A second review added sentence-level notice handling, retries of outages before disclosure, one lane per adult in the dispatcher and mail matching from admission. Mailbox changes no longer cancel separately approved listing checks.

@@ -375,6 +375,10 @@ def save_profile(
             if field in ("authorized", "suspended"):
                 changed_scope = True
                 audit(db, user.id, profile.id, f"profile.{field}.{'on' if value else 'off'}")
+    if not profile.authorized or profile.suspended:
+        from app import visits
+
+        visits.stop(db, pid=profile.id)
     if changed_scope:
         profile.policy_version += 1
     audit(db, user.id, profile.id, "profile.updated")

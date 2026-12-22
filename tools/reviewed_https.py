@@ -85,13 +85,85 @@ def fetch(url, fields=None):
         conn.close()
 
 
+def resource(url, method, headers, body):
+    """One bounded Chromium request. No implicit redirects or ambient auth."""
+    parts = urlsplit(url)
+    host = parts.hostname
+    if (
+        parts.scheme != "https"
+        or parts.netloc != host
+        or not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,63}", host)
+        or method not in {"HEAD", "GET", "POST", "OPTIONS"}
+        or not parts.path.startswith("/")
+        or parts.path.startswith("//")
+    ):
+        raise ValueError
+    target = parts.path + ("?" + parts.query if parts.query else "")
+    safe = {
+        "accept",
+        "accept-language",
+        "user-agent",
+        "content-type",
+        "cookie",
+        "origin",
+        "referer",
+        "access-control-request-method",
+        "access-control-request-headers",
+        "sec-fetch-mode",
+        "sec-fetch-site",
+    }
+    outbound = {k: v for k, v in headers.items() if k in safe and v.isascii() and v.isprintable()}
+    outbound.update({"Accept-Encoding": "identity", "Connection": "close"})
+    address = resolve(host)[0]
+    context = create_default_context()
+    conn = http.client.HTTPSConnection(host, timeout=12, context=context)
+    try:
+        with socket.create_connection(address, timeout=10) as raw:
+            conn.sock = context.wrap_socket(raw, server_hostname=host)
+            conn.request(
+                method,
+                target,
+                base64.b64decode(body, validate=True) if method == "POST" else None,
+                outbound,
+            )
+            response = conn.getresponse()
+            content = response.read(5 * DOCUMENT + 1)
+            if len(content) > 5 * DOCUMENT or response.getheader(
+                "Content-Disposition", ""
+            ).startswith("attachment"):
+                raise ValueError
+            reply = {}
+            for name, value in response.getheaders():
+                k = name.lower()
+                if k in {
+                    "content-type",
+                    "content-security-policy",
+                    "set-cookie",
+                    "location",
+                    "vary",
+                    "x-frame-options",
+                    "cross-origin-resource-policy",
+                    "referrer-policy",
+                    "content-encoding",
+                } or k.startswith("access-control-"):
+                    reply[k] = (
+                        reply[k] + "\n" + value if k in reply and k == "set-cookie" else value
+                    )
+            return dict(
+                status=response.status, headers=reply, body=base64.b64encode(content).decode()
+            )
+    finally:
+        conn.close()
+
+
 def handle(sock):
     signal.alarm(25)
     with sock.makefile("rb") as reader:
         raw = reader.readline(65537)
         if len(raw) > 65536 or not raw.endswith(b"\n"):
             return
-        result = fetch(**json.loads(raw))
+        command = json.loads(raw)
+        result = resource(**command["resource"]) if "resource" in command else fetch(**command)
         sock.sendall(json.dumps(result).encode() + b"\n")
 
 

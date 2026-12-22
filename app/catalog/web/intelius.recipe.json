@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "revision": 1,
+  "site": "intelius",
+  "start": "https://suppression.peopleconnect.us/",
+  "hosts": ["suppression.peopleconnect.us", "suppression-api.peopleconnect.us", "fonts.googleapis.com", "fonts.gstatic.com"],
+  "terms": "I agree to the Terms of Use and Privacy Policy, and consent to receive transactional emails regarding my use of the Suppression Tool.",
+  "goal": "verification_email",
+  "steps": [
+    {"action": "goto", "host": "suppression.peopleconnect.us"},
+    {"action": "wait", "host": "suppression.peopleconnect.us", "selector": "form", "text": "Enter your email address"},
+    {"action": "fill", "host": "suppression.peopleconnect.us", "fields": {"email": "form input[type=email][name=login-email]"}},
+    {"action": "choose", "host": "suppression.peopleconnect.us", "selector": "form input[type=checkbox][name=consent]", "text": "I agree to the Terms of Use and Privacy Policy, and consent to receive transactional emails regarding my use of the Suppression Tool."},
+    {"action": "click", "host": "suppression.peopleconnect.us", "selector": "form button[type=submit]", "text": "Continue", "submit": true, "post": "https://suppression-api.peopleconnect.us/v1/users", "json_fields": {"email": "email"}},
+    {"action": "expect", "host": "suppression.peopleconnect.us"}
+  ],
+  "success": "An email has been sent to the address you provided. Please click the link in the email to continue.",
+  "failure": ["Task specific emails are not allowed", "Something went wrong, please try again", "Please agree to the terms", "Please enter a valid email"]
+}

@@ -1,0 +1,365 @@
+"""Networkless headed Chromium. Only the dispatcher can reach an approved host."""
+
+import base64
+import contextlib
+import os
+import subprocess
+from datetime import date
+from urllib.parse import urlsplit
+
+from playwright.sync_api import Error, sync_playwright
+
+
+class Drift(Exception):
+    pass
+
+
+def norm(text):
+    return " ".join(text.split()).casefold()
+
+
+def select_record(candidates, fields):
+    def same(row, k):
+        return bool(row.get(k) and fields.get(k) and norm(row[k]) == norm(fields[k]))
+
+    matches = []
+    for i, row in enumerate(candidates):
+        if not same(row, "name") or len(fields["name"].split()) < 2:
+            continue
+        age = row.get("age", "")
+        year = fields.get("birth_year")
+        corroborated = bool(
+            year and age.isdecimal() and date.today().year - int(year) - int(age) in (0, 1)
+        )
+        if year and age and not corroborated:
+            continue
+        if (same(row, "city") and same(row, "state")) or same(row, "address") or corroborated:
+            matches.append(i)
+    return matches[0] if len(matches) == 1 else None
+
+
+@contextlib.contextmanager
+def display(launch):
+    if launch is not None:
+        yield launch
+        return
+    read, write = os.pipe()
+    process = subprocess.Popen(
+        ["Xvfb", "-displayfd", str(write), "-screen", "0", "1200x900x24", "-nolisten", "tcp"],
+        pass_fds=(write,),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    os.close(write)
+    try:
+        with os.fdopen(read, "rb") as result:
+            number = int(result.readline(12))
+        yield dict(
+            headless=False, chromium_sandbox=True, env={**os.environ, "DISPLAY": f":{number}"}
+        )
+    finally:
+        process.terminate()
+        process.wait(timeout=5)
+
+
+class Visit:
+    def __init__(self, context, command, request):
+        self.context = context
+        self.rule = command["program"]
+        self.watch = command["watch"]
+        self.ask = request
+        self.page = context.new_page()
+        self.page.set_default_timeout(12000)
+        self.rejected = False
+        self.posts = set()
+        self.attempts = 0
+        self.context.route("**/*", self.network)
+        self.context.on("page", lambda popup: popup.close())
+
+    def network(self, route):
+        q = route.request
+        try:
+            if (
+                urlsplit(q.url).hostname not in self.rule["hosts"]
+                or q.method not in ("GET", "HEAD", "OPTIONS", "POST")
+                or (q.method == "POST" and (q.url != self.step["post"] or self.i in self.posts))
+            ):
+                return route.abort()
+            if q.method == "POST":
+                self.posts.add(self.i)
+            reply = self.ask(
+                op="network",
+                request=dict(
+                    url=q.url,
+                    method=q.method,
+                    headers=q.all_headers(),
+                    body=base64.b64encode(q.post_data_buffer or b"").decode(),
+                ),
+            )
+            if reply.get("deny"):
+                return route.abort()
+            if reply["status"] in (401, 403, 429) and (
+                q.is_navigation_request() or q.method == "POST"
+            ):
+                self.rejected = True
+            route.fulfill(
+                status=reply["status"],
+                headers=reply["headers"],
+                body=base64.b64decode(reply["body"]),
+            )
+        except Exception:
+            self.rejected = True
+            with contextlib.suppress(Error):
+                route.abort()
+
+    def image(self):
+        return base64.b64encode(
+            self.page.screenshot(type="jpeg", quality=60, timeout=4000)
+        ).decode()
+
+    def screen(self, reason, choices=None):
+        return self.ask(op="screen", image=self.image(), reason=reason, choices=choices or [])
+
+    def bound(self):
+        u = urlsplit(self.page.url)
+        if u.scheme != "https" or u.netloc != self.step["host"] or self.rejected:
+            raise Drift
+
+    def one(self, selector):
+        self.bound()
+        node = self.page.locator(selector)
+        node.wait_for(state="visible")
+        self.bound()
+        if node.count() != 1:
+            raise Drift
+        return node
+
+    def records(self, step, fields):
+        rows = self.page.locator(step["selector"])
+        rows.first.wait_for(state="visible")
+
+        def snapshot():
+            self.bound()
+            if not 0 < rows.count() <= 20:
+                raise Drift
+            return [
+                {k: row.locator(sel).inner_text()[:140] for k, sel in step["match"].items()}
+                for row in rows.all()
+            ]
+
+        candidates = snapshot()
+        idx = select_record(candidates, fields)
+        if idx is None:
+            for _ in range(900):
+                reply = self.screen("record", candidates)
+                if "choice" in reply:
+                    idx = reply["choice"]
+                    self.ask(op="resume")
+                    break
+                self.page.wait_for_timeout(900)
+        if idx is None or candidates != snapshot():
+            raise Drift
+        rows.nth(idx).locator(step["value"]).click()
+
+    def challenge(self, s):
+        reason = s["challenge"]
+        passed = self.page.locator(s["passed"])
+        by = "natural"
+        waiting = False
+        for tick in range(900):
+            self.bound()
+            if passed.is_visible():
+                if waiting:
+                    self.ask(op="resume")
+                self.ask(op="captcha", by=by)
+                return
+            if reason == "visual" and tick < 6:
+                self.page.wait_for_timeout(750)
+                continue
+            if reason == "visual" and s["frame"] and not waiting and self.attempts < 3:
+                self.attempts += 1
+                if self.assist(s):
+                    by = "agent"
+                    self.page.wait_for_timeout(2000)
+                    continue
+            waiting = True
+            by = "owner"
+            self.one(s["selector"]).scroll_into_view_if_needed()
+            cmd = self.screen(reason)
+            if cmd.get("x") is not None and cmd.get("y") is not None:
+                self.page.mouse.click(cmd["x"], cmd["y"])
+            elif cmd.get("key"):
+                self.page.keyboard.press(cmd["key"])
+            elif cmd.get("text"):
+                self.page.keyboard.insert_text(cmd["text"])
+            self.page.wait_for_timeout(800)
+        raise Drift
+
+    def assist(self, s):
+        # Only an explicitly named provider iframe. Do not capture the surrounding page.
+        frame = self.one(s["selector"]).element_handle().content_frame()
+        if (
+            not frame
+            or urlsplit(frame.url).netloc != s["frame"]
+            or not frame.url.startswith("https://")
+        ):
+            return False
+        body = frame.locator("body")
+        box = body.bounding_box()
+        if not box or not (10 <= box["width"] <= 800 and 10 <= box["height"] <= 700):
+            return False
+        if frame.locator(
+            "input[type=password],input[type=email],input[type=tel],input[autocomplete=one-time-code]"
+        ).count():
+            return False
+        # A compositor capture includes anything placed on top of the iframe.
+        # Decline if the page has values or an overlay anywhere over the challenge.
+        if self.page.locator("input:not([type=hidden]),textarea").evaluate_all(
+            "els=>els.some(e=>e.value && !['checkbox','radio'].includes(e.type))"
+        ):
+            return False
+        if not self.one(s["selector"]).evaluate("""el=>{
+          const b=el.getBoundingClientRect();
+          return [...document.querySelectorAll('body *')].every(other=>{
+            if (other.contains(el)||el.contains(other)) return true;
+            const r=other.getBoundingClientRect();
+            return !r.width||!r.height||r.right<=b.left||r.left>=b.right||r.bottom<=b.top||r.top>=b.bottom;
+          });
+        }"""):
+            return False
+        image = base64.b64encode(body.screenshot(type="png")).decode()
+        if len(image) > 350000:
+            return False
+        reply = self.ask(op="challenge", image=image)
+        if urlsplit(frame.url).netloc != s["frame"]:
+            return False
+        if point := reply.get("point"):
+            body.click(position={"x": point[0] * box["width"], "y": point[1] * box["height"]})
+            return True
+        if text := reply.get("answer"):
+            frame.locator("input[type=text]").fill(text)
+            frame.locator("button[type=submit]").click()
+            return True
+        return False
+
+    def execute(self):
+        for i, s in enumerate(self.rule["steps"]):
+            self.i, self.step = i, s
+            action = s["action"]
+            if action != "goto":
+                self.bound()
+                if self.watch:
+                    self.screen("watch")
+            if action in ("click", "search"):
+                button = self.one(s["selector"])
+                if s["text"] and norm(button.inner_text()) != norm(s["text"]):
+                    raise Drift
+            if action in ("fill", "search", "choose", "click"):
+                if self.rule["terms"] and norm(self.rule["terms"]) not in norm(
+                    self.page.locator("body").inner_text()
+                ):
+                    raise Drift
+                for consent in self.rule["steps"]:
+                    if consent["action"] == "choose" and not consent["value"]:
+                        node = self.page.locator(consent["selector"])
+                        if node.count() and norm(node.evaluate("e=>e.labels[0].innerText")) != norm(
+                            consent["text"]
+                        ):
+                            raise Drift
+                if self.page.locator(
+                    'input[type=file],input[type=password],input[autocomplete^="cc-"]'
+                ).count():
+                    raise Drift
+            fields = self.ask(op="step", index=self.i, url=self.page.url)["fields"]
+            if action == "goto":
+                self.page.goto(
+                    s["url"] or self.rule["start"], wait_until="domcontentloaded", timeout=45000
+                )
+            elif action == "wait":
+                node = self.one(s["selector"])
+                if s["text"] and norm(s["text"]) not in norm(node.inner_text()):
+                    raise Drift
+            elif action in ("fill", "search"):
+                for k, sel in s["fields"].items():
+                    node = self.one(sel)
+                    if node.evaluate("e=>e.tagName==='SELECT'"):
+                        node.select_option(fields[k])
+                    else:
+                        if node.get_attribute("type") not in (
+                            None,
+                            "email",
+                            "text",
+                            "tel",
+                            "number",
+                            "search",
+                            "url",
+                        ):
+                            raise Drift
+                        node.fill(fields[k])
+                if action == "search":
+                    button.click()
+            elif action == "select_record":
+                self.records(s, fields)
+            elif action == "choose":
+                if s["value"]:
+                    self.one(s["selector"]).select_option(s["value"])
+                else:
+                    checkbox = self.page.locator(s["selector"])
+                    if norm(checkbox.evaluate("e=>e.labels[0].innerText")) != norm(s["text"]):
+                        raise Drift
+                    if not checkbox.is_checked():
+                        label = self.page.locator("label").filter(has_text="I agree")
+                        if label.count() == 1 and label.is_visible():
+                            label.click()
+                        else:
+                            checkbox.check()
+                    if not checkbox.is_checked():
+                        raise Drift
+            elif action == "click":
+                button.click()
+            elif action == "captcha":
+                self.challenge(s)
+            elif action == "expect":
+                for _ in range(50):
+                    self.bound()
+                    text = norm(self.page.locator(s["selector"]).inner_text())
+                    if any(norm(error) in text for error in self.rule["failure"]):
+                        return "failed"
+                    if norm(self.rule["success"]) in text:
+                        if self.watch:
+                            self.screen("watch")
+                            self.page.wait_for_timeout(3000)
+                        return "submitted" if self.rule["goal"] == "removal" else self.rule["goal"]
+                    self.page.wait_for_timeout(300)
+                raise Drift
+            else:
+                raise Drift
+            self.page.wait_for_timeout(850)
+            if self.rejected:
+                return "blocked"
+            if self.rule["absent"] and norm(self.rule["absent"]) in norm(
+                self.page.locator("body").inner_text()
+            ):
+                return "absent"
+        raise Drift
+
+
+def run(command, request, launch=None):
+    with display(launch) as options, sync_playwright() as api:
+        browser = api.chromium.launch(**options)
+        try:
+            context = browser.new_context(
+                viewport={"width": 1000, "height": 720},
+                storage_state=command["storage"],
+                java_script_enabled=True,
+                service_workers="block",
+                accept_downloads=False,
+            )
+            visit = Visit(context, command, request)
+            try:
+                signal = visit.execute()
+            except (Error, Drift):
+                signal = "blocked" if visit.rejected else "changed"
+            request(op="result", signal=signal, storage=context.storage_state())
+        finally:
+            browser.close()

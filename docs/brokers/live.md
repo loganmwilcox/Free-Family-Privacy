@@ -1,0 +1,76 @@
+# What the browser can complete
+
+No fully automatic removals and no completed removals with a human step.
+Public reads on 2026-12-22 used no personal data. No form was submitted.
+A proxy refusal happens before TLS to the broker. It says nothing about
+what the broker serves on a home connection. We did not infer fields,
+CAPTCHAs or receipts for unreachable sites.
+
+| Public route | Removal status | Evidence |
+| --- | --- | --- |
+| `https://www.fastpeoplesearch.com/removal` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.truepeoplesearch.com/removal` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.usphonebook.com/removal` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.cyberbackgroundchecks.com/removal` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.smartbackgroundchecks.com/optout` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.peoplefinders.com/opt-out` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://thatsthem.com/optout` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.familytreenow.com/optout` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://clustrmaps.com/bl/opt-out` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.spokeo.com/optout` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.beenverified.com/app/optout/search` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.whitepages.com/suppression-requests` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://suppression.peopleconnect.us/` | Blocked | HTTP 200. Chromium rendered step 1. Email verification needed for step 2. |
+| `https://radaris.com/control/privacy` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.mylife.com/privacyrequest` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.advancedbackgroundchecks.com/opt-out` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.searchpeoplefree.com/opt-out` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://infotracer.com/optout/` | Blocked | Proxy refused HTTPS CONNECT with 403 |
+| `https://www.idcrawl.com/remove-my-information` | Blocked | HTTP 202, empty body, x-amzn-waf-action challenge |
+| `https://dashboard.propertyrecs.com/opt-out` | Blocked | HTTP 202, empty body, x-amzn-waf-action challenge |
+
+## PeopleConnect and Intelius
+
+The public Suppression Center includes Intelius, US Search, TruthFinder and Instant
+Checkmate. The rendered login form uses a generated ID, stable names
+`login-email` and `consent`, and a Continue button. The public client
+`app.82072afbd46ca6dfc5e3.js` sets the API origin and version.
+`Login.d3d1b709829a225ddc14.js` shows the email-only JSON request, the
+terms text and the acceptance and refusal messages used in the
+[recipe](../../app/catalog/web/intelius.recipe.json). Only those public
+files and the first rendered page were observed. No verification link
+shape, post-login search, final suppression receipt or absence signal is known.
+
+### Repository owner test
+
+1. Run `./setup.sh`, sign in with MFA, authorize processing and save one email in Family.
+2. In Action Center → Browser tasks read the PeopleConnect terms, review the email
+   and hosts, then approve the single test. Leave the panel open to watch the browser.
+3. On that same installation run `./tools/qualify.sh intelius`. This makes a real
+   request for a verification email. Follow the account link yourself. Only the
+   first step is implemented. Do not repeat after an uncertain send.
+4. The ignored file `evidence/intelius.result.json` contains only fixed identifiers,
+   revision digest, step and outcome codes. A verification email cannot qualify
+   a removal. Never publish a screenshot, link, listing, cookie or email.
+
+For a complete removal recipe only, review the redacted passing JSON and merge
+it as `app/catalog/web/SITE.result.json` beside the exact recipe. A matching
+digest, site, final step, owner run and submission signal are required. No
+household runs qualification to turn on a released recipe.
+
+### Security review
+
+The installation lock serializes claims, stops and the durable send boundary.
+The renderer has no database, credentials or network route. It runs headed
+Chromium on a private virtual display. The dispatcher checks the live approval
+before each step and resource. The HTTPS relay pins public DNS answers and
+validates certificates. Scripts on an approved host can see typed fields.
+A compromised site can misuse them or misreport a result. An uncertain send
+holds the controller across channels. A receipt never proves deletion.
+
+Browser storage persists cookies and local storage encrypted per adult and site.
+It excludes cache, history and session storage. Live frames and input are sealed
+and excluded from backups. They are cleared on completion, revocation and lease
+recovery. Browser assistance accepts a bounded visual provider iframe before
+form values are present. A decline or unsupported challenge goes to the owner.
+Audio transcription and provider-specific challenges remain unverified.

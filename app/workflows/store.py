@@ -157,7 +157,7 @@ def upgrade_references(db, at):
                 known = True
                 previous.clear()
                 dated.clear()
-            if event["event"] != "owner_observation":
+            if event["event"] not in {"owner_observation", "owner_reappeared"}:
                 continue
             current = set(event.get("urls", []))
             delta = current - previous if known and row.at >= cutoff else set()

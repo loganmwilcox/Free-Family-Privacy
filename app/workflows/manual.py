@@ -82,7 +82,8 @@ def log_observation(
     changed = (
         result.status == "confirmed"
         and c.exposure in {"confirmed", "reappeared"}
-        and bool((row.url and row.url not in dates) or added)
+        # A legacy URL without matched field IDs needs one baseline observation.
+        and bool((row.url and row.url not in dates) or (row.url in observations and added))
     )
     checks = d.get("checks", {})
     returned = (

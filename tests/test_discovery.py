@@ -384,3 +384,27 @@ def test_second_number_and_changed_value_are_distinct_but_private(db, adult, pro
     db.commit()
     assert log(saved[-1]["value"]) == 2
     assert log(saved[-1]["value"]) == 2
+
+
+def test_legacy_recheck_seeds_fields_without_reopening_completed_request(db, subject, profile):
+    from app.workflows import store
+
+    at = now()
+    file = store.by_broker(db, profile.id, "spokeo", at)
+    file.case.exposure = "confirmed"
+    file.data.update(source="owner", urls=[OTHER["url"]], last_valid_at=at - 100 * ops.DAY)
+    file.save(db, "owner_observation", at - 100 * ops.DAY)
+    file.data.pop("individual_references")
+    file.data.update(urls=[OTHER["url"], ROW["url"]], last_valid_at=at - 10)
+    file.save(db, "owner_reappeared", at - 10)
+    file.case.progress = "completed"
+    file.case.response = "suppression_confirmed"
+    file.save(db, "marked_confirmed", at - 5)
+    store.upgrade_references(db, at)
+    c = cases.record(db, profile, "spokeo", ROW, at)
+    assert c.progress == "completed" and c.response == "suppression_confirmed"
+    assert not db.scalar(select(Task).filter_by(kind="additional_exposure"))
+    view = cases.case_states(db, profile)[0]
+    assert view["urls"] == [ROW["url"]]
+    assert not any(OTHER["url"] in e.get("urls", []) for e in view["history"])
+    assert File.load(c).data["observed_fields"][ROW["url"]]

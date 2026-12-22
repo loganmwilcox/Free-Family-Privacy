@@ -140,7 +140,7 @@ Your approval covers one exact letter. If you change a detail that is in it, sen
 | **Guided web forms.** 20 priority sites plus a longer list | 247 sites | Checklist |
 | **California DROP.** The state's own service for California residents, linked in the app | 600+ brokers | Link |
 
-One contact often covers several brands. Together, the mail and guided routes reach **1,346 of the 2,160 brokers** in the catalog. The rest have no usable contact yet. [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
+One contact often covers several brands. Together, the mail and guided routes reach **1,346 of the 2,161 brokers** in the catalog. The rest have no usable contact yet. [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
 
 ## Your data stays yours
 

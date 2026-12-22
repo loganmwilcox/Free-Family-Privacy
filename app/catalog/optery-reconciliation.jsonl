@@ -8,3 +8,4 @@
 {"id":"localpipe","name":"LocalPipe","domain":"localpipe.io","tier":"Core","category":"B2B Lead Generation"}
 {"id":"unpan","name":"UNPAN","domain":"unpan.org","tier":"Ultimate","category":"People Search Site"}
 {"id":"weekday","name":"Weekday","domain":"weekday.works","tier":"Expanded Reach","override":"optery-30653"}
+{"id":"happierleads","name":"Happierleads","domain":"happierleads.com","tier":"Additional","category":"B2B Lead Generation","observed_on":"2026-12-21","observation":"Authenticated broker-name directory; public pricing tier not established","reference":"https://happierleads.com/opt-out"}

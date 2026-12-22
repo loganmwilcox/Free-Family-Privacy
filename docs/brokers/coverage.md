@@ -18,7 +18,7 @@ Filing shows who published the contact. It does not show that the mailbox works 
 ## Catalog
 
 
-Family Privacy includes **648 reconstructed standard candidates** and **303 custom-removal candidates** from the baseline. Another 1,189 current leads and one historical-only lead widen the research queue. Version 0.2.0 added 19 registered brokers that neither directory lists. These 2,160 records are neither a count of independent controllers nor a measurement of removal success.
+Family Privacy includes **648 reconstructed standard candidates** and **303 custom-removal candidates** from the baseline. Another 1,189 current leads and one historical-only lead widen the research queue. Version 0.2.0 added 19 registered brokers that neither directory lists. The 2026-12-21 live directory audit added Happierleads as an unverified Additional lead. These 2,161 records are neither a count of independent controllers nor a measurement of removal success.
 
 ## Use the registry
 
@@ -38,7 +38,7 @@ python -m app.registry --matrix
 
 | Capability | Bundled real candidates | Evidence needed |
 | --- | ---: | --- |
-| Cataloged | 2,160 | Traceable candidate identity |
+| Cataloged | 2,161 | Traceable candidate identity |
 | Researched | 40 | Dated secondary review and individual human guidance, including 34 standard targets |
 | Contact validated | 0 | Current authoritative destination, ownership and product scope checked |
 | Discoverable | 0 | Permitted, repeatable discovery with recognized error states |
@@ -48,7 +48,7 @@ python -m app.registry --matrix
 | Independently verifiable | 0 | Repeatable checks with completeness and freshness evidence |
 | Broker confirmation only | 0 | Tested authenticated, correlated response and scope handling |
 | Operationally tested | 0 | Labeled evidence for an authorized live run on the current version |
-| Unsupported | 2,160 | No commissioned integration. Manual tasks and research remain available |
+| Unsupported | 2,161 | No commissioned integration. Manual tasks and research remain available |
 | Retired | 0 | Authoritative evidence of retirement |
 
 The categories overlap. Human research notes and local checklists do not qualify as assisted removal. A domain matching a California registration adds a clue, without changing these flags. The UI uses `health` to show whether a domain is known and whether an adapter is healthy. The matrix's `unsupported` includes every real candidate without a commissioned integration, including rows labeled `unverified`. Synthetic fixtures and household custom targets stay outside these published counts.
@@ -88,4 +88,4 @@ To install the reviewed file, set `FP_CATALOG_FILE` to its path **inside each ru
 
 Check every brand independently. Use two separate occasions for strong absence, covering both known listings and a fresh permitted search. Keep the last valid sighting when permissions, session, form, pagination, parsing or connectivity fail. A CAPTCHA, paywall, access denial or 200 response containing an error is inconclusive. Reappearance at a new address requires renewed identity and authorization checks. Only the controlled demonstration exercises automatic paired verification in this version. The phase-one UI does not independently validate any of these real surfaces.
 
-See the [source assessment](../research/broker-source-assessment.md) for discrepancies, official registry links and the current evidence gaps.
+See the [live Optery audit](../research/optery-live-audit-2026-12-21.md) and [source assessment](../research/broker-source-assessment.md) for discrepancies, official registry links and the current evidence gaps.

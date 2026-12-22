@@ -46,6 +46,10 @@ class Route:
     rank: int
     filings: tuple[int, ...] = ()
 
+    def covers_target(self, site: str, group: set[str]) -> bool:
+        """Scope compatibility only. A contact is not evidence of equivalent action."""
+        return site in self.brokers and group.issuperset(self.brokers)
+
 
 def _related(mailbox: str, domains: list[str]) -> bool:
     host = mailbox.rpartition("@")[2]

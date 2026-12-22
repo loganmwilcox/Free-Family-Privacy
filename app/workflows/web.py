@@ -113,6 +113,8 @@ class Recipe(Fixed):
     absent: str = ""
     confirmation: Confirmation | None = None
     goal: Literal["verification_email", "removal"]
+    # Only a separately reviewed equivalent mail operation may pin a route here.
+    mail_scope: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
     @model_validator(mode="after")
     def validate_program(self) -> Self:
@@ -123,6 +125,8 @@ class Recipe(Fixed):
         if self.success in self.failure or self.success == self.absent or not all(self.failure):
             raise ValueError("Ambiguous receipt")
         c = self.confirmation
+        if self.goal != "removal" and (c or self.mail_scope):
+            raise ValueError("Sign-in is not a removal")
         if c and (
             c.host not in self.hosts
             or "email" not in self.fields

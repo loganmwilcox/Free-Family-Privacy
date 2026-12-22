@@ -301,7 +301,7 @@ type Preview = {
     {
       details: Record<string, string>;
       hosts: string[];
-      fallback?: { mailbox: string };
+      fallback?: { mailbox: string; names: string[] };
       terms: string;
       provider?: string;
       sender?: string;
@@ -593,7 +593,9 @@ export function Approval({ pilot, reload }: StepProps) {
                       ? "Send challenge images to " + v.provider
                       : "Ask me for unresolved challenges."}{" "}
                     {v.fallback &&
-                      "If refused before submission, send the reviewed letter to " +
+                      "If refused before submission, send the reviewed letter for " +
+                        v.fallback.names.join(", ") +
+                        " to " +
                         v.fallback.mailbox +
                         ". "}
                     {v.sender && "Open verified removal links from " + v.sender + "."}

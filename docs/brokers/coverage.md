@@ -138,3 +138,16 @@ To install the reviewed file, set `FP_CATALOG_FILE` to its path **inside each ru
 Check every brand independently. Use two separate occasions for strong absence, covering both known listings and a fresh permitted search. Keep the last valid sighting when permissions, session, form, pagination, parsing or connectivity fail. A CAPTCHA, paywall, access denial or 200 response containing an error is inconclusive. Reappearance at a new address requires renewed identity and authorization checks. Only the controlled demonstration exercises automatic paired verification in this version. The phase-one UI does not independently validate any of these real surfaces.
 
 See the [catalog notes](../../app/catalog/README.md) for sources, official registries and known discrepancies.
+
+## Controlled batch coverage
+
+The 20-site regression supplies test rules to the production resolver. It uses
+four of the existing form routes plus 16 additional guided products, confirmed
+listings and isolated TLS pages. Each additional product needs an exact
+checksummed entry URL, one unambiguous bundled domain, a current single-product
+rule and its own listing origin. An endpoint shared with a second guided row
+fails this check. Moving the URL or widening the scope invalidates the route.
+The same rules apply to later checks and confirmation. No new destination
+becomes available to a helper or agent through this mechanism. The production
+index contains zero built-in rules. Local CSV data is excluded from the
+planner, mail route book and guided destination list.

@@ -5,7 +5,7 @@
 The app can take an approved listing through a script-free browser form, a
 correlated email link and dated observations on controlled services. All
 identities were fictional. No live broker, provider, model or household took
-part. No deployment or publication occurred. There is no real-world success
+part. No deployment or application release occurred. There is no real-world success
 rate. The new browser is disabled and its release workflow index is empty.
 
 - [Run the demonstration, recover interrupted work and plan a later authorized pilot](operations/reviewed-removals.md)
@@ -132,10 +132,50 @@ shared controller behavior or real-world recall.
 The six-site mobile personal-agent journey still took 9 actions to start
 discovery, 36 to confirm six listings, 17 for two supervised requests and 10
 for the remaining four. All four counts match the supplied baseline. Account
-setup took seven additional actions. The 155 seconds of scripted runtime
+setup took seven additional actions. The second pass took 164 seconds after a first run of
+155 seconds. These timings
 are not an estimate of human effort.
 
 ## Tests and reproduction
+
+### Second pass checks
+
+| Scope | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Full local pytest at the initial PR revision | 736 | 0 | 0 |
+| Planner import, isolation, route book, registry and export tests | 81 | 0 | 0 |
+| Final reviewed executor tests in two complementary selections | 7 + 35 | 0 | 0 |
+
+The full run took 766 seconds. The focused checks cover the subsequent
+changes and overlap the full run. The final tree collects 739 tests. One
+Starlette httpx deprecation warning remains. The initial catalog integration
+run exposed a product ID longer than the form-control limit. Reusing the
+application’s product ID type fixed it. All affected cases passed on rerun.
+Python lint and format, TypeScript, Prettier and the production web build
+passed. The public planner files and backlog reproduced unchanged.
+
+```sh
+.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q tests/test_planner_import.py tests/test_isolation.py tests/test_routes.py tests/test_registry.py tests/test_export_discovery.py
+.venv/bin/python -m pytest -q -s tests/test_reviewed.py -k 'manifest or twenty or parent or mobile or broaden'
+.venv/bin/python -m pytest -q tests/test_reviewed.py -k 'not (manifest or twenty or parent or mobile or broaden)'
+```
+
+The clean-install and upgrade, recovery and rollback jobs on the first PR
+revision passed in GitHub Actions. The later changes add planner import and
+use the production destination resolver in the 20-target tests. The tests
+supply controlled rules for four existing form routes and 16 additional
+products at exact guided catalog addresses. Browser requests still terminate
+at local servers. Changing an endpoint or adding a sibling invalidates the
+additional route. The helper and personal-agent route counts are unchanged.
+
+The offline planner produced a real encrypted draft. The full app rejected a
+tampered copy, then decrypted the original locally, rebuilt the same voluntary
+letter from the public projection, and opened the selected broker record.
+The 390 px preview passed automated axe checks. The test inspected outbound
+requests for canaries and confirmed no data mutation or transfer of approvals.
+The six-site agent benchmark repeated its prior action counts. Managed Chromium
+still blocked file navigation. The offline loopback check passed.
 
 ### First pass regression evidence
 
@@ -163,8 +203,7 @@ The first pass collected 722 cases. The full run and the two focused reruns
 cover those cases with overlap. The 23 new tests came after the full run.
 The Docker demo used an intermediate build. After the final application
 changes the image was rebuilt and the isolated two-account test passed
-again. The temporary services were shut down. A release image and hosted
-CI run remain outstanding. The static planner
+again. The temporary services were shut down. A release image remains outstanding. The static planner
 was tested over loopback. Browser installation prompts and cross-platform
 installers were not qualified.
 
@@ -233,8 +272,10 @@ unknown.
    The built-in path needs separately reviewed, revision-specific rules.
 2. Extend parent approvals to mixed operations and other execution modes.
    Add more reviewed handoff contracts, a cross-channel exception inbox and
-   explicitly equivalent, authorized fallback before dispatch. Preserve the hold after ambiguous delivery.
-   Interactive challenge resolution, hosted MCP and real models remain untested.
+   explicitly equivalent, authorized fallback before dispatch. Preserve
+   the hold after ambiguous delivery.
+   Actual completion at an external verification service, hosted MCP and
+   real models remain untested.
 3. Expand per-listing and controller scope, multi-step forms, independent fresh
    discovery, correlated rechecks and labeled matching corpora. Extend stop,
    race, restored-state, canary and failure tests across all entry points.
@@ -270,6 +311,11 @@ Branch point and verified main ancestor
 | `e2e6ff0` | Record child session and human check boundaries |
 | `62e4e9a` | Signed parent manifests and separate session budgets |
 | `8593fe1` | Reviewed human checks, automatic resumption and mobile workflow |
+| `100d7eb` | Benchmarks and CI upgrade from merged 0.5.0 |
+| `52c249d` | Local planner import boundaries |
+| `65d02cd` | Share bundled projection and preview imports in the app |
+| `8d8bb31` | Document rules for resolving additional products |
+| `0352ecd` | Resolve the approved destination from the pinned catalog and reuse the app’s product ID validation |
 
 Run
 `git log --oneline 0199f59f..HEAD` for the exact tip and
@@ -290,8 +336,11 @@ app/config.py
 app/courier.py
 app/executor.py
 app/followups.py
+app/main.py
 app/models.py
+app/planner.py
 app/registry.py
+app/routes.py
 app/workflows/reviewed.py
 compose.yaml
 docs/brokers/coverage.md
@@ -314,12 +363,16 @@ planner/sw.js
 tests/reviewed_pipe.py
 tests/test_agent_browser.py
 tests/test_export_discovery.py
+tests/test_isolation.py
+tests/test_planner_import.py
 tests/test_reviewed.py
 tools/browser_client.py
 tools/build_planner.py
 tools/privacy_browser.py
 tools/reviewed_browser.py
+web/src/Brokers.tsx
 web/src/BrowserTasks.tsx
+web/src/PlannerImport.tsx
 web/tests/household_stack.py
 web/tests/planner.py
 ```

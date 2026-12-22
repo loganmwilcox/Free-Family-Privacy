@@ -18,7 +18,8 @@ as in [validation](../testing/validation.md), run these from the project root.
 The test harness supplies its own rules, loopback DNS mapping and ephemeral TLS
 inbox. It turns off Chromium sandboxing and accepts the stand-in HTTPS certificate
 **only in tests**. Host names in test output identify the logical destinations
-of local requests. Paths, control names and responses are invented. Never use
+of local requests. The benchmark uses bundled entry addresses, invented
+controls, invented response pages and local servers only. Never use
 them as site instructions. The release index in `app/workflows/reviewed.py` is
 empty. Setting `FP_BUILTIN=true` alone does not expose a runnable site.
 

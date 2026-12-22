@@ -1,0 +1,10 @@
+:root { color-scheme: light dark; font: 14px/1.45 system-ui, sans-serif; }
+body { margin: 0; width: 320px; }
+main { padding: 14px; }
+h1 { font-size: 16px; margin: 0 0 8px; }
+textarea { box-sizing: border-box; width: 100%; }
+button { font: inherit; margin: 8px 6px 0 0; padding: 6px 10px; }
+.primary { font-weight: 600; }
+fieldset { border: 1px solid; border-radius: 6px; }
+fieldset label { display: block; overflow-wrap: anywhere; }
+.small { font-size: 12px; }

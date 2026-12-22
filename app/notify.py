@@ -1,4 +1,4 @@
-"""Optional, zero-PII push notifications (ntfy, Pushover, Discord, Slack, custom webhook).
+"""Optional, zero-PII alerts (everyday email, ntfy, Pushover, Discord, Slack, webhook).
 
 Notifications send ONLY aggregate counts and generic reminders (never names, addresses,
 broker names, or email content). Delivery runs exclusively in the isolated courier container.
@@ -23,11 +23,11 @@ from app.auth import User, current_user
 from app.config import settings
 from app.crypto import seal, unseal
 from app.db import Base, audit, get_db, now, uid
-from app.identity import Profile, access
+from app.identity import Profile, access, identifiers
 
 router = APIRouter(prefix="/api/notifications")
 
-Provider = Literal["ntfy", "pushover", "discord", "slack", "webhook"]
+Provider = Literal["email", "ntfy", "pushover", "discord", "slack", "webhook"]
 
 
 class NotificationConfig(Base):
@@ -42,6 +42,9 @@ class NotificationConfig(Base):
     status: Mapped[str] = mapped_column(default="idle")  # idle | pending | ok | failed
     error: Mapped[str | None]
     last_sent_at: Mapped[int | None] = mapped_column(BigInteger)
+    # Replies not alerted yet. A throttled or failed alert is retried, never dropped.
+    owed: Mapped[int] = mapped_column(default=0)
+    urgent: Mapped[bool] = mapped_column(default=False)
     encrypted: Mapped[str] = mapped_column(Text)
 
 
@@ -56,6 +59,7 @@ class Subject(Strict):
 class SaveNotification(Subject):
     enabled: bool = True
     provider: Provider
+    email_id: str | None = Field(default=None, max_length=36)
     topic: str | None = Field(default=None, max_length=128)
     url: str | None = Field(default=None, max_length=512, repr=False)
     token: str | None = Field(default=None, max_length=256, repr=False)
@@ -64,12 +68,25 @@ class SaveNotification(Subject):
     on_error: bool = True
 
 
+def saved_email(profile: Profile, email_id: str | None) -> str | None:
+    """An address the adult already keeps in their vault. Never free text."""
+    return next(
+        (f["value"] for f in identifiers(profile) if f["kind"] == "email" and f["id"] == email_id),
+        None,
+    )
+
+
 def _validate_https(url: str) -> str:
     raw = url.strip()
-    parts = urlsplit(raw)
+    try:
+        parts = urlsplit(raw)
+        port = parts.port
+    except ValueError:
+        raise HTTPException(422, "Enter a valid public HTTPS URL.") from None
     host = (parts.hostname or "").lower()
     if (
         parts.scheme != "https"
+        or port not in (None, 443)
         or parts.username
         or parts.password
         or not host
@@ -190,6 +207,7 @@ def notification_state(db: Session, profile: Profile) -> dict:
             "on_attention": True,
             "on_error": True,
             "topic": "",
+            "email_id": "",
             "has_secret": False,
         }
     cfg = read_config(row)
@@ -201,6 +219,7 @@ def notification_state(db: Session, profile: Profile) -> dict:
         "on_attention": cfg.get("on_attention", True),
         "on_error": cfg.get("on_error", True),
         "topic": cfg.get("topic", "") if row.provider == "ntfy" else "",
+        "email_id": cfg.get("email_id", ""),
         "has_secret": bool(cfg.get("token") or cfg.get("url") or cfg.get("user_key")),
     }
 
@@ -232,7 +251,11 @@ def save_config(
         "on_attention": body.on_attention,
         "on_error": body.on_error,
     }
-    if body.provider == "ntfy":
+    if body.provider == "email":
+        if not saved_email(profile, body.email_id):
+            raise HTTPException(422, "Choose an email address saved in your details.")
+        payload["email_id"] = body.email_id
+    elif body.provider == "ntfy":
         topic = (body.topic or "").strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", topic):
             raise HTTPException(
@@ -298,4 +321,8 @@ def remove_config(
 
 def after_restore(db: Session):
     """Disable external notifications until confirmed after a backup restore."""
-    db.execute(update(NotificationConfig).values(enabled=False, status="idle", error="restored"))
+    db.execute(
+        update(NotificationConfig).values(
+            enabled=False, status="idle", error="restored", owed=0, urgent=False
+        )
+    )

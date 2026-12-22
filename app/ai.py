@@ -12,11 +12,12 @@ import json
 import re
 import socket
 import ssl
+import unicodedata
 from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import BigInteger, ForeignKey, Text, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -35,7 +36,8 @@ PROVIDER_META = {
         "label": "Local AI (Ollama)",
         "cloud": False,
         "host": None,
-        "default_url": "http://127.0.0.1:11434",
+        # The courier runs in a container, where 127.0.0.1 is the container itself.
+        "default_url": "http://host.docker.internal:11434",
         "models": ["llama3.2", "qwen2.5:7b", "gemma3", "mistral"],
         "summary": "Runs privately on your own computer. Nothing leaves your home network.",
     },
@@ -44,7 +46,7 @@ PROVIDER_META = {
         "cloud": True,
         "host": "generativelanguage.googleapis.com",
         "default_url": "",
-        "models": ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
+        "models": ["gemini-3.5-flash-lite", "gemini-3.5-flash"],
         "summary": "Fast, low-cost cloud AI using your own Google AI Studio API key.",
     },
     "openai": {
@@ -52,7 +54,7 @@ PROVIDER_META = {
         "cloud": True,
         "host": "api.openai.com",
         "default_url": "",
-        "models": ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o"],
+        "models": ["gpt-6-luna", "gpt-6.1-terra"],
         "summary": "Cloud AI using your own OpenAI API key.",
     },
     "anthropic": {
@@ -60,7 +62,7 @@ PROVIDER_META = {
         "cloud": True,
         "host": "api.anthropic.com",
         "default_url": "",
-        "models": ["claude-3-5-haiku-latest", "claude-sonnet-4-20250514"],
+        "models": ["claude-haiku-5-5", "claude-sonnet-5-6"],
         "summary": "Cloud AI using your own Anthropic API key.",
     },
 }
@@ -73,6 +75,7 @@ ActionType = Literal[
 
 MAX_REPLY_INPUT = 4000
 MAX_AI_RESPONSE = 65536
+MAX_OUTPUT = 2000  # Includes hidden reasoning on current models.
 
 
 class AIConfig(Base):
@@ -101,6 +104,10 @@ class Subject(Strict):
     profile_id: str = Field(max_length=36)
 
 
+class ModelMissing(ValueError):
+    """The provider does not offer the chosen model."""
+
+
 class SaveAI(Subject):
     enabled: bool = True
     provider: ProviderName
@@ -118,7 +125,6 @@ class ReplyAnalysis(BaseModel):
     category: ReplyCategory
     summary: str = Field(min_length=1, max_length=240)
     action_type: ActionType = "none"
-    portal_url: str | None = Field(default=None, max_length=512)
     expires_hours: int | None = Field(default=None, ge=1, le=720)
 
 
@@ -169,39 +175,72 @@ def _safe_local_url(value: str | None) -> str:
     return raw
 
 
+NAME_KINDS = re.compile(r"name|alias|spelling")
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
+_GENERIC = (
+    (r"(?:https?://|www\.)\S+", "[LINK]"),
+    (r"[\w.+%-]{1,64}@[\w.-]+\.\w{2,63}", "[REDACTED_EMAIL]"),
+    (r"\bFP-[0-9a-f-]{8,36}", "[REFERENCE]"),
+    (r"\b\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\b", "[REDACTED_DATE]"),
+    (rf"\b{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+\d{{4}}\b", "[REDACTED_DATE]"),
+    (rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH},?\s+\d{{4}}\b", "[REDACTED_DATE]"),
+)
+_GENERIC_LATE = (
+    (
+        r"\b\d{1,6}\s+(?:[\w.'-]+\s+){1,5}?(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|"
+        r"court|ct|boulevard|blvd|way|place|pl|terrace|ter|circle|cir|highway|hwy|parkway|pkwy)\b",
+        "[REDACTED_ADDRESS]",
+    ),
+    (r"(?<!\w)\+?\(?\d(?:[\s().-]{0,2}\d){6,18}(?!\w)", "[REDACTED_NUMBER]"),
+    (r"\b\d{5}(?:-\d{4})?\b", "[REDACTED_ZIP]"),
+)
+
+
+def _swap(text: str, pattern: str, token: str, flags=re.I) -> str:
+    return re.sub(pattern, token, text, flags=flags)
+
+
 def scrub_pii(text: str, vault_fields: list[dict] | None = None, sender: str | None = None) -> str:
-    """Replace known household identifiers and generic contact patterns before cloud calls."""
-    redacted = text[:MAX_REPLY_INPUT]
-    replacements: list[tuple[str, str]] = []
-    if sender and "@" in sender:
-        replacements.append((sender, "[REDACTED_EMAIL]"))
+    """Best-effort removal of household details. Scrub everything first, then shorten.
+
+    Losing a harmless word is fine here. Leaking a name is not.
+    """
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    for pattern, token in _GENERIC:
+        text = _swap(text, pattern, token)
+    parts: set[str] = set()
+    if sender:
+        parts.update(re.findall(r"[^\W\d_]{3,}", sender.partition("@")[0]))
     for item in vault_fields or ():
-        val = (item.get("value") or "").strip()
-        kind = str(item.get("kind") or "detail").upper()
-        if len(val) >= 3:
-            replacements.append((val, f"[REDACTED_{kind}]"))
-        if item.get("kind") == "phone":
-            digits = re.sub(r"\D", "", val)
-            if len(digits) >= 7:
-                replacements.append((digits[-7:], "[REDACTED_PHONE]"))
-                replacements.append((digits[-10:], "[REDACTED_PHONE]"))
-    # Replace longest strings first so full names/addresses are scrubbed before substrings.
-    replacements.sort(key=lambda pair: len(pair[0]), reverse=True)
-    for secret_val, token in replacements:
-        redacted = re.sub(re.escape(secret_val), token, redacted, flags=re.I)
-    # Generic contact scrubbing (preserve broker domain on sender lines if absent from body).
-    redacted = re.sub(
-        r"\b[A-Za-z0-9_.+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}\b",
-        "[REDACTED_EMAIL]",
-        redacted,
-    )
-    redacted = re.sub(
-        r"(?<!\d)(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]?\d{3}[-.\s]?\d{4}(?!\d)",
-        "[REDACTED_PHONE]",
-        redacted,
-    )
-    redacted = re.sub(r"(?<!\d)\d{3}[-\s]?\d{2}[-\s]?\d{4}(?!\d)", "[REDACTED_ID]", redacted)
-    return redacted
+        kind = str(item.get("kind") or "detail")
+        words = re.findall(r"\w+", unicodedata.normalize("NFKC", str(item.get("value") or "")))
+        if not words:
+            continue
+        token = f"[REDACTED_{kind.upper()}]"
+        if NAME_KINDS.search(kind):
+            parts.update(w for w in words if len(w) > 1)
+        if len(words) == 1 and len(words[0]) < 4:
+            # "OR" is a state, "or" is a word.
+            text = _swap(text, rf"\b{re.escape(words[0].upper())}\b", token, 0)
+            continue
+        # A broker may repeat only the start of an address.
+        shortest = 2 if kind == "address" and len(words) > 1 else len(words)
+        for size in range(len(words), shortest - 1, -1):
+            joined = r"[\W_]*".join(map(re.escape, words[:size]))
+            text = _swap(text, rf"(?<!\w){joined}(?!\w)", token)
+    for word in sorted(parts, key=len, reverse=True):
+        safe = re.escape(word)
+        if len(word) >= 5:
+            text = _swap(text, safe, "[REDACTED_NAME]")
+        elif len(word) == 4:
+            text = _swap(text, rf"\b{safe}\b", "[REDACTED_NAME]")
+        else:
+            both = rf"\b(?:{re.escape(word.capitalize())}|{re.escape(word.upper())})\b"
+            text = _swap(text, both, "[REDACTED_NAME]", 0)
+    for pattern, token in _GENERIC_LATE:
+        text = _swap(text, pattern, token)
+    return text[:MAX_REPLY_INPUT]
 
 
 # --- Secret storage helpers ---------------------------------------------------
@@ -249,6 +288,8 @@ def _pinned_https_post(
         data = resp.read(MAX_AI_RESPONSE + 1)
         if resp.status in (401, 403):
             raise PermissionError("auth")
+        if resp.status == 404:
+            raise ModelMissing("model")
         if resp.status == 429:
             raise RuntimeError("rate_limit")
         if resp.status < 200 or resp.status >= 300 or len(data) > MAX_AI_RESPONSE:
@@ -258,7 +299,7 @@ def _pinned_https_post(
         conn.close()
 
 
-def _local_post(base_url: str, path: str, payload: dict, timeout: int = 25) -> dict:
+def _local_post(base_url: str, path: str, payload: dict, timeout: int = 90) -> dict:
     parts = urlsplit(base_url)
     port = parts.port or (443 if parts.scheme == "https" else 80)
     if parts.scheme == "https":
@@ -276,6 +317,8 @@ def _local_post(base_url: str, path: str, payload: dict, timeout: int = 25) -> d
         )
         resp = conn.getresponse()
         data = resp.read(MAX_AI_RESPONSE + 1)
+        if resp.status == 404:
+            raise ModelMissing("model")
         if resp.status < 200 or resp.status >= 300 or len(data) > MAX_AI_RESPONSE:
             raise OSError(f"HTTP {resp.status}")
         return json.loads(data.decode("utf-8"))
@@ -328,14 +371,13 @@ def call_provider(config: dict, system_prompt: str, user_prompt: str) -> dict:
                 "system_instruction": {"parts": [{"text": system_prompt}]},
                 "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
                 "generationConfig": {
-                    "temperature": 0,
-                    "maxOutputTokens": 300,
+                    "maxOutputTokens": MAX_OUTPUT,
                     "responseMimeType": "application/json",
                 },
             },
         )
-        text = resp["candidates"][0]["content"]["parts"][0]["text"]
-        return _extract_json(text)
+        parts = resp["candidates"][0]["content"]["parts"]
+        return _extract_json("".join(p.get("text", "") for p in parts if not p.get("thought")))
     if provider == "openai":
         resp = _pinned_https_post(
             "api.openai.com",
@@ -343,8 +385,7 @@ def call_provider(config: dict, system_prompt: str, user_prompt: str) -> dict:
             {"Authorization": f"Bearer {api_key}"},
             {
                 "model": model,
-                "temperature": 0,
-                "max_tokens": 300,
+                "max_completion_tokens": MAX_OUTPUT,
                 "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": system_prompt},
@@ -360,8 +401,7 @@ def call_provider(config: dict, system_prompt: str, user_prompt: str) -> dict:
             {"x-api-key": api_key, "anthropic-version": "2023-06-01"},
             {
                 "model": model,
-                "max_tokens": 300,
-                "temperature": 0,
+                "max_tokens": MAX_OUTPUT,
                 "system": system_prompt,
                 "messages": [{"role": "user", "content": user_prompt}],
             },
@@ -378,7 +418,6 @@ TRIAGE_SYSTEM = (
     'category ("done"|"no_record"|"needs_you"|"denied"|"bounced"|"acknowledged"), '
     "summary (one plain-English sentence <= 200 chars explaining what the broker said for a non-technical user), "
     'action_type ("none"|"confirm_email"|"web_form"|"more_info"|"id_requested"|"appeal"|"check_spam"), '
-    "portal_url (string HTTPS opt-out portal URL mentioned by the broker, or null), "
     "expires_hours (integer hours before a confirmation link expires if stated, or null). "
     'Be cautious: if the broker asks for confirmation, a web form, more info, or ID, use "needs_you" '
     'unless they explicitly refused ("denied"). Only use "done" if they clearly state deletion/opt-out is already complete.'
@@ -405,21 +444,13 @@ def analyze_reply(
     try:
         raw = invoker(config, TRIAGE_SYSTEM, f"Broker reply:\n{text}")
         parsed = ReplyAnalysis.model_validate(raw)
-    except (
-        ValueError,
-        KeyError,
-        TypeError,
-        ValidationError,
-        OSError,
-        PermissionError,
-        RuntimeError,
-    ):
+    except Exception:
+        # Any provider or parsing fault means the local rules decide.
         return None
     return ReplyAnalysis(
         category=parsed.category,
         summary=_clean_text(parsed.summary, 240),
         action_type=parsed.action_type,
-        portal_url=_safe_https_url(parsed.portal_url),
         expires_hours=parsed.expires_hours,
     )
 

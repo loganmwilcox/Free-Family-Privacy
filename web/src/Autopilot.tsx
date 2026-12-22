@@ -352,7 +352,7 @@ function Approval({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
         </fieldset>
         {pilot.jurisdictions?.length > 0 && (
           <label>
-            Privacy law to cite (optional)
+            Privacy law to cite (only where you live)
             <Choice name="jurisdiction" defaultValue={plan?.jurisdiction || "voluntary"}>
               {pilot.jurisdictions.map((j) => (
                 <option key={j.code} value={j.code}>
@@ -552,7 +552,9 @@ function Guided({ pilot, reload }: { pilot: AutopilotState; reload: () => Promis
         total={pilot.guided_total}
         label="Quick opt-outs finished"
       />
-      <QuickCopyBar />
+      <QuickCopyBar
+        sites={pilot.guided.filter((s) => !s.done_at || (s.due_at || 0) < Date.now() / 1000)}
+      />
       <div className="toolbar">
         <SearchBox value={find} onChange={setFind} placeholder="Search opt-out sites" />
         <Tabs
@@ -656,8 +658,9 @@ function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
       <Panel title="Requests">
         {filter === "Needs you" && pilot.counts.attention > 0 && (
           <Note>
-            Search your mailbox for the reference to open the original. Never send a full ID number
-            or a payment. Replies are sorted automatically, so check before you rely on one.
+            Search your mailbox for the reference to open the original before using a link here.
+            Never send a full ID number or a payment. Replies are sorted automatically, so check
+            before you rely on one.
           </Note>
         )}
         <div className="toolbar">
@@ -685,9 +688,9 @@ function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
                       {r.reply.ai_used ? " · AI summary" : ""}
                     </span>
                   )}
-                  {r.reply?.expires_at && r.reply.expires_at > nowSec && (
+                  {r.state === "needs_you" && (r.reply?.expires_at || 0) > nowSec && (
                     <span className="block">
-                      <strong>Confirm before {timestamp(r.reply.expires_at)}</strong>
+                      <strong>Confirm before {timestamp(r.reply?.expires_at)}</strong>
                     </span>
                   )}
                 </>
@@ -702,7 +705,7 @@ function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Portal <ExternalLink size={14} />
+                      Open {new URL(r.reply.portal_url).hostname} <ExternalLink size={14} />
                     </a>
                   )}
                   {["needs_you", "denied", "uncertain"].includes(r.state) && (
@@ -710,9 +713,14 @@ function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
                       Mark handled
                     </button>
                   )}
-                  {["denied", "sent", "acknowledged"].includes(r.state) && !pilot.simulated && (
+                  {r.can_escalate && !pilot.simulated && (
                     <button className="mini" disabled={busy} onClick={() => void openEscalate(r)}>
                       Draft follow-up
+                    </button>
+                  )}
+                  {["done", "no_record"].includes(r.state) && !pilot.simulated && (
+                    <button className="mini" disabled={busy} onClick={() => act(r, "reopen")}>
+                      Not settled
                     </button>
                   )}
                   {["bounced", "skipped"].includes(r.state) && (
@@ -882,8 +890,8 @@ export function Autopilot() {
       <OfficialHubs pilot={pilot} reload={reload} />
       {pilot.counts.total > 0 && <Requests pilot={pilot} reload={reload} />}
       {!pilot.california && <Drop california={false} />}
-      <AICard pilot={pilot} reload={reload} />
-      <NotificationsCard pilot={pilot} reload={reload} />
+      {pilot.approved && <AICard pilot={pilot} reload={reload} />}
+      {pilot.approved && <NotificationsCard pilot={pilot} reload={reload} />}
       {pilot.address && !pilot.simulated && (
         <Panel title="Mailbox">
           <Row

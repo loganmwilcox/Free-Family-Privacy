@@ -35,7 +35,7 @@ def journey(origin, password, server, out):
     def shot(page, name):
         if out:
             page.wait_for_timeout(400)
-            page.screenshot(path=str(out / f"{name}.png"))
+            page.screenshot(path=str(out / f"{name}.png"), full_page=name == "extras")
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
@@ -96,6 +96,10 @@ def journey(origin, password, server, out):
         dialog.get_by_role("button", name="Approve and start").click()
         expect(page.get_by_text("Running since", exact=False)).to_be_visible()
 
+        def profile_id():
+            with db.Sessions() as session:
+                return session.query(Grant).one().profile_id
+
         def advance():
             with db.Sessions.begin() as session:
                 for grant in session.query(Grant):
@@ -128,6 +132,43 @@ def journey(origin, password, server, out):
         shot(page, "running")
         click("Mark handled")
         expect(totals).to_contain_text("Need you0")
+
+        # A reply sorted as done can be reopened.
+        click("Settled")
+        click("Not settled")
+        expect(totals).to_contain_text("Settled1")
+
+        # Alerts reach the saved everyday address with a count and nothing else.
+        mails = len(server.sent)
+        alerts = (
+            page.locator("section, article")
+            .filter(has=page.get_by_role("heading", name="Alerts", exact=True))
+            .last
+        )
+        alerts.get_by_label("Your everyday email address").fill("everyday@mail.test")
+        alerts.get_by_role("button", name="Save address").click()
+        expect(alerts.get_by_label("Send alerts to")).to_be_visible()
+        alerts.get_by_role("button", name="Save & send").click()
+        expect(alerts.get_by_role("button", name="Save & send")).to_be_enabled()
+        courier.check_notifications(profile_id())
+        assert len(server.sent) == mails + 1
+        alert = server.sent[-1].decode()
+        assert "To: everyday@mail.test" in alert and "Bennett" not in alert
+        page.reload()
+        expect(page.get_by_text("My everyday email").first).to_be_attached()
+
+        # What the app copies is what the browser helper accepts.
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=origin)
+        click("Quick-copy my details for web forms")
+        click("Copy for browser helper")
+        expect(page.get_by_text("Copied for helper")).to_be_visible()
+        helper = (ROOT / "extension/core.js").read_text()
+        kit = page.evaluate(
+            helper + ";navigator.clipboard.readText().then((text) => parsePackage(text))"
+        )
+        assert {"kind": "first_name", "value": "Avery"} in kit["fields"]
+        assert len(kit["sites"]) > 200 and "Intelius" in [s["name"] for s in kit["sites"]]
+        shot(page, "extras")
 
         page.get_by_label("Done with Intelius").click()
         expect(page.get_by_text("19 left", exact=False)).to_be_visible()

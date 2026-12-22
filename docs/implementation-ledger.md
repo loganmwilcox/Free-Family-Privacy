@@ -1,5 +1,19 @@
 # Implementation ledger and roadmap
 
+## Version 0.4.0
+
+| Area | Status | Evidence and limits |
+| --- | --- | --- |
+| Review of 0.3.0 | Implemented and tested locally | Regression tests in `tests/test_v3_features.py` cover redaction, unmatched mail, model overrides, forged senders, spam, deadlines, links, alerts, warm-up and approvals. No independent human security review. |
+| Everyday email alerts | Implemented but partially validated | Counts only, to a saved address. Tested against the local TLS mail server. |
+| Browser helper | Implemented but partially validated | `extension/`. Filling and the popup are tested on synthetic pages in Chromium. The real toolbar click, Firefox and live sites are not. |
+| AI and alert services | Implemented but partially validated | Request formats follow public documentation. No live provider was called. |
+| Law citations | Research only | Checked against public sources on 2026-12-22. No legal review. New Jersey, Virginia, Colorado and Connecticut are cited by act. |
+| Reply tuning on real mail | Blocked by external dependency | Needs real replies, reviewed privately by a household. |
+| Checking that listings are gone | Deferred with justification | Needs live people-search traffic, which development excludes. The app reminds you to check again. |
+| Portal adapters and per-broker email aliases | Deferred with justification | Portal forms differ per broker and often need a CAPTCHA. Needs supervised live testing. |
+| Requests for children or parents | Deferred with justification | Needs a decision on proof of authority and what brokers accept. |
+
 ## Version 0.3.0
 
 | Deliverable | Status | Evidence and limits |

@@ -212,3 +212,87 @@ def test_mail_stop_does_not_release_duplicate_guard(db, standing, profile):
     assert row.state == "uncertain"
     with pytest.raises(HTTPException):
         visits.approve(db, profile, rule, visits.read(row)["values"])
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_shared_confirmation_stays_ambiguous_across_polls(db, standing, monkeypatch, reverse):
+    row, key, rule = standing
+    run(db, key)
+    second = rule.model_copy(update={"site": "usphonebook"})
+    monkeypatch.setitem(visits.PROGRAMS, second.site, second)
+    monkeypatch.setattr(Recipe, "qualified", lambda r: r in (rule, second))
+    other = visits.WebVisit(
+        profile_id=row.profile_id, site=second.site, state="pending_mail", until=0
+    )
+    visits.save(other, visits.read(row) | {"id": "second", "digest": second.digest})
+    db.add(other)
+    db.commit()
+    at = now()
+    batch = [message(at)]
+    for item in [other, row] if reverse else [row, other]:
+        visit_mail.receive(db, item, batch, "google.com", at)
+        db.commit()
+        db.expire_all()
+    assert row.state == other.state == "mail_review"
+    assert not any("link" in visits.transient(v) for v in (row, other))
+
+
+def test_consumed_link_redelivery_cannot_start_another_visit(db, standing):
+    row, key, _ = standing
+    run(db, key)
+    at = now()
+    visit_mail.receive(db, row, [message(at)], "google.com", at)
+    db.commit()
+    run(db, key)
+    d = visits.read(row)
+    d.update(phase="remove", admitted=at, deadline=at + 300)
+    visits.save(row, d)
+    row.state = "pending_mail"
+    db.commit()
+    visit_mail.receive(db, row, [message(at)], "google.com", at)
+    assert row.state == "mail_review" and not visits.transient(row)["links"]
+
+
+@pytest.mark.parametrize("state", ["queued", "pending_mail", "submitted", "confirmed"])
+def test_edit_mail_budget_preserves_visit(db, standing, adult, profile, monkeypatch, state):
+    row, key, _ = standing
+    monkeypatch.setattr(autopilot.settings, "email", True)
+    monkeypatch.setattr(autopilot, "reauthenticate", lambda *_: None)
+    monkeypatch.setattr(autopilot, "enqueue", lambda *_: None)
+    monkeypatch.setattr(type(adult), "mfa_enabled", property(lambda self: True))
+    fields = [x["id"] for x in identity.identifiers(profile) if x["kind"] == "name"]
+    body = autopilot.Plan(
+        profile_id=profile.id, fields=fields, groups=["filed"], web_sites=[row.site]
+    )
+    visits.stop(db, pid=profile.id)
+    db.commit()
+
+    def approve():
+        token = autopilot.preview(body, adult, db)["token"]
+        request = autopilot.Approve.model_construct(
+            **body.model_dump(), token=token, verification=autopilot.Credentials.model_construct()
+        )
+        autopilot.enable(request, adult, db)
+        db.commit()
+
+    approve()
+    if state != "queued":
+        run(db, key)
+        if state == "confirmed":
+            visit_mail.receive(db, row, [message(now())], "google.com", now())
+            db.commit()
+            run(db, key)
+        elif state == "submitted":
+            row.state = state
+            db.commit()
+    before = (row.state, row.until, visits.read(row))
+    body.daily = 15
+    approve()
+    assert row.state == state
+    assert (row.state, row.until, visits.read(row)) == before
+    assert autopilot.terms(db.get(autopilot.Grant, profile.id))["daily"] == 15
+    body.repeat_days = 365
+    with pytest.raises(HTTPException):
+        approve()
+    db.rollback()
+    assert (row.state, row.until, visits.read(row)) == before

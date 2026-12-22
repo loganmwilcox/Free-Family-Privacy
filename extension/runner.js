@@ -26,7 +26,9 @@ let pairing,
   tab,
   stopped = false,
   ids = [],
-  granted = [];
+  missing = [],
+  finishReview,
+  started = false;
 async function call(action, params = {}) {
   const payload = { ...pairing, action, ...params };
   const [reply] = await chrome.scripting.executeScript({
@@ -59,53 +61,118 @@ async function call(action, params = {}) {
 function live() {
   if (stopped || Date.now() / 1000 >= expires) throw Error();
 }
-async function closeVisit() {
-  stopped = true;
-  if (tab !== undefined) {
-    await chrome.tabs.remove(tab).catch(() => {});
-    await chrome.storage.session.remove("visit");
-  }
-  if (ids.length)
+// Web Locks serialize controllers across extension tabs, including permission
+// prompts. A closed controller releases the lock even if its cleanup was lost.
+async function releaseResources() {
+  const session = chrome.storage.session;
+  const { visit, visitRules = [], visitOrigins = [] } = await session.get([
+    "visit",
+    "visitRules",
+    "visitOrigins",
+  ]);
+  if (visit !== undefined) await chrome.tabs.remove(visit).catch(() => {});
+  if (visitRules.length)
     await chrome.declarativeNetRequest.updateSessionRules({
-      removeRuleIds: ids,
+      removeRuleIds: visitRules,
     });
-  if (granted.length) await chrome.permissions.remove({ origins: granted });
-  $("stop").disabled = true;
-  $("start").hidden = true;
+  if (visitOrigins.length)
+    await chrome.permissions.remove({ origins: visitOrigins });
+  await session.remove(["visit", "visitRules", "visitOrigins"]);
 }
+
+async function exclusiveVisit(run) {
+  return navigator.locks.request(
+    "family-privacy-visit",
+    { ifAvailable: true },
+    async (lock) => {
+      if (!lock) return false;
+      await releaseResources();
+      try {
+        await run();
+      } finally {
+        await releaseResources();
+      }
+      return true;
+    },
+  );
+}
+
+async function prepareOrigins(hosts) {
+  const missing = [];
+  for (const host of hosts) {
+    const origin = "https://" + host + "/*";
+    if (!(await chrome.permissions.contains({ origins: [origin] })))
+      missing.push(origin);
+  }
+  // Journal only the access this controller might acquire. Never revoke
+  // permissions that were already present when it took the lock.
+  await chrome.storage.session.set({ visitOrigins: missing });
+  return missing;
+}
+
 $("stop").onclick = async () => {
   stopped = true;
+  $("stop").disabled = true;
+  if (tab !== undefined) await chrome.tabs.remove(tab).catch(() => {});
   await call("stop").catch(() => {});
-  await closeVisit();
+  if (!started) finishReview?.();
   say("Stopped. Review any uncertain submission in Browser tasks.");
 };
+
 $("connect").onclick = async () => {
+  $("connect").disabled = true;
   try {
-    pairing = JSON.parse($("pair").value);
-    $("pair").value = "";
-    if (!Object.hasOwn(approved, pairing.site)) throw Error();
-    const reply = await call("start");
-    const bytes = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(JSON.stringify(canonical(reply.program))),
-    );
-    const hash = [...new Uint8Array(bytes)]
-      .map((x) => x.toString(16).padStart(2, "0"))
-      .join("");
-    if (hash !== approved[pairing.site]) throw Error();
-    program = reply.program;
-    $("connect").disabled = true;
-    $("start").hidden = false;
-    $("stop").disabled = false;
-    say(
-      program.site + " · " + program.hosts.join(", ") + " · " + program.terms,
-    );
+    const acquired = await exclusiveVisit(reviewVisit);
+    if (!acquired) {
+      say("Another controller is active. Finish that visit first.");
+      $("connect").disabled = false;
+      return;
+    }
   } catch {
-    say(
-      "Pairing failed. Check your dashboard and the installed extension version.",
-    );
+    say("Check the pairing and site permissions before retrying.");
+    $("connect").disabled = false;
   }
+  $("stop").disabled = true;
+  $("start").hidden = true;
 };
+
+async function reviewVisit() {
+  stopped = started = false;
+  tab = undefined;
+  ids = [];
+  pairing = JSON.parse($("pair").value);
+  $("pair").value = "";
+  if (!Object.hasOwn(approved, pairing.site)) throw Error();
+  const reply = await call("start");
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(canonical(reply.program))),
+  );
+  const hash = [...new Uint8Array(bytes)]
+    .map((x) => x.toString(16).padStart(2, "0"))
+    .join("");
+  if (hash !== approved[pairing.site]) throw Error();
+  program = reply.program;
+  missing = await prepareOrigins(program.hosts);
+  live();
+  $("start").hidden = false;
+  $("start").disabled = false;
+  $("stop").disabled = false;
+  say(program.site + " · " + program.hosts.join(", ") + " · " + program.terms);
+  await new Promise((resolve) => {
+    const timeout = setTimeout(() => {
+      if (!started) {
+        stopped = true;
+        say("Visit expired. Pair again from Browser tasks.");
+        resolve();
+      }
+    }, Math.max(0, expires * 1000 - Date.now()));
+    finishReview = () => {
+      clearTimeout(timeout);
+      resolve();
+    };
+  });
+}
 
 async function page(step, fields, program, expires) {
   if (
@@ -209,14 +276,15 @@ async function page(step, fields, program, expires) {
   return "done";
 }
 $("start").onclick = async () => {
+  if (stopped || started || !finishReview) return;
+  started = true;
   $("start").disabled = true;
   let outcome = "failed";
   try {
-    const origins = program.hosts.map((host) => "https://" + host + "/*");
-    if (!(await chrome.permissions.request({ origins }))) throw Error();
-    granted = origins;
     live();
-    if ((await chrome.storage.session.get("visit")).visit) throw Error();
+    if (missing.length && !(await chrome.permissions.request({ origins: missing })))
+      throw Error();
+    live();
     tab = (await chrome.tabs.create({ url: "about:blank", active: true })).id;
     await chrome.storage.session.set({ visit: tab });
     const types = Object.values(chrome.declarativeNetRequest.ResourceType);
@@ -242,6 +310,8 @@ $("start").onclick = async () => {
       })),
     ];
     ids = rules.map((r) => r.id);
+    await chrome.storage.session.set({ visitRules: [...ids, base + 49] });
+    live();
     await chrome.declarativeNetRequest.updateSessionRules({ addRules: rules });
     for (const [index, step] of program.steps.entries()) {
       live();
@@ -263,7 +333,6 @@ $("start").onclick = async () => {
       }
       const write = base + 49;
       if (step.post) {
-        if (!ids.includes(write)) ids.push(write);
         await chrome.declarativeNetRequest.updateSessionRules({
           addRules: [
             {
@@ -315,5 +384,5 @@ $("start").onclick = async () => {
       say("Could not report. Check Browser tasks before retrying.");
     }
   }
-  await closeVisit();
+  finishReview();
 };

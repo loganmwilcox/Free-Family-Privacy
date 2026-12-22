@@ -124,7 +124,7 @@ session.get("visit").then(({ visit }) => {
   el("stopVisit").hidden = false;
   el("stopVisit").onclick = async () => {
     await chrome.tabs.remove(visit).catch(() => {});
-    await session.remove("visit");
+    // The controller owns the marker until its rules and permissions are removed.
     say("Closed the visit. Check Browser tasks before retrying.");
   };
 });

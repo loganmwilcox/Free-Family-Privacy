@@ -1034,6 +1034,34 @@ def preview(
     }
 
 
+def _retained_web(db, profile, previous, plan):
+    """An edit to other destinations cannot restart or extend an existing visit."""
+    from app import visits
+
+    keep = set()
+    if any(previous.get(k) != plan.get(k) for k in ("repeat_days", "mailbox_revision")):
+        return keep
+    for site, entry in plan.get("web", {}).items():
+        if previous.get("web", {}).get(site) != entry:
+            continue
+        row = db.get(visits.WebVisit, (profile.id, site), populate_existing=True)
+        if not row:
+            continue
+        d = visits.read(row)
+        if (
+            d["mode"] == "standing"
+            and d["digest"] == entry["digest"]
+            and d["values"] == entry["details"]
+            and d["interval"] == plan["repeat_days"]
+            and d["model"] == entry["model"]
+            and not d["revoked"]
+            and d["expires"] > now()
+        ):
+            visits.check(db, row, d)
+            keep.add(site)
+    return keep
+
+
 @router.post("/enable")
 def enable(
     body: Approve,
@@ -1051,12 +1079,18 @@ def enable(
         visits.require(body.verification and user.mfa_enabled)
         reauthenticate(db, user, body.verification)
     plan |= {"sender": sender, "warm_from": _warm_start(db, profile, sender)}
+    retained = set()
     grant = db.get(Grant, profile.id)
     if not grant:
         grant = Grant(profile_id=profile.id, summary_at=now(), next_send_at=0)
         db.add(grant)
     elif grant.encrypted:
-        for site in terms(grant).get("web", {}):
+        previous = terms(grant)
+        retained = _retained_web(db, profile, previous, plan)
+        active = retained.intersection(previous.get("fallback_active", []))
+        if active:
+            plan["fallback_active"] = sorted(active)
+        for site in previous.get("web", {}):
             if site not in plan.get("web", {}):
                 visits.stop(db, site, profile.id)
     grant.enabled, grant.granted_at = True, now()
@@ -1071,6 +1105,8 @@ def enable(
             db.delete(row)
     db.flush()
     for site, entry in plan.get("web", {}).items():
+        if site in retained:
+            continue
         visits.approve(
             db,
             profile,

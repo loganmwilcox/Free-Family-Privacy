@@ -258,3 +258,60 @@ def test_chrome_recipe_with_an_offline_form(page):
     assert step(2) == "changed" and not page.locator("input[type=email]").input_value()
     label.evaluate("(e,text)=>e.innerText=text", rule.terms)
     assert [step(i) for i in range(1, 6)] == ["done"] * 4 + ["accepted"]
+
+
+def test_controller_lock_and_orphan_recovery(page):
+    code = (ROOT / "runner.js").read_text()
+    helpers = code[code.index("async function releaseResources") : code.index('$("stop").onclick')]
+    page.goto("https://helper.test/")
+    result = page.evaluate(
+        """async () => {
+  const session = {};
+  const owned = new Set(["https://existing.test/*"]);
+  const closed = [], removed = [];
+  const chrome = {
+    storage: {session: {
+      get: async () => ({...session}),
+      set: async data => Object.assign(session, data),
+      remove: async keys => keys.forEach(k => delete session[k]),
+    }},
+    permissions: {
+      contains: async ({origins}) => owned.has(origins[0]),
+      remove: async ({origins}) => origins.forEach(o => owned.delete(o)),
+    },
+    tabs: {remove: async id => closed.push(id)},
+    declarativeNetRequest: {
+      updateSessionRules: async args => removed.push(...args.removeRuleIds),
+    },
+  };
+  """
+        + helpers
+        + """
+  // A controller was closed before cleanup.
+  session.visit = 7;
+  session.visitRules = [70];
+  session.visitOrigins = ["https://old.test/*"];
+  owned.add(session.visitOrigins[0]);
+  const first = await exclusiveVisit(async () => {
+    if (owned.size !== 1 || session.visit) throw Error("stale resources");
+    const missing = await prepareOrigins(["existing.test", "new.test"]);
+    if (missing.length !== 1) throw Error("wrong permission set");
+    owned.add(missing[0]);
+    session.visit = 8;
+    session.visitRules = [80, 81];
+    const second = await exclusiveVisit(async () => { throw Error("overlap"); });
+    if (second || owned.size !== 2 || session.visit !== 8) throw Error("lost ownership");
+  });
+  try {
+    await exclusiveVisit(async () => {
+      await prepareOrigins(["existing.test", "denied.test"]);
+      throw Error("denied");
+    });
+  } catch (e) {
+    if (e.message !== "denied") throw e;
+  }
+  const retry = await exclusiveVisit(async () => {});
+  return [first, retry, [...owned], closed, removed, session];
+}"""
+    )
+    assert result == [True, True, ["https://existing.test/*"], [7, 8], [70, 80, 81], {}]

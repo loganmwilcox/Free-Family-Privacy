@@ -332,3 +332,21 @@ def test_redirect_search_choose_and_send():
             (route + "remove", b"email=river%40example.test"),
         ]
         browser.close()
+
+
+def test_new_approval_discards_previous_browser_state(db, home, profile):
+    row, key = home
+    proof, _ = visits.claim(db, key)
+    state = {"cookies": [{"name": "old-session"}], "origins": []}
+    visits.handle(db, key, proof, dict(op="result", signal="failed", storage=state))
+    db.commit()
+    assert row.storage is None
+    # Also cover grants created by an earlier build that retained failed state.
+    row.storage = seal(state, row.context + ":storage")
+    db.commit()
+    old = visits.read(row)["id"]
+    visits.approve(db, profile, RULE, DETAILS)
+    assert visits.read(row)["id"] != old
+    row.state = "queued"
+    db.commit()
+    assert visits.claim(db, key)[1]["storage"] is None

@@ -12,6 +12,15 @@ and select this folder. Use a separate private profile. Only local browser tests
 with synthetic data have run. Unpacked installation was blocked by administrator
 policy on the development machine. Toolbar behavior and Firefox remain untested.
 
+## Controller ownership
+
+Only one controller may review or run a visit at a time. Finish or stop it
+before opening another. If a controller tab closes abruptly, the next review
+in that browser session cleans up its visit tab, temporary rules and newly
+requested permissions before pairing. Check the dashboard before retrying
+an interrupted submission. After an abrupt browser exit, review any remaining
+site access in Chrome's extension settings.
+
 ## Run an approved visit
 
 1. Sign in to your household dashboard. In **Action Center → Browser tasks**,

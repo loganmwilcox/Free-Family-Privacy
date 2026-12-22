@@ -201,7 +201,8 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
               {v.confirmation && (channel === "local" || channel === "mcp") && (
                 <p>
                   The app will check for removal mail from{" "}
-                  {v.confirmation.sender_address || v.confirmation.sender} and open one verified link.
+                  {v.confirmation.sender_address || v.confirmation.sender} and open one verified
+                  link.
                 </p>
               )}
               <ul>

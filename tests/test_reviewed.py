@@ -140,8 +140,10 @@ def controlled(home, site, db, tmp_path, monkeypatch):
     monkeypatch.setattr(executor, "connect", connect)
     monkeypatch.setattr(executor, "document", fetch)
 
-    def make(dispatcher):
-        if renderer_pipe.packaged():
+    def make(dispatcher, *, inspect_dom=False):
+        # Keep parser-only jobs and direct DOM injection inside the local
+        # fixture. The packaged worker has no command for either operation.
+        if renderer_pipe.packaged() and not inspect_dom:
             worker = executor.PrivateBrowser(dispatcher)
             workers.append(worker)
             return worker
@@ -776,7 +778,16 @@ def test_hidden_change_after_supervised_fill(controlled, home, site, monkeypatch
     )
     with pytest.raises(Refused):
         browser.advance()
-    assert browser.task is None and not browser.values and not site.posts()
+    assert_cleared(browser)
+    assert not site.posts()
+
+
+def assert_cleared(browser):
+    if isinstance(browser, executor.PrivateBrowser):
+        assert browser.packet is browser.rule is browser.pending is browser.job is None
+    else:
+        assert browser.task is None
+    assert not browser.values
 
 
 @pytest.mark.parametrize("large", [False, True])
@@ -887,7 +898,7 @@ def test_direct_observation_corpus_v1(controlled, site):
     from collections import Counter
 
     make, _, _ = controlled
-    browser = make(None)
+    browser = make(None, inspect_dom=True)
     rule = reviewed.REVIEWED[BROKERS[0]]
     job = {
         "action": "observe",
@@ -925,7 +936,7 @@ def test_direct_observation_corpus_v1(controlled, site):
 def test_advisory_changes_after_fill(controlled, home, site):
     make, start, server = controlled
     grant = start(BROKERS[:1])
-    browser = make(executor.Dispatcher(builtin=grant["grant_id"]))
+    browser = make(executor.Dispatcher(builtin=grant["grant_id"]), inspect_dom=True)
     assert browser.advance() == "waiting_for_owner"
     browser.page.locator("p").evaluate("p => p.textContent='Please enter manually.'")
     assert home.decide(home.status()["tasks"][0]["id"], "allow").is_success
@@ -1051,7 +1062,8 @@ def test_check_never_releases_after_stop_at_admission(handoff, home, site, clien
     monkeypatch.setattr(dispatcher, "call", call)
     with pytest.raises(Refused):
         browser.advance()
-    assert not site.posts() and not browser.values and browser.task is None
+    assert not site.posts()
+    assert_cleared(browser)
 
 
 def test_revoking_parent_fences_both_workers(controlled, home, twenty, site, client):

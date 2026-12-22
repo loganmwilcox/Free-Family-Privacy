@@ -1,3 +1,4 @@
+import { PlannerImport } from "./PlannerImport";
 import { Discovery } from "./Discovery";
 import { Targets } from "./Targets";
 import { useEffect, useState } from "react";
@@ -216,6 +217,7 @@ export function Brokers() {
   const [filter, setFilter] = useState("");
   const [tier, setTier] = useState("");
   const [broker, setBroker] = useState<Broker>();
+  const [importing, setImporting] = useState(false);
   const inventory = data.brokers.filter((b) => b.tier !== "Synthetic");
   const results = data.brokers
     .filter((b) => {
@@ -306,7 +308,22 @@ export function Brokers() {
           )}
         />
       </Panel>
-      {data.profile.owner && <Targets />}
+      {data.profile.owner && (
+        <>
+          <button onClick={() => setImporting(true)}>Open offline plan</button>
+          {importing && (
+            <PlannerImport
+              key={data.profile.id}
+              close={() => setImporting(false)}
+              select={(b) => {
+                setImporting(false);
+                setBroker(b);
+              }}
+            />
+          )}
+          <Targets />
+        </>
+      )}
       <p className="attribution">
         Catalog adapted from Optery, Inc. (CC BY-NC-SA 4.0) and Delistd (MIT). See the third-party
         notices for source and licensing details.

@@ -57,3 +57,9 @@ success and a fresh review of the approved form allow resumption. The app
 keeps the reference in the encrypted session, excluded from backups,
 general task summaries and agent responses. No real broker has been
 qualified for this flow.
+
+An adult can open their encrypted planner file in **Brokers**. Decryption
+runs in the browser. The signed-in app sends a request for the full public
+projection with the current profile ID. No draft, passphrase, recipient or
+chosen service goes with it. Choosing to open the broker record then requests
+the ordinary service details from the app. The draft is cleared.

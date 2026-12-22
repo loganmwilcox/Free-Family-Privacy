@@ -70,6 +70,7 @@ ROUTES = {
     "GET /api/autopilot": {},
     "GET /api/notifications": {},
     "GET /api/state": {},
+    "GET /api/planner": {},
     "POST /api/ai": {"provider": "ollama", "model": "m"},
     "POST /api/ai/disable": {},
     "POST /api/assistant/issue": {"password": "PASSWORD", "otp": "OTP"},

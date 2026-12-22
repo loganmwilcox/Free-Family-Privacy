@@ -20,7 +20,7 @@ What works today, how it was shown, and what is missing. The 0.5.0 baseline is p
 | Automatic continuation after private human check | Exact response and form reference, expiry and stop tests | Only reviewed verification-only pages with a status endpoint, no generic CAPTCHA handling |
 | Status-only MCP action | Private child process in a synthetic integration test | No hosted transport or real model |
 | Guided coverage and audit | 179 unique URLs, 257 product rows, 14 research and search routes | Offline inventory only |
-| Standalone planner | Mobile, offline cache, encrypted draft round trip and generic calendar | No transfer to full app or identity persistence by default |
+| Standalone planner | Mobile, offline cache, encrypted draft round trip and generic calendar | Local full-app preview and service selection only. No identity or approval transfer |
 
 Read the [development report](post-05-report.md) for remaining work. The following
 sections describe the prior release.

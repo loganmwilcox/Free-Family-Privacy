@@ -399,6 +399,11 @@ def _catalog() -> _Index:
     return _configured(settings.catalog_file)
 
 
+def bundled_catalog() -> list[dict]:
+    """Only checksummed release data. Never parse an operator's private CSV here."""
+    return deepcopy(list(_bundled().records.values()))
+
+
 def load_catalog() -> list[dict]:
     return deepcopy(list(_catalog().records.values()))
 

@@ -25,7 +25,13 @@ describe the catalog, not your eligibility under any law.
 4. To save a local copy, use a strong unique passphrase of at least 14
    characters. Keep it separately. Reopen the encrypted file here with the
    same passphrase to preview the draft using the current catalog. No approval
-   transfers. Import into the full app is not yet implemented.
+   transfers. To preview it in the full app, sign in to your own profile,
+   choose **Brokers → Open offline plan**, select the file and enter its
+   passphrase. **Preview draft** uses the installed public catalog. Check the
+   service, current contact and letter before selecting **Open broker record**.
+   This clears the draft and opens the ordinary broker details. It imports
+   no identity data, consent, approval, task or delivery history. Use
+   **Discard preview** to leave without opening a record.
 5. **Clear all** removes inputs and the preview. Clear the clipboard and
    remove unwanted downloads separately. Check browser autofill and sync
    settings on shared devices. The planner has no automatic refresh. Replace

@@ -243,7 +243,7 @@ unknown.
 4. Implement signed independent catalog updates, rollback and revocation.
    Complete provider-specific Outlook OAuth and Proton Bridge work. The
    offline audit establishes no live site health or provider compatibility.
-5. Finish planner import into the app, native CLI and installers, complaint
+5. Finish the native CLI and installers, complaint
    evidence packages, reviewed jurisdiction and localization coverage and
    the separate account deletion directory. No legal deadline is inferred
    by the planner.

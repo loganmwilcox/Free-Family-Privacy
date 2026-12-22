@@ -44,6 +44,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
       { refresh: false },
     );
     if (response) {
+      if (action === "approve" || action === "stop") setAgree(false);
       if (action === "approve" || action === "client" || action === "stop")
         setHandoff(response.packet ? response : undefined);
       refresh();
@@ -284,6 +285,8 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
             <textarea
               readOnly
               rows={4}
+              autoComplete="off"
+              spellCheck={false}
               onFocus={(e) => e.target.select()}
               value={
                 typeof handoff.packet === "string" ? handoff.packet : JSON.stringify(handoff.packet)

@@ -1,5 +1,6 @@
 """One-use verification links for a pending, approved removal. Never a login link."""
 
+import hashlib
 import re
 from email import policy
 from email.parser import BytesParser
@@ -76,6 +77,7 @@ def assess(raw, c, address, issuer, start, end, at):
 
 
 def review(db, row, d, links):
+    row.storage = None
     row.state = "mail_review"
     visits.live(row, {"links": links})
     visits.attention(db, row, d, "confirm")
@@ -87,25 +89,42 @@ def receive(db, row, batch, issuer, at):
     rule = visits.check(db, row, d)
     c = rule.confirmation
     visits.require(row.state == "pending_mail" and c)
-    pending = [
-        v
-        for v in db.scalars(
-            select(WebVisit).where(
-                WebVisit.profile_id == row.profile_id, WebVisit.state == "pending_mail"
-            )
-        )
-        if (r := visits.PROGRAMS.get(v.site))
-        and r.confirmation
-        and r.confirmation.sender == c.sender
-    ]
+    # poll holds the work lock. Compare the message against every overlapping
+    # attempt, including those already moved to review by an earlier poll.
     results = [
         assess(raw, c, d["values"]["email"], issuer, d["admitted"], d["deadline"], at)
         for raw in batch
     ]
-    if len(pending) != 1 or len(results) != 1 or not results[0][0]:
+    if len(results) != 1 or not results[0][0]:
         review(db, row, d, [url for _, links in results for url in links][:8])
         return
-    visits.live(row, {"link": results[0][1][0]})
+    link = results[0][1][0]
+    fingerprint = hashlib.sha256(link.encode()).hexdigest()
+    for other in db.scalars(select(WebVisit).where(WebVisit.profile_id == row.profile_id)):
+        prior = visits.read(other)
+        if fingerprint in prior.get("used_links", []):
+            review(db, row, d, [])
+            return
+        if other.site == row.site or other.state not in ("pending_mail", "mail_review"):
+            continue
+        rule = visits.PROGRAMS.get(other.site)
+        if not rule or not rule.confirmation or rule.confirmation.sender != c.sender:
+            continue
+        if rule.digest != prior["digest"] or assess(
+            batch[0],
+            rule.confirmation,
+            prior["values"]["email"],
+            issuer,
+            prior["admitted"],
+            prior["deadline"],
+            at,
+        )[0]:
+            review(db, row, d, [link])
+            return
+    # Persist with the state transition, so a redelivery with a new IMAP UID
+    # cannot re-arm this link after the one-use transient has been cleared.
+    d["used_links"] = [*d.get("used_links", [])[-63:], fingerprint]
+    visits.live(row, {"link": link})
     row.state = "queued"
     row.until = at
     d.update(phase="confirm", step=-1)

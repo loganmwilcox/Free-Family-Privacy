@@ -707,12 +707,13 @@ def test_malicious_leads_are_refused(home, listing):
     assert home.case() is None
 
 
+@pytest.mark.parametrize("handoff", [False, True])
 @pytest.mark.parametrize("purpose", ["removal", "discovery", "post_search"])
 @pytest.mark.parametrize(
     "stop", ["revoke", "global", "broker", "policy", "logout", "expiry", "lease"]
 )
 def test_revocation_between_fill_and_send_sends_nothing(
-    home, site, confined, quick, client, monkeypatch, stop, purpose
+    home, site, confined, quick, client, monkeypatch, stop, purpose, handoff
 ):
     home.confirm(FAST)
     site.pages["/removal"] = FORM
@@ -721,6 +722,15 @@ def test_revocation_between_fill_and_send_sends_nothing(
         site.pages["/"] = SEARCH.replace("<form ", "<form method=post ")
         purpose = "discovery"
     model = Model(confined(home.code(purpose)))
+    if handoff:
+        path = "/removal" if purpose == "removal" else "/"
+        clean = site.pages[path]
+        site.pages[path] = '<div class="captcha">Complete the challenge</div>'
+        assert model("next")["outcome"] == "human_required"
+        task = home.status()["tasks"][0]
+        assert task["released"] == []
+        site.pages[path] = clean
+        assert home.decide(task["id"], "resume").is_success
     send = fill_all(model, model("next"))
     if purpose == "removal":
         model("submit", control=send)

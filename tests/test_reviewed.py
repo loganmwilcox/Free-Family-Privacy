@@ -294,11 +294,11 @@ def test_mcp_and_handoff(controlled, home, site, monkeypatch):
 @pytest.mark.parametrize("notice", ["", "Prefer manual entry", "Please do not use AI agents"])
 def test_advisory_is_inert(controlled, home, site, notice):
     make, start, server = controlled
-    grant = start(BROKERS[:1])
+    commission(home, make, start)
+    site.seen.clear()
+    grant = start(BROKERS[:1], "bounded")
     site.pages["/removal"] = FORM.replace("Prefer manual entry. Please avoid AI agents.", notice)
     browser = make(executor.Dispatcher(builtin=grant["grant_id"]))
-    assert browser.advance() == "waiting_for_owner"
-    assert home.decide(home.status()["tasks"][0]["id"], "allow").is_success
     assert browser.advance() == "submitted"
     assert len(site.posts()) == 1
     server.receive(message(now()))
@@ -563,3 +563,59 @@ def test_reviewed_mobile_plan(controlled, client):
         page.evaluate(AXE.read_text())
         assert not inspect(page, "mobile approval")
         browser.close()
+
+
+def test_direct_observation_corpus_v1(controlled, site):
+    """Expected versus observed surface labels, never a statement of deletion."""
+    from collections import Counter
+
+    make, _, _ = controlled
+    browser = make(None)
+    rule = reviewed.REVIEWED[BROKERS[0]]
+    job = {
+        "action": "observe",
+        "url": rule.listing_origin + "/listing/Bennett-99",
+        "workflow": rule.model_dump(mode="json"),
+    }
+    path = "/listing/Bennett-99"
+    negative = '<main data-listing="Bennett-99">Record absent</main>'
+    positive = negative.replace("absent", "visible")
+    corpus = [
+        ("healthy visible", positive, "visible"),
+        ("healthy absent", negative, "absent"),
+        ("wrong listing", negative.replace("99", "88"), "unknown"),
+        ("soft 404", "<main>Not found</main>", "unknown"),
+        ("blank", "<main></main>", "unknown"),
+        ("script shell", negative + "<script></script>", "unknown"),
+        ("consent", negative + "<button>Accept cookies</button>", "unknown"),
+        ("bot wall", negative + '<div id="captcha"></div>', "unknown"),
+        ("outage", (503, negative), "unknown"),
+        ("rate limit", (429, negative), "unknown"),
+        ("hard 404", (404, negative), "unknown"),
+        ("redirect", (302, "", ("location", "/different")), "unknown"),
+        ("conflict", positive + negative, "unknown"),
+    ]
+    observed = Counter()
+    for label, page, expected in corpus:
+        site.pages[path] = page
+        actual = browser.visit(job)
+        observed[expected, actual] += 1
+        assert actual == expected, label
+    assert all(url == path for _, _, url, _ in site.seen)
+    print("Direct listing corpus v1", dict(observed))
+
+
+def test_advisory_changes_after_fill(controlled, home, site):
+    make, start, server = controlled
+    grant = start(BROKERS[:1])
+    browser = make(executor.Dispatcher(builtin=grant["grant_id"]))
+    assert browser.advance() == "waiting_for_owner"
+    browser.page.locator("p").evaluate("p => p.textContent='Please enter manually.'")
+    assert home.decide(home.status()["tasks"][0]["id"], "allow").is_success
+    assert browser.advance() == "submitted"
+    assert len(site.posts()) == 1
+    server.receive(message(now()))
+    assert courier.poll_removals(home.profile.id) == 1
+    assert executor.continuation(browser) == "confirmed"
+    assert executor.continuation(browser) == "idle"
+    assert sum(path.startswith("/confirm") for _, _, path, _ in site.seen) == 1

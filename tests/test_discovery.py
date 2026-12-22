@@ -3,6 +3,7 @@
 import json
 import secrets
 from dataclasses import replace
+from datetime import date, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -114,6 +115,13 @@ def test_priority_handoffs_are_bounded_and_changed_routes_held():
             include_new=False,
         )
     )
+
+
+def test_old_site_notes_are_marked_out_of_date():
+    row = ops.broker("spokeo")
+    reviewed = date.fromisoformat(assisted.ADAPTERS["spokeo"].reviewed_on)
+    assert not assisted.describe(row, reviewed + timedelta(days=180))["stale"]
+    assert assisted.describe(row, reviewed + timedelta(days=181))["stale"]
 
 
 def test_candidates_conflicts_and_malicious_input(db, subject, adult, profile):

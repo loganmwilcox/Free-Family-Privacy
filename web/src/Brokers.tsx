@@ -82,6 +82,11 @@ function Details({ broker: b, close }: { broker: Broker; close: () => void }) {
           {info.adapter && (
             <div className="inset stack">
               <h3>{title(info.adapter.method)} · human review</h3>
+              {info.adapter.stale && (
+                <Note warning>
+                  These notes are more than six months old. Check the site’s current process first.
+                </Note>
+              )}
               <p>{info.adapter.checkpoint}</p>
               <Facts
                 items={[

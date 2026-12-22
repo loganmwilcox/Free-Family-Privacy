@@ -1,6 +1,7 @@
 """Reviewed handoffs and deterministic local discovery. No URL here grants egress."""
 
 from dataclasses import asdict, dataclass
+from datetime import UTC, date, datetime
 from itertools import product
 from typing import Literal
 
@@ -11,6 +12,7 @@ from app.matching import match
 from app.workflows.manual import Observation, _source
 
 GAP_DAYS = 7
+REVIEW_DAYS = 180
 
 
 @dataclass(frozen=True)
@@ -123,12 +125,15 @@ ADAPTERS = {
 }
 
 
-def describe(broker):
+def describe(broker, today: date | None = None):
     rule = ADAPTERS.get(broker["id"])
     if not rule:
         return None
+    age = (today or datetime.now(UTC).date()) - date.fromisoformat(rule.reviewed_on)
     return {
         **asdict(rule),
+        # Sites change. Old notes stay readable but must not look current.
+        "stale": age.days > REVIEW_DAYS,
         "channels": ["owner_review"]
         if rule.health == "changed"
         else ["assisted_search", "known_listing"],

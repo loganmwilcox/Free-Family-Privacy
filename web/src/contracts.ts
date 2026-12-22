@@ -54,6 +54,7 @@ export type Broker = {
 };
 export type BrokerDetail = Broker & {
   adapter?: {
+    stale?: boolean;
     method: string;
     fields: string[];
     checkpoint: string;

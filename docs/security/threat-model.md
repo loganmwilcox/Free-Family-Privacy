@@ -190,3 +190,29 @@ before reopening the network. Recheck the live session, grant, task lease, stops
 A refusal discards the page. The search stays leased for reporting leads and cannot authorize a
 removal. A stop after dispatch cannot recall what was already sent. Upgrade the worker and API
 together. Spokeo follows the standard discovery checks. Shared routes stay out of form submission.
+
+## Post-0.5 controlled removal work (design before implementation)
+
+A distinct operator switch and a code-reviewed workflow index (empty in the release)
+gate the built-in executor. Never derive an executable rule from the catalog, a
+model, page content or an inbox. The household approval names the exact listing,
+disclosures and endpoints. Bind a separately selected removal confirmation and
+dated observations to the same adult, policy, listing, workflow and case. A short
+interactive session must not implicitly create either grant. A changed mailbox,
+restore, expired authority, pause or revocation must stop the affected work.
+
+Use a trusted dispatcher with short transactions, separate from the browser.
+Commit intent before releasing each irreversible request. Keep handles sealed,
+short lived, out of backups and out of MCP. A crash after release leaves uncertainty.
+Only a specific receipt can count as acceptance. A known provider must authenticate
+an unambiguous, single-recipient, exact-reference removal message. No generic
+link following, redirects, active content or third-party resources. Interpret only
+a bounded, reviewed form and check the actual outgoing body while offline.
+A preference in prose grants and denies nothing. Challenges require the owner.
+
+A controlled harness may replace DNS and trust for local TLS services only.
+Do not enable household execution until independent review, process isolation,
+authenticated dispatcher provisioning, network confinement and operator
+qualification are demonstrated. A healthy direct observation is listing-specific
+and never establishes verified public absence without separate fresh discovery.
+The legacy personal-agent gateway remains a separate trust boundary.

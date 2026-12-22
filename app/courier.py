@@ -311,6 +311,13 @@ _DENIED = re.compile(
     r"|\bnot (?:eligible|entitled)\b|\bwe are not required to\b",
     re.I,
 )
+_PARTIAL = re.compile(
+    r"\b(?:partial(?:ly)?|in part|only (?:one|some|the first)|except for|but not)\b"
+    r"|\b(?:other|remaining|additional|another|second|some)\b[^.!?]{0,60}"
+    r"\b(?:remain|still|separate|pending|unaffected|cannot|not)\w*\b"
+    r"|\b(?:still visible|not removed|not deleted|not suppressed)\b",
+    re.I,
+)
 
 
 def _affirmed(pattern, text: str) -> bool:
@@ -320,9 +327,15 @@ def _affirmed(pattern, text: str) -> bool:
     )
 
 
+def _partial(text: str) -> bool:
+    return _affirmed(_DONE, text) and bool(_PARTIAL.search(text) or _affirmed(_DENIED, text))
+
+
 def triage(text: str) -> str:
     """Cautious order: ask the adult before believing an outcome."""
     finished = _affirmed(_DONE, text)
+    if _partial(text):
+        return "needs_you"
     if _affirmed(_DENIED, text):
         return "denied"
     if question := _NEEDS.search(text):
@@ -554,14 +567,16 @@ def inspect_reply(
     summary = _summarize_visible(clean_body)
     hours = _extract_expiry_hours(clean_body)
     action, used = None, False
-    if ai_config:
+    if _partial(clean_body):
+        action = "partial"
+    elif ai_config:
         analyzed = ai.analyze_reply(ai_config, clean_body, vault_fields, sender, invoker=ai_invoker)
         if analyzed:
             used, summary = True, analyzed.summary or summary
             # Text in a reply can steer a model. It may raise a question, never dismiss one.
             asks = category in autopilot.ATTENTION
-            if analyzed.category != "bounced" and (
-                not asks or analyzed.category in autopilot.ATTENTION
+            if analyzed.category in autopilot.ATTENTION or (
+                not asks and analyzed.category == category
             ):
                 category = analyzed.category
                 action = analyzed.action_type

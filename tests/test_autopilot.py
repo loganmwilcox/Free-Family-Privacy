@@ -398,7 +398,11 @@ def test_replies_update_the_right_request(db, running, server):
     for _ in range(4):
         ready(db, running.id)
         courier.send_one(running.id)
-    done, asks, dead, quiet = requests(db, state="sent")
+    # The unqualified completion below can describe only a single product.
+    done, asks, dead, quiet = sorted(
+        requests(db, state="sent"), key=lambda r: len(routes.book()[r.route_id].brokers)
+    )
+    assert len(routes.book()[done.route_id].brokers) == 1
     server.receive(b"From: friend@example.com\nSubject: Dinner?\n\nPrivate note\n")
     server.receive(reply(done, "Your information has been deleted."))
     server.receive(

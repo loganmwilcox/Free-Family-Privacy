@@ -600,6 +600,11 @@ def note_reply(
         "acknowledged": "acknowledged",
     }[category]
     details = unseal(row.encrypted, row.context)
+    # A mailbox-level claim has no per-product proof. Keep the original report
+    # sealed, but never settle every sibling from one unscoped reply.
+    if outcome in ("done", "no_record") and len(details["brokers"]) > 1:
+        outcome = "needs_you"
+        action_type = "scope_review"
     reply_record: dict = {"from": sender, "category": category, "at": at}
     if summary:
         reply_record["summary"] = summary[:240]

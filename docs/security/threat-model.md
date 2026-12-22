@@ -262,3 +262,12 @@ product and mail route from the current checksummed catalog. Recreate the
 voluntary letter as inert text. Clear sensitive state when leaving the view.
 Only an explicit choice can open the broker record. Never transfer personal
 details to a profile, create a task or authorize a request from a plan.
+
+### Selecting built-in targets outside the legacy helper list
+
+Use the production destination resolver for larger controlled benchmarks.
+An additional product requires both a compiled, current reviewed rule and
+an exact single-product route from the checksummed guided list. Reject
+shared endpoints, sibling scope, ambiguous hosts and mismatched paths.
+No other client acquires a capability from this lookup. The same resolver
+must still agree before any continuation. The release index remains empty.

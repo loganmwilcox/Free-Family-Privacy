@@ -91,6 +91,7 @@ def create(db, p, t, w, scope, receipt, at):
             d.update(cursor=box.cursor, validity=box.validity, next_poll=at)
         else:
             d["confirmation"] = "stopped"
+            ops.task(db, p.id, "confirm", t.broker_id, t.case_id, due=at)
     db.add(row)
     _save(db, t, row, d)
 
@@ -264,7 +265,12 @@ def ingest(db, pid, revision, raw, at):
     if fingerprint in fingerprints:
         return False
     if d["confirmation"] == "ready":
-        _halt(db, t, row, d, "ambiguous")
+        # Never choose between two different links. Preserve separately approved checks.
+        row.handle = None
+        d["confirmation"] = "ambiguous"
+        d["events"].append(["ambiguous", at])
+        ops.task(db, t.profile_id, "confirm", t.broker_id, t.case_id, due=at)
+        _save(db, t, row, d)
         return False
     row.handle = seal(link, _context(t) + ":" + fingerprint)
     d.update(confirmation="ready", fingerprint=fingerprint)

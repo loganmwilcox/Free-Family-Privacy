@@ -53,6 +53,8 @@ empty. Setting `FP_BUILTIN=true` alone does not expose a runnable site.
    verdict, recipient, reference and time window must match. Only one plain-text
    removal URL with a reviewed path and token grammar can be consumed. No
    account codes, HTML, redirects, attachments or arbitrary navigation.
+   If different matching links arrive together, review the confirmation task.
+   Neither link is opened automatically. Independently approved checks continue.
 5. Review **Removal history**. Sent, confirmation completed, the broker’s reply
    in Exposures and the dated observations are separate. Direct checks prove
    nothing about other listings, products or search engines. A return creates

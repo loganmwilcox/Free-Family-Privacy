@@ -292,7 +292,15 @@ def test_mcp_and_handoff(controlled, home, site, monkeypatch):
     assert len(site.posts()) == 2
 
 
-@pytest.mark.parametrize("notice", ["", "Prefer manual entry", "Please do not use AI agents"])
+@pytest.mark.parametrize(
+    "notice",
+    [
+        "",
+        "Prefer manual entry",
+        "Please do not use AI agents",
+        "Our terms of service prohibit automated submissions.",
+    ],
+)
 def test_advisory_is_inert(controlled, home, site, notice):
     make, start, server = controlled
     commission(home, make, start)
@@ -315,6 +323,7 @@ def test_advisory_is_inert(controlled, home, site, notice):
         FORM.replace("/suppress", "https://other.test/suppress"),
         FORM.replace("Listing URL", "Password"),
         FORM + "<p>I certify under penalty of perjury</p>",
+        FORM + "<p>Our terms prohibit automation. By submitting you agree to our terms.</p>",
         FORM + "<script>location='/other'</script>",
     ],
 )
@@ -648,6 +657,50 @@ def test_cancel_one_continuation_and_preserve_history(controlled, home, site):
     with database.Sessions() as db:
         assert db.get(followups.BrowserFollowup, tid).handle is None
     assert not any("/confirm" in path for _, _, path, _ in site.seen)
+
+
+def test_ambiguous_links_require_owner_check_without_losing_monitoring(controlled, home, site):
+    make, start, server = controlled
+    grant = start(BROKERS[:1])
+    browser = make(executor.Dispatcher(builtin=grant["grant_id"]))
+    assert browser.advance() == "waiting_for_owner"
+    tid = home.status()["tasks"][0]["id"]
+    assert home.decide(tid, "allow").is_success
+    assert browser.advance() == "submitted"
+    raw = message(now())
+    server.receive(raw)
+    server.receive(raw.replace(TOKEN.encode(), b"B" * 32))
+    courier.poll_removals(home.profile.id)
+    row = home.status()["followups"][0]
+    assert row["confirmation"] == "ambiguous" and row["due"] and row["active"]
+    with database.Sessions() as db:
+        assert db.get(followups.BrowserFollowup, tid).handle is None
+        assert any(t["kind"] == "confirm" for t in ops.tasks(db, home.profile.id))
+    assert executor.continuation(browser) == "idle"
+    assert not any("/confirm" in path for _, _, path, _ in site.seen)
+
+
+def test_stop_during_visit_discards_late_receipt(controlled, home, monkeypatch):
+    make, start, server = controlled
+    grant = start(BROKERS[:1])
+    browser = make(executor.Dispatcher(builtin=grant["grant_id"]))
+    assert browser.advance() == "waiting_for_owner"
+    tid = home.status()["tasks"][0]["id"]
+    assert home.decide(tid, "allow").is_success
+    assert browser.advance() == "submitted"
+    server.receive(message(now()))
+    assert courier.poll_removals(home.profile.id) == 1
+
+    def stop_during_visit(job):
+        assert job["action"] == "confirm"
+        assert home.decide(tid, "stop_followup").is_success
+        return "confirmed"
+
+    monkeypatch.setattr(browser, "visit", stop_during_visit)
+    assert executor.continuation(browser) == "discarded"
+    assert executor.continuation(browser) == "idle"
+    row = home.status()["followups"][0]
+    assert not row["active"] and row["confirmation"] == "uncertain"
 
 
 def test_hidden_change_after_supervised_fill(controlled, home, site, monkeypatch):

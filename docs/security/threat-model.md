@@ -271,3 +271,12 @@ an exact single-product route from the checksummed guided list. Reject
 shared endpoints, sibling scope, ambiguous hosts and mismatched paths.
 No other client acquires a capability from this lookup. The same resolver
 must still agree before any continuation. The release index remains empty.
+
+### Late results and passive notices
+
+A stop or expired lease wins over a late browser response. Discard that response
+without terminating the dispatcher. A lost worker cannot retry an admitted
+confirmation. Conflicting links require owner review and cannot select a link
+on the owner's behalf. A passive automation notice does not change the scope
+of a reviewed form. Keep actual agreements, attestations and changed controls
+subject to the existing checks, including after a supervised wait.

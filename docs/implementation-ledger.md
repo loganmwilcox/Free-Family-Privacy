@@ -13,6 +13,8 @@ What works today, how it was shown, and what is missing. The 0.5.0 baseline is p
 
 ## Development since 0.5.0
 
+Review coverage includes passive terms notices, distinct conflicting confirmation links and a stop during a browser visit. Ambiguous links now produce owner work while separate listing checks stay scheduled. Late receipts cannot overwrite a stop.
+
 | Capability | Evidence | Limit |
 | --- | --- | --- |
 | Built-in submission, controlled email confirmation and direct rechecks | Local Chromium, TLS IMAP, sealed intents, delayed mail, two worker sessions | Disabled, empty reviewed index, no external qualification |

@@ -293,6 +293,11 @@ unknown.
    review. No production success claim or subscription recommendation follows
    from these tests.
 
+## PR review follow-up
+
+[CI at c57f8ff](https://github.com/loganmwilcox/Free-Family-Privacy/actions/runs/51073780166) passed 739 tests, clean installation, upgrade, recovery and rollback.
+Further regression cases cover passive automation notices mentioning terms, a real agreement in the same paragraph, conflicting confirmation links and revocation during a visit. See the current PR checks for the updated total. These tests use controlled services only.
+
 ## Source history
 
 Branch point and verified main ancestor

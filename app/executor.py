@@ -50,8 +50,14 @@ def continuation(browser, *, parent=None):
     if not job:
         return "idle"
     result = browser.visit(job)
-    with database.Sessions.begin() as db:
-        followups.record(db, job["task_id"], job["proof"], result)
+    try:
+        with database.Sessions.begin() as db:
+            followups.record(db, job["task_id"], job["proof"], result)
+    except HTTPException as exc:
+        # Revocation or lease expiry during browser I/O wins over the late result.
+        if exc.status_code != 409:
+            raise
+        return "discarded"
     return result
 
 
@@ -77,7 +83,7 @@ def cycle(browser_factory):
                     state = browser.advance()
                 if state in ("waiting", "finished"):
                     break
-        except Refused:
+        except (Refused, BrokenPipeError):
             continue
         finally:
             browser.close()
@@ -86,6 +92,9 @@ def cycle(browser_factory):
         for _ in range(16):
             if continuation(browser) == "idle":
                 break
+    except (Refused, BrokenPipeError):
+        # Leave the committed intent intact. Recovery will reconcile its lease.
+        return
     finally:
         browser.close()
 
@@ -165,7 +174,10 @@ class PrivateBrowser:
     def close(self):
         import subprocess
 
-        self.process.stdin.close()
+        try:
+            self.process.stdin.close()
+        except BrokenPipeError:
+            pass
         try:
             self.process.wait(timeout=5)
         except subprocess.TimeoutExpired:

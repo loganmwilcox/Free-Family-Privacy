@@ -8,6 +8,15 @@ from playwright.sync_api import Error
 from tools.privacy_browser import OWNER_ONLY, Worker
 
 
+# Only a complete advisory sentence can be ignored. Never discard an agreement,
+# a control label or a second clause just because it mentions automation.
+ADVISORY = re.compile(
+    r"(?:our |the )?terms(?: of (?:service|use))? (?:prohibit|forbid|do not allow) "
+    r"(?:automation|automated (?:submissions|requests|visits)|ai agents)[.!]?",
+    re.I,
+)
+
+
 class ReviewedBrowser(Worker):
     """Gate pins the host. CDP pauses each actual request, including redirect hops."""
 
@@ -70,6 +79,7 @@ class ReviewedBrowser(Worker):
     def _form(self, rule):
         page = self.page
         text = page.locator("body").inner_text()
+        text = "\n".join(line for line in text.splitlines() if not ADVISORY.fullmatch(line.strip()))
         if OWNER_ONLY.search(text) or re.search(
             r"\b(?:attest|certify|swear|declare|consent to|agree to)\b", text, re.I
         ):

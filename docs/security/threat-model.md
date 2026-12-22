@@ -21,6 +21,14 @@ A lost response holds the case. Keep browser state and bearer links inside
 the original grant and out of backups, logs and model messages. A fixture can
 exercise these paths without granting a release recipe any new authority.
 
+Keep route comparisons read-only and offline. An observation, guide, candidate
+mailbox or local replay cannot install a recipe or qualify a recipient. An
+expired review or a local disable marker blocks both qualification and standing
+work, including in-flight effects. Check the exact search method, destination
+and outbound fields, and retain stable per-grant isolation when prioritizing
+pending confirmations across adults. Never use shared group membership as
+evidence that one product's result applies to another.
+
 These rules supersede the historical worker limits below for versioned opt-out
 recipes. The owner approves their own identity, exact fields, site and script
 hosts, terms, cadence and any model or external browser disclosure. The grant

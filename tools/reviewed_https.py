@@ -85,6 +85,29 @@ def fetch(url, fields=None):
         conn.close()
 
 
+def browser_headers(url, method, headers):
+    safe = {
+        "accept",
+        "accept-language",
+        "user-agent",
+        "content-type",
+        "cookie",
+        "origin",
+        "referer",
+        "access-control-request-method",
+        "access-control-request-headers",
+        "sec-fetch-mode",
+        "sec-fetch-site",
+    }
+    # The public PeopleConnect client creates these on the page. Its site
+    # headers stay on this exact write. Never forward ambient authorization.
+    if method == "POST" and url == "https://suppression-api.peopleconnect.us/v1/users":
+        safe.update(("app-id", "api-key", "device-id", "app-version"))
+    outbound = {k: v for k, v in headers.items() if k in safe and v.isascii() and v.isprintable()}
+    outbound.update({"Accept-Encoding": "identity", "Connection": "close"})
+    return outbound
+
+
 def resource(url, method, headers, body):
     """One bounded Chromium request. No implicit redirects or ambient auth."""
     parts = urlsplit(url)
@@ -99,21 +122,7 @@ def resource(url, method, headers, body):
     ):
         raise ValueError
     target = parts.path + ("?" + parts.query if parts.query else "")
-    safe = {
-        "accept",
-        "accept-language",
-        "user-agent",
-        "content-type",
-        "cookie",
-        "origin",
-        "referer",
-        "access-control-request-method",
-        "access-control-request-headers",
-        "sec-fetch-mode",
-        "sec-fetch-site",
-    }
-    outbound = {k: v for k, v in headers.items() if k in safe and v.isascii() and v.isprintable()}
-    outbound.update({"Accept-Encoding": "identity", "Connection": "close"})
+    outbound = browser_headers(url, method, headers)
     address = resolve(host)[0]
     context = create_default_context()
     conn = http.client.HTTPSConnection(host, timeout=12, context=context)

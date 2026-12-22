@@ -293,6 +293,7 @@ def _feedback(db, file, group, action, at):
     if action in {"dispute", "report", "dismiss"}:
         d.pop("checks", None)
         d.pop("assessment", None)
+        d.pop("cleared", None)
     if action == "dispute":
         d.pop("observed_urls", None)
         d.pop("observed_fields", None)
@@ -314,6 +315,7 @@ def _feedback(db, file, group, action, at):
         c.progress, c.response = "completed", "no_record_claimed"
         d.update(
             due_at=None,
+            claimed=at,
             limitation="Broker reports no record. Public visibility remains unverified.",
         )
     elif action == "marked_submitted":
@@ -324,6 +326,7 @@ def _feedback(db, file, group, action, at):
         c.progress, c.response = "completed", "suppression_confirmed"
         d.update(
             due_at=None,
+            claimed=at,
             limitation="Owner reported broker confirmation. Public absence is unverified.",
         )
     file.save(db, action, at, method="manual")
@@ -431,6 +434,8 @@ def case_states(db: Session, profile: Profile, redacted: bool = False) -> list[d
                     and d.get("policy") == profile.policy_version
                 ),
                 "source": d.get("source"),
+                # Two owner rounds found nothing. Still a report, never verification.
+                "owner_absent": "cleared" in d,
                 "monitor": None if redacted else d.get("monitor", "default"),
                 "assessment": None if redacted else d.get("assessment"),
                 "checks": {}
@@ -490,7 +495,10 @@ def purge(db: Session, profile: Profile, cutoff: int):
         c.exposure = "disputed" if c.exposure == "disputed" else "unknown"
         c.verification = "limited"
         c.response = "none"
+        # A bare date recognizes a later return without keeping any listing detail.
+        kept = {k: file.data[k] for k in ("cleared",) if k in file.data}
         file.data = {
+            **kept,
             "urls": [],
             "individual_references": True,
             "source": file.data.get("source"),

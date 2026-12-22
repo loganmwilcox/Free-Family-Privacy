@@ -192,7 +192,14 @@ def deliver(box: dict, message: EmailMessage, *, authorize=None):
         if authorize:
             authorize()
         # From here a lost connection may hide a successful delivery.
-        code, text = client.data(message.as_bytes(policy=policy.SMTP))
+        content = message.as_bytes(policy=policy.SMTP)
+        try:
+            code, text = client.data(content)
+        except smtplib.SMTPDataError as exc:
+            # The server declined the DATA command itself. No content was transferred.
+            code, text = exc.smtp_code, exc.smtp_error
+            if not 400 <= code < 600:
+                raise NotSent from exc
         if 400 <= code < 500:
             raise NotSent
         if 500 <= code < 600:
@@ -935,7 +942,13 @@ def send_one(profile_id: str, *, transport=deliver, at: int | None = None) -> bo
     try:
 
         def authorize():
-            _authorize_delivery(profile_id, job)
+            # Runs only before message data, so any failure here means nothing was sent.
+            try:
+                _authorize_delivery(profile_id, job)
+            except Withdrawn:
+                raise
+            except Exception as exc:
+                raise Offline from exc
 
         authorize()
         if transport is deliver:

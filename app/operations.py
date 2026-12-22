@@ -104,6 +104,8 @@ def broker(bid):
 INSTRUCTIONS = {
     "new_broker": "New catalog entry. Check provenance and eligibility before deciding whether to monitor it.",
     "additional_exposure": "A confirmed check found another listing or a new matching detail. Review current requests before taking further action.",
+    "returned": "A listing is visible again after two checks found nothing. Review it, then send a new request.",
+    "still_listed": "The broker reported this as handled at least a week ago, but the listing is still visible. Send a new request or appeal.",
     "check_review": "Review this inconclusive check in Exposures. Stop at restrictions. No contact has been triggered.",
     "recheck": "Revisit the original listing and repeat a fresh search. Record each result in Exposures.",
     "target_review": "Open Custom targets in Brokers to review the private reference and reported response. Completing this reminder does not verify an outcome.",
@@ -171,6 +173,11 @@ def metrics(rows):
         active=sum(x["exposure"] in ("confirmed", "reappeared") for x in rows),
         verified=sum(x["verification"] == "verified" and x["exposure"] == "absent" for x in rows),
         reappeared=sum(x["exposure"] == "reappeared" for x in rows),
+        # Part of active. The owner found nothing twice, which is not independent proof.
+        owner_absent=sum(
+            bool(x.get("owner_absent")) and x["exposure"] in ("confirmed", "reappeared")
+            for x in rows
+        ),
         limited=sum(x["verification"] in ("limited", "unverifiable") for x in rows),
         pending=sum(
             x["progress"] in ("drafted", "prepared", "authorized", "submitted", "verifying")

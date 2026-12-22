@@ -12,6 +12,16 @@ main() {
   echo "Backing up"
   ./tools/backup.sh
   git pull --ff-only
-  exec ./setup.sh
+  # Nothing may write or send while the database changes shape.
+  docker compose --profile autopilot stop courier worker api
+  if ! ./setup.sh; then
+    cat >&2 <<'EOF'
+
+The update did not finish. Your data is still here, and there is a fresh copy in
+the backups folder. Fix the problem shown above and run ./setup.sh again.
+To go back instead, follow "Upgrade and rollback" in docs/operations/recovery.md
+EOF
+    exit 1
+  fi
 }
 main "$@"

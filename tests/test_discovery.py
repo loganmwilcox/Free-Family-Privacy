@@ -408,3 +408,110 @@ def test_legacy_recheck_seeds_fields_without_reopening_completed_request(db, sub
     assert view["urls"] == [ROW["url"]]
     assert not any(OTHER["url"] in e.get("urls", []) for e in view["history"])
     assert File.load(c).data["observed_fields"][ROW["url"]]
+
+
+def _cleared(db, subject, adult, clock):
+    """One listing, two complete owner rounds a week apart, nothing found."""
+
+    def observe(read):
+        profile = db.get(identity.Profile, subject["profile_id"])
+        body = {**subject, "policy_version": profile.policy_version}
+        return discovery.check(discovery.Check(**body, reading=read), adult, db)
+
+    observe(reading("listings", rows=[ROW]))
+    c = db.scalar(select(cases.Case))
+    profile = db.get(identity.Profile, subject["profile_id"])
+    for action in ("marked_submitted", "marked_confirmed"):
+        cases.advance(db, profile, c.id, action, {}, clock[0])
+    for _ in range(2):
+        clock[0] += 7 * ops.DAY
+        observe(
+            assisted.Reading(
+                method="original_listing",
+                outcome="explicit_empty",
+                complete=True,
+                original=ROW["url"],
+            )
+        )
+        observe(reading("explicit_empty"))
+    return c, observe
+
+
+@pytest.mark.parametrize(
+    "between", ["later_check", "failed_check", "policy", "retention", "expiry"]
+)
+def test_return_is_found_however_long_after_the_absence(
+    db, subject, adult, profile, monkeypatch, between
+):
+    clock = [now()]
+    monkeypatch.setattr(discovery, "now", lambda: clock[0])
+    c, observe = _cleared(db, subject, adult, clock)
+    assert cases.case_states(db, profile)[0]["owner_absent"]
+    from app import reporting
+
+    # Reported apart from verified absence, and still counted as active.
+    summary = reporting.summary(db, profile, cases.case_states(db, profile, redacted=True), 30)
+    assert (summary["active"], summary["owner_absent"], summary["verified"]) == (1, 1, 0)
+    assert b"1 were absent in two rounds of owner checks" in reporting.pdf(summary)
+    # Two owner rounds are still not independent proof.
+    assert c.exposure == "confirmed" and c.verification == "limited"
+    clock[0] += 40 * ops.DAY
+    if between == "later_check":
+        observe(reading("explicit_empty"))
+    elif between == "failed_check":
+        observe(reading("captcha"))
+    elif between == "policy":
+        identity.save_profile(
+            db, adult, profile, {"identifiers": [*FIELDS, dict(kind="city", value="Testville")]}
+        )
+        db.commit()
+    elif between == "retention":
+        cases.purge(db, profile, clock[0] - 45 * ops.DAY)
+    else:
+        cases.purge(db, profile, clock[0] - ops.DAY)
+        assert c.exposure == "unknown"
+    observe(reading("listings", rows=[ROW]))
+    assert c.exposure == "reappeared" and c.progress == "manual"
+    view = cases.case_states(db, profile)[0]
+    assert not view["owner_absent"]
+    assert sum(e["event"] == "owner_reappeared" for e in view["history"]) == 1
+    assert db.scalar(select(Task).filter_by(kind="returned", completed_at=None))
+    observe(reading("listings", rows=[ROW]))
+    view = cases.case_states(db, profile)[0]
+    assert sum(e["event"] == "owner_reappeared" for e in view["history"]) == 1
+
+
+def test_disputed_listing_does_not_count_as_a_later_return(
+    db, subject, adult, profile, monkeypatch
+):
+    clock = [now()]
+    monkeypatch.setattr(discovery, "now", lambda: clock[0])
+    c, _ = _cleared(db, subject, adult, clock)
+    cases.advance(db, profile, c.id, "dispute", {}, clock[0])
+    assert "cleared" not in File.load(c).data
+
+
+def test_listing_that_outlives_a_broker_claim_reopens_the_case(
+    db, subject, adult, profile, monkeypatch
+):
+    clock = [now()]
+    monkeypatch.setattr(discovery, "now", lambda: clock[0])
+
+    def observe():
+        discovery.check(
+            discovery.Check(**subject, reading=reading("listings", rows=[ROW])), adult, db
+        )
+
+    observe()
+    c = db.scalar(select(cases.Case))
+    for action in ("marked_submitted", "marked_confirmed"):
+        cases.advance(db, profile, c.id, action, {}, clock[0])
+    clock[0] += 2 * ops.DAY  # Suppression takes a few days to show.
+    observe()
+    assert c.progress == "completed"
+    clock[0] += 10 * ops.DAY
+    observe()
+    assert c.progress == "manual" and c.exposure == "confirmed"
+    assert c.response == "suppression_confirmed"  # The claim is kept, as a claim.
+    assert db.scalar(select(Task).filter_by(kind="still_listed", completed_at=None))
+    assert "marked_submitted" in cases.case_states(db, profile)[0]["actions"]

@@ -21,6 +21,12 @@ from app.operations import installation
 
 MAX_BYTES = 100 * 1024 * 1024
 FORMAT = "family-privacy/1"
+# Columns added since 0.3.0 with the value their migration gives an existing row.
+# An older archive may lack all of a table's additions, never some of them.
+ADDED = {
+    "mailboxes": {"spam_validity": None, "spam_cursor": 0},
+    "notification_configs": {"owed": 0, "urgent": False},
+}
 
 
 def _box():
@@ -91,6 +97,8 @@ def restore(db, path: Path):
             raise ValueError("Restore requires a fresh migrated database")
     for table in tables():
         rows = data["tables"][table.name]
+        added = ADDED.get(table.name, {})
+        rows = [r if added.keys() & r.keys() else {**r, **added} for r in rows]
         if any(set(r) != set(table.columns.keys()) for r in rows):
             raise ValueError("Unexpected fields in backup")
         if rows:

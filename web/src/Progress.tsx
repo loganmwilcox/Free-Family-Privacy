@@ -21,6 +21,7 @@ export function Operations() {
   const claims = data.cases.filter((c) =>
     ["suppression_confirmed", "no_record_claimed"].includes(c.response),
   ).length;
+  const quiet = data.cases.filter((c) => c.owner_absent && exposed(c)).length;
   const active = data.jobs.filter(
     (j) =>
       j.kind === "manual_review" &&
@@ -65,6 +66,8 @@ export function Operations() {
                   " broker review schedules. The worker queues local reminders. You perform the checks."
                 : "Set up a review schedule from a broker’s discovery controls."}{" "}
           {claims} broker claims in tracked cases. Only separate public checks can verify absence.
+          {quiet > 0 &&
+            ` You no longer found ${quiet} of the active exposures in two rounds of your own checks.`}
         </p>
       )}
       {sorted.length > 0 && (

@@ -144,6 +144,13 @@ def pdf(s: dict):
     ]:
         label(x, 632, number(key), 21, True, teal)
         label(x, 614, caption)
+    if number("owner_absent"):
+        label(
+            56,
+            588,
+            f"Of the active exposures, {number('owner_absent')} were absent in two rounds of owner checks.",
+            8,
+        )
     label(44, 571, "Active exposures over time", 13, True)
     trend = s["trend"]
     if trend:

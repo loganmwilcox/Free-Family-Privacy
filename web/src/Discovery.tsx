@@ -134,6 +134,12 @@ export function Discovery({ bid, finding }: { bid: string; finding?: Case }) {
           original and run a fresh search within 24 hours. Repeat after seven days. Owner checks
           remain unverified.
         </p>
+        {finding?.owner_absent && (
+          <Note>
+            You found nothing in two complete rounds. This stays unverified. If you see the listing
+            again, record it and it will be marked as a return.
+          </Note>
+        )}
         {pair && (pair.first || pair.checked?.length || pair.fresh) ? (
           <Facts
             items={[

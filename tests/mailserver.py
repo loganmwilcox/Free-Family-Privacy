@@ -52,6 +52,7 @@ class MailServer:
         self.password, self.validity, self.next_uid = password, 7, 1
         self.refusal = b"535 5.7.8 no\r\n"
         self.rcpt, self.drop_after_data = "250 ok", False
+        self.data = "354 go"
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.load_cert_chain(cert)
         self.ports, self.closing = {}, False
@@ -119,7 +120,9 @@ class MailServer:
             elif verb == b"RCPT":
                 f.write(self.rcpt.encode() + b"\r\n")
             elif verb == b"DATA":
-                f.write(b"354 go\r\n")
+                f.write(self.data.encode() + b"\r\n")
+                if not self.data.startswith("354"):
+                    continue
                 data = b""
                 while not data.endswith(b"\r\n.\r\n"):
                     data += f.readline()

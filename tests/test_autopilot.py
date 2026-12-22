@@ -841,3 +841,42 @@ def test_legacy_retry_requires_explicit_approval_and_current_route(db, running, 
     row.due_at = 1
     db.commit()
     assert courier.claim(running.id, now())["id"] == row.id
+
+
+@pytest.mark.parametrize(
+    "answer,state,error",
+    [
+        ("550 5.4.5 Daily user sending limit exceeded", "queued", "limited"),
+        ("451 4.3.0 try later", "queued", "unavailable"),
+        ("554 5.6.0 message refused", "bounced", None),
+    ],
+)
+def test_refusal_before_message_data_is_not_an_uncertain_send(
+    db, running, server, answer, state, error
+):
+    server.data = answer
+    courier.send_one(running.id)
+    assert not server.sent and not requests(db, state="uncertain")
+    touched = [r for r in requests(db, state=state) if r.attempts or state == "bounced"]
+    assert len(touched) == 1
+    assert db.get(Mailbox, running.id, populate_existing=True).error == error
+
+
+@pytest.mark.parametrize("fail_on", [1, 2, 3])
+def test_failed_permission_check_is_not_an_uncertain_send(
+    db, running, server, monkeypatch, fail_on
+):
+    """Losing the database before message data means nothing was disclosed."""
+    checks = []
+    real = courier._authorize_delivery
+
+    def flaky(*args):
+        checks.append(1)
+        if len(checks) == fail_on:
+            raise RuntimeError("database unavailable")
+        return real(*args)
+
+    monkeypatch.setattr(courier, "_authorize_delivery", flaky)
+    courier.send_one(running.id)
+    assert not server.sent
+    assert not requests(db, state="uncertain") and len(requests(db, state="queued")) == 493

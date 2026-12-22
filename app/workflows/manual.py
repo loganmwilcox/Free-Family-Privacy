@@ -10,6 +10,9 @@ from app.matching import Match, match
 from app.workflows.references import display_reference
 from app.workflows.store import File, by_broker
 
+# Suppression can take days to show. After this a sighting contradicts the broker's claim.
+CLAIM_DAYS = 7
+
 
 class Observation(BaseModel):
     model_config = ConfigDict(
@@ -85,12 +88,12 @@ def log_observation(
         # A legacy URL without matched field IDs needs one baseline observation.
         and bool((row.url and row.url not in dates) or (row.url in observations and added))
     )
-    checks = d.get("checks", {})
-    returned = (
-        bool(checks.get("second"))
-        and result.status == "confirmed"
-        and c.exposure in {"confirmed", "reappeared"}
-        and checks["scope"] == {"policy": policy_version, "originals": sorted(d["urls"])}
+    # The mark outlives the check window, profile edits and evidence retention.
+    returned = result.status == "confirmed" and "cleared" in d
+    outlived = (
+        result.status == "confirmed"
+        and c.progress == "completed"
+        and at - d.setdefault("claimed", at) >= CLAIM_DAYS * 86400
     )
     if row.url and row.url not in d["urls"] and len(d["urls"]) >= 20:
         raise HTTPException(409, "Listing limit reached")
@@ -104,10 +107,13 @@ def log_observation(
     # A sighting after two owner checks is a reported return, never an independent removal.
     d.pop("checks", None)
     d.pop("assessment", None)
+    if returned:
+        d.pop("cleared")
     c.health = "healthy"
     c.exposure = "reappeared" if returned or c.exposure == "reappeared" else result.status
-    if (returned or changed) and c.progress == "completed":
+    if (returned or changed or outlived) and c.progress == "completed":
         c.progress = "manual"
+        d.pop("claimed", None)
     # A repeat observation must not erase an existing request or broker claim.
     if c.progress not in {"submitted", "completed", "drafted"}:
         c.progress = "manual" if result.status == "confirmed" else "review"
@@ -128,11 +134,16 @@ def log_observation(
         score=result.score,
         signals=list(result.signals),
     )
-    if changed and not returned:
-        from app.operations import task
+    from app.operations import task
 
+    if returned:
+        task(db, profile_id, "returned", c.broker_id, c.id, due=at)
+    elif changed:
         file.save(db, "additional_exposure", at, signals=added, method="manual")
         task(db, profile_id, "additional_exposure", c.broker_id, c.id, due=at)
+    elif outlived:
+        file.save(db, "still_listed", at, method="manual")
+        task(db, profile_id, "still_listed", c.broker_id, c.id, due=at)
     return file
 
 

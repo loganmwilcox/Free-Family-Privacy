@@ -97,6 +97,7 @@ export type Case = {
   last_valid_at?: number | null;
   monitor?: string;
   assessment?: { outcome: string; confidence: string; at: number; method: string };
+  owner_absent?: boolean;
   checks?: { first?: number; second?: number; fresh?: boolean; checked?: string[] };
   captures?: Record<string, number>;
   visibility?: {

@@ -156,6 +156,8 @@ def check(body: Check, user: User = ACTOR, db: Session = DB):
                 reference=reading.original,
                 at=at,
             )
+            if d["checks"].get("second") == at:
+                d["cleared"] = at
         d["limitation"] = (
             "Owner reports no listing on this check. Independent verification is still unavailable."
         )

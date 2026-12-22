@@ -162,6 +162,13 @@ deadline stops further app access. It cannot recall copied details or force a
 provider to discard them. Never include dashboard tokens, passwords or inbox
 access in an external packet.
 
+The local pairing wizard may check a still-unused local code without consuming
+it or starting work. Return only readiness and the disclosure mode. Only a
+matching unused local code can revoke through the wizard. After rotation use
+the live client's stop tool or the owner's dashboard. Forgetting a file has
+no server-side effect. Never accept cloud codes on the local readiness path
+or print a credential, target, identity value or mailbox detail.
+
 ## Loopback household mode
 
 `http://localhost` and `http://127.0.0.1` are accepted for household use because the gateway publishes only on loopback. Every other origin must be HTTPS. Another account or malware on the same computer is outside this boundary.

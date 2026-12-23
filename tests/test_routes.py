@@ -63,3 +63,21 @@ def test_catalog_exposes_route_flags():
     ops.catalog.cache_clear()
     rows = {b["id"]: b for b in ops.catalog(False)[1]}
     assert rows["beenverified"]["autopilot"] and rows["intelius"]["guided"]
+
+
+def test_guided_steps_are_bounded_hints_and_never_release_quarantined_sites():
+    sites = {site["id"]: site for site in routes.guided()}
+    assert "radaris" not in sites
+    assert sites["whitepages"]["requirements"] == ["listing_url", "phone_call"]
+    assert sites["intelius"]["requirements"] == ["email"]
+    for site in sites.values():
+        assert set(site["requirements"]) <= {
+            "listing_url",
+            "email",
+            "phone_call",
+            "email_confirm",
+            "record",
+            "phone",
+            "address",
+        }
+        assert site["dark_patterns"] and all(len(text) <= 120 for text in site["dark_patterns"])

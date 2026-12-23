@@ -2,7 +2,7 @@
 
 ## Before you start
 
-- A computer that is on most days, with about 2 CPU cores, 4 GB of free memory and 10 GB of disk. These are estimates, not load-test results.
+- A computer that is on most days. Budget about 2 CPU cores, 4 GB of free memory and 20 GB of free disk. These are estimates. Allow extra space for backups, upgrades and Docker storage drivers such as VFS that copy entire layers.
 - Docker with Compose v2, on Linux, macOS, or Windows with WSL 2. Turn on disk encryption.
 - A normal user account that can run Docker. The script refuses to run as root.
 
@@ -21,18 +21,102 @@ The script is safe to run again. It keeps your settings and keys, and refuses to
 | `--port 3200` | Another port, on first install |
 | `--origin https://privacy.home.arpa` | The HTTPS address, if a proxy sits in front |
 | `--no-account` | Skip creating the first account |
+| `--images FILE` | Import the matching prebuilt application, renderer and relay |
+| `--pull` | Verify a signed release and pull all three images by digest |
+| `--build` | Build locally and clear previous image selections |
 
 Copy `.private` to offline storage. It holds the encryption keys and database passwords. Keep it apart from `backups`, because together they open everything.
 
 Set `FP_BUILD_CA=/path/to/ca.crt` before running the script if your network inspects TLS.
 
+Run `./tools/doctor.sh` from this directory to check services, secret file
+permissions, time and backup activity. See [what each result means](../operations/household.md#check-your-installation).
+
+## Prebuilt images
+
+Use the installer and image archives from the same build. A Git checkout has
+no image checksums and rejects `--images`. Extract the installer,
+open the directory containing `setup.sh`, and keep the image tar file intact.
+Choose the archive for the **Docker server**, including when Docker runs in a
+Linux VM. See the [NAS and Pi guide](nas-and-pi.md) for setup on a headless host.
+
+```sh
+docker info --format '{{.Architecture}}'
+# x86_64 or amd64
+./setup.sh --images ../family-privacy-linux-amd64.tar
+# For aarch64 or arm64, use this command instead
+./setup.sh --images ../family-privacy-linux-arm64.tar
+```
+
+The installer checks the archive against `deploy/prebuilt.sha256` before
+importing it, checks each image platform and saves the selected tags in
+`.env`. Later runs of `./setup.sh` reuse them. PostgreSQL and nginx are separate
+pinned images. Docker downloads them if they are missing. The local tar files
+are unsigned. Their checksums detect mismatches and corruption. Obtain the
+source and checksums from a trusted channel.
+
+A tagged release built by the release workflow includes a separate
+`deploy/images.lock`. The release page carries that installer as
+`family-privacy-release.tar.gz` once its images can be pulled publicly.
+With the lock, `./setup.sh` defaults to `--pull`. It uses
+[Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) if
+installed, otherwise a digest-pinned Cosign container. It verifies all three signed GHCR index digests, the versioned workflow identity,
+source revision and component before pulling. A missing or mismatched signature
+stops installation. An ordinary checkout without a lock or imported images
+builds locally. Use `--build` explicitly to return to a source build.
+
+For an archive upgrade, [back up first](../operations/recovery.md#back-up).
+Keep the original project name, `.env`, `.private`, backups and database
+volume. Replace the source with a matching version and run setup with the
+new archive or release lock. The installer stops if the saved bundle tag
+no longer matches the checksums. `update.sh` is for Git checkouts.
+
+### Refresh images and installer together
+
+Each push to `main` runs **Actions → Refresh installer and images**. To
+refresh on demand, choose **Run workflow** and select the desired branch.
+After the build and amd64 installation test pass, download the artifact
+for your processor from that run. Artifacts expire after seven days.
+The commit in the artifact name must match `deploy/source-revision` inside
+the installer. These unsigned builds are separate from signed version tags.
+
+Unzip the artifact into a private directory and open a terminal there.
+For a new amd64 installation use the following commands. Substitute
+`arm64` for `amd64` on an Arm server.
+
+```sh
+mkdir Free-Family-Privacy
+cd Free-Family-Privacy
+tar xzf ../installer.tar.gz
+./setup.sh --images ../family-privacy-linux-amd64.tar
+```
+
+For an existing archive installation, back up first and extract the
+installer into the existing folder, preserving configuration and keys.
+Run setup with the new image tar. Git installations can use `./update.sh`
+to back up, fast-forward and rebuild locally.
+
+To generate both archives locally on Linux, commit your changes, select a
+Buildx builder supporting both platforms and run `./tools/refresh-images.sh`
+with Python 3.12 installed. It packages only HEAD and writes to
+`dist/images-<commit>/`. Pass a new output directory to repeat a build.
+The installer contains the matching checksums. No version tag is created.
+
 ## Add another adult
+
+An administrator can choose **Invite an adult** in Settings and share a
+single-use code privately. The invited adult chooses **Join with an invitation**
+on this installation's sign-in page and pairs an authenticator. The invitation
+expires after 24 hours. [Checklist sharing](../operations/household.md) requires
+a separate grant from the profile owner.
+
+For local terminal enrollment, run the following command.
 
 ```sh
 docker compose exec api python -m app.cli create-user NAME
 ```
 
-Each person types their own passphrase, sets up their own authenticator, and runs their own Autopilot with their own email address.
+Each person chooses a passphrase and pairs a personal authenticator. [Sending permission and shared inboxes](../operations/household.md#authorize-an-adult-to-send-a-plan) are optional and separate from invitations.
 
 ## Use it from other devices
 

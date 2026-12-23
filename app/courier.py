@@ -31,6 +31,7 @@ from app import operations as ops
 from app.ai import AIConfig
 from app.autopilot import Grant, Mailbox, Outreach
 from app.config import settings
+from app.crypto import seal, unseal
 from app.db import audit, now
 from app.identity import Profile, identifiers
 from app.notify import NotificationConfig
@@ -143,7 +144,7 @@ def _session(box: dict):
     try:
         if box["port"] != 465:
             client.starttls(context=context)
-        client.login(box["address"], box["password"])
+        client.login(box.get("shared_login", box["address"]), box["password"])
     except smtplib.SMTPAuthenticationError as exc:
         client.close()
         # 4xx is the provider having a bad moment, not a wrong password.
@@ -606,7 +607,7 @@ def inspect_reply(
 def _imap(box: dict):
     client = mail.PublicIMAP(box["imap"], 993, ssl_context=ssl.create_default_context(), timeout=20)
     try:
-        client.login(box["address"], box["password"])
+        client.login(box.get("shared_login", box["address"]), box["password"])
     except client.error as exc:
         client.shutdown()
         if BUSY.search(str(exc)):
@@ -650,6 +651,18 @@ def _header_matches(header: bytes, known: set[str], active_domains: dict[str, st
     )
 
 
+def _alias_matches(raw, box, known):
+    try:
+        msg = BytesParser(policy=policy.default).parsebytes(raw, headersonly=True)
+        return (
+            mail._address(msg, "to") == box["address"].lower()
+            and not msg.get_all("cc")
+            and reference(raw) in known
+        )
+    except Exception:
+        return False
+
+
 def _spam_mailbox(client) -> str | None:
     """Discover a server-advertised Spam/Junk mailbox via LIST (never guess blindly)."""
     try:
@@ -688,7 +701,7 @@ def _collect(client, validity, cursor: int, matches, lookback: int, limit: int):
     status, rows = client.uid(
         "fetch",
         f"{cursor + 1}:{end}",
-        "(UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT IN-REPLY-TO REFERENCES)])",
+        "(UID BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT IN-REPLY-TO REFERENCES)])",
     )
     if status != "OK":
         raise OSError("Mailbox read failed")
@@ -710,7 +723,7 @@ def _collect(client, validity, cursor: int, matches, lookback: int, limit: int):
     return validity, reached, [raw for key in wanted[:limit] if (raw := _body(client, key))]
 
 
-def _scan_spam(client, known: set[str], spam: dict) -> list[bytes]:
+def _scan_spam(client, known: set[str], spam: dict, shared=None) -> list[bytes]:
     """Best effort, and by exact reference only: forged senders live in this folder."""
     try:
         folder = _spam_mailbox(client)
@@ -720,7 +733,11 @@ def _scan_spam(client, known: set[str], spam: dict) -> list[bytes]:
             client,
             spam["validity"],
             spam["cursor"],
-            lambda header: reference(header + b"\r\n\r\n") in known,
+            lambda header: (
+                _alias_matches(header, shared, known)
+                if shared
+                else reference(header + b"\r\n\r\n") in known
+            ),
             SPAM_LOOKBACK,
             10,
         )
@@ -747,12 +764,16 @@ def fetch(
             client,
             validity,
             cursor,
-            lambda header: _header_matches(header, known, active_domains),
+            lambda header: (
+                _alias_matches(header, box, known)
+                if box.get("shared_login")
+                else _header_matches(header, known, active_domains)
+            ),
             MAX_HEADERS,
             MAX_BODIES,
         )
         if spam is not None:
-            found += _scan_spam(client, known, spam)
+            found += _scan_spam(client, known, spam, box if box.get("shared_login") else None)
         return validity, reached, found
     finally:
         try:
@@ -839,7 +860,17 @@ def claim(profile_id: str, at: int) -> dict | None:
                     continue
                 if not autopilot.matches_scope(row, route):
                     continue
-                person = autopilot.full_name(fields)
+                # Never carry an old sender's request forward under a different agent.
+                original = unseal(row.encrypted, row.context)
+                if reminder and original.get("mandate_id") != plan.get("mandate_id"):
+                    continue
+                if not reminder and ("mandate_id" in plan or "mandate_id" in original):
+                    original["mandate_id"] = plan.get("mandate_id")
+                    # Kept with the request, so late replies stay redacted after revocation.
+                    original["agent_name"] = plan["agent"]["name"] if plan.get("agent") else None
+                    row.encrypted = seal(original, row.context)
+                agent = plan.get("agent")
+                person = agent["name"] if agent else autopilot.full_name(fields)
                 since = (
                     datetime.fromtimestamp(row.sent_at, UTC).strftime("%B %-d, %Y")
                     if reminder
@@ -849,16 +880,20 @@ def claim(profile_id: str, at: int) -> dict | None:
                     route.mailbox,
                     sender,
                     person,
-                    ("Reminder: " if reminder else "") + autopilot.subject_line(row.id),
+                    ("Reminder: " if reminder else "") + autopilot.subject_line(row.id, agent),
                     autopilot.letter(
                         route.names,
                         fields,
                         sender,
                         reminder=since,
+                        agent=agent,
                         jurisdiction=jurisdiction,
                     ),
                     None if reminder else row.id,
                 )
+                if autopilot.mailbox_settings(box).get("shared_login"):
+                    # A provider may rewrite From to the login. Replies still need the alias.
+                    message["Reply-To"] = sender
                 if reminder:
                     parent = f"<fp.{row.id}@{sender.rpartition('@')[2]}>"
                     message["In-Reply-To"] = message["References"] = parent
@@ -1058,6 +1093,17 @@ def _box(profile_id: str):
             else None
         )
         vault_fields = identifiers(profile) if ai_cfg else None
+        if ai_cfg:
+            # Replies greet the agent, another adult who never opted in to a model.
+            names = {
+                unseal(r.encrypted, r.context).get("agent_name")
+                for r in db.scalars(
+                    select(Outreach).where(
+                        Outreach.profile_id == profile_id, Outreach.claimed_at.is_not(None)
+                    )
+                )
+            }
+            vault_fields += [{"kind": "agent_name", "value": n} for n in sorted(names - {None})]
         return row, autopilot.mailbox_settings(row), known, domains, hosts, ai_cfg, vault_fields
 
 
@@ -1364,6 +1410,8 @@ def poll(
     verdict = VERDICTS.get(box["imap"], box["imap"].partition(".")[2])
     deadline = time.monotonic() + AI_BUDGET
     for raw in batch:
+        if box.get("shared_login") and not _alias_matches(raw, box, known):
+            continue
         ALIVE.touch()  # A slow local model is not a hung courier.
         use_ai = (
             ai_cfg and time.monotonic() < deadline and _ai_allowed(profile_id, ai_cfg["revision"])

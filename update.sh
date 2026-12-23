@@ -12,7 +12,12 @@ main() {
   echo "Backing up"
   ./tools/backup.sh
   git pull --ff-only
-  if ! ./setup.sh; then
+  # A new checkout cannot reuse a previous bundle without new matching pins.
+  set --
+  if [ ! -f deploy/images.lock ] && grep -Eq '^FP_TAG=bundle-|^FP_API_IMAGE=' .env; then
+    set -- --build
+  fi
+  if ! ./setup.sh "$@"; then
     cat >&2 <<'EOF'
 
 The update did not finish. Your data is still here, and there is a fresh copy in

@@ -1,3 +1,5 @@
+import { SendingPermissions } from "./Sending";
+import { ChecklistSharing } from "./Mandates";
 import { useEffect, useState } from "react";
 import {
   CirclePlus,
@@ -458,6 +460,8 @@ export function Family() {
           </div>
           <OwnerVault />
           <Dependents key={p.id} />
+          {!data.demo && <SendingPermissions />}
+          {!data.demo && <ChecklistSharing />}
           <Delegation />
           {preferences && <Preferences close={() => setPreferences(false)} />}
         </>

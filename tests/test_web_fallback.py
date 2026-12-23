@@ -6,7 +6,7 @@ from email import message_from_bytes, policy
 import pytest
 from sqlalchemy import select
 
-from app import autopilot, courier, identity, routes, visits
+from app import autopilot, courier, drop, identity, routes, visits
 from app.crypto import seal, unseal
 from app.db import now
 from app.workflows.web import Recipe
@@ -37,17 +37,18 @@ def joint(db, standing, adult, profile, monkeypatch):
         **mail.body(profile, ("name",), groups=list(routes.DEFAULT_GROUPS), web_sites=[row.site])
     )
 
-    def prepare(book, equivalent=PRIMARY, approve=False):
+    def prepare(book, equivalent=PRIMARY, approve=False, **options):
         monkeypatch.setattr(routes, "book", lambda: {r.id: r for r in book})
         program = rule.model_copy(
             update={"mail_scope": autopilot.route_scope(equivalent) if equivalent else None}
         )
         monkeypatch.setitem(visits.PROGRAMS, row.site, program)
         monkeypatch.setattr(Recipe, "qualified", lambda r: r == program)
-        preview = autopilot.preview(body, adult, db)
+        proposal = body.model_copy(update=options)
+        preview = autopilot.preview(proposal, adult, db)
         if approve:
             request = autopilot.Approve.model_construct(
-                **body.model_dump(),
+                **proposal.model_dump(),
                 token=preview["token"],
                 verification=autopilot.Credentials.model_construct(),
             )
@@ -169,3 +170,72 @@ def test_two_couriers_cannot_claim_the_same_fallback(db, joint):
         claims = [pool.submit(claim) for _ in range(2)]
         assert sum(bool(c.result(timeout=10)) for c in claims) == 1
     assert len(mail.requests(db, state="sending")) == 1
+
+
+def test_drop_exclusion_prevents_primary_fallback_on_block(db, joint, adult, profile):
+    row, key, prepare = joint
+    drop.record(
+        drop.Record(profile_id=profile.id, confirmed_ca_filing=True, filed_on="2026-01-01"),
+        adult,
+        db,
+    )
+    assert prepare([PRIMARY], approve=True, jurisdiction="CA", skip_drop_filed=True) is None
+    block(db, key)
+    assert row.state != "email_fallback"
+    assert not db.scalar(select(autopilot.Outreach))
+    assert courier.claim(profile.id, now()) is None
+
+
+def test_agent_recipe_requires_specific_review_and_stop_fences_open_visit(
+    db, joint, profile, adult, monkeypatch
+):
+    import secrets
+
+    from fastapi import HTTPException
+
+    from app import auth, mandates, sending
+
+    row, key, _ = joint
+    monkeypatch.setattr(sending, "reauthenticate", lambda *_: None)
+    monkeypatch.setattr(routes, "book", lambda: {PRIMARY.id: PRIMARY})
+    adult.totp = seal("synthetic", f"totp:{adult.id}")
+    agent = auth.create_user(db, "helper", secrets.token_urlsafe(24))
+    agent.totp = seal("synthetic", f"totp:{agent.id}")
+    db.scalar(select(identity.Profile).filter_by(owner_id=agent.id)).authorized = True
+    db.commit()
+    body = mail.body(
+        profile, ("name",), manager="helper", agent_name="Test Agent", web_sites=[row.site]
+    )
+    with pytest.raises(HTTPException):
+        sending.preview(sending.Offer(**body), adult, db)
+    monkeypatch.setitem(sending.AGENT_RECIPES, row.site, visits.PROGRAMS[row.site].digest)
+    preview = sending.preview(sending.Offer(**body), adult, db)
+    verification = auth.Credentials.model_construct()
+    receipt = sending.authorize(
+        sending.Consent(
+            **body, token=preview["token"], verification=verification, authorize_agent=True
+        ),
+        adult,
+        db,
+    )
+    db.commit()
+    target = dict(profile_id=profile.id, mandate_id=receipt["id"])
+    reviewed = sending.review(sending.Target(**target), agent, db)
+    sending.accept(
+        sending.Accept(
+            **target, token=reviewed["token"], confirm_identity=True, verification=verification
+        ),
+        agent,
+        db,
+    )
+    db.commit()
+    proof, _ = visits.claim(db, key)
+    db.commit()
+    visits.current(db, key, proof)
+    db.commit()
+    mandates.revoke_by_code(mandates.Stop(code=receipt["code"]), db)
+    db.commit()
+    assert not db.get(autopilot.Grant, profile.id).enabled
+    assert row.state == "stopped"
+    with pytest.raises(HTTPException):
+        visits.handle(db, key, proof, dict(op="step", index=0, url="about:blank"))

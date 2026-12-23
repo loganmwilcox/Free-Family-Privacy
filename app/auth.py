@@ -98,7 +98,7 @@ def _dummy_hash() -> str:
 
 
 def create_user(db: Session, username: str, password: str, admin: bool = False) -> User:
-    """Provision locally. No registration or account lookup endpoint."""
+    """Provision an independent account for the operator or a redeemed invitation."""
     from app.identity import new_profile
 
     username = username.strip().lower()
@@ -250,23 +250,28 @@ def _reject(db: Session, user: User | None, *, step_up: bool = False) -> NoRetur
     )
 
 
-def _use_code(db: Session, user: User, secret: str, code: str | None, *, step_up: bool) -> None:
-    _check_lock(user)
+def matching_step(secret: str, code: str | None) -> int | None:
     if not code or not re.fullmatch(r"[0-9]{6}", code):
-        _reject(db, user, step_up=step_up)
+        return None
     totp = pyotp.TOTP(secret)
     step = now() // totp.interval
     for candidate in (step, step - 1, step + 1):
         if secrets.compare_digest(totp.generate_otp(candidate), code):
-            # Atomic compare-and-set also protects concurrent redemption on SQLite.
-            result = db.execute(
-                update(User)
-                .where(User.id == user.id, User.last_step < candidate)
-                .values(last_step=candidate)
-            )
-            if result.rowcount == 1:
-                return
-            break
+            return candidate
+    return None
+
+
+def _use_code(db: Session, user: User, secret: str, code: str | None, *, step_up: bool) -> None:
+    _check_lock(user)
+    if (candidate := matching_step(secret, code)) is not None:
+        # Atomic compare-and-set also protects concurrent redemption on SQLite.
+        result = db.execute(
+            update(User)
+            .where(User.id == user.id, User.last_step < candidate)
+            .values(last_step=candidate)
+        )
+        if result.rowcount == 1:
+            return
     _reject(db, user, step_up=step_up)
 
 

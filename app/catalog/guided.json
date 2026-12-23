@@ -10,7 +10,13 @@
    "optery-21239"
   ],
   "minutes": 10,
-  "note": "One request to PeopleConnect suppresses name searches across its people-search brands. Needs your date of birth and a code sent to an email or phone on the record."
+  "note": "One request to PeopleConnect suppresses name searches across its people-search brands. Needs your date of birth and a code sent to an email or phone on the record.",
+  "requirements": [
+   "email"
+  ],
+  "dark_patterns": [
+   "Use the suppression page. Skip paid search subscriptions."
+  ]
  },
  {
   "id": "whitepages",
@@ -19,7 +25,14 @@
    "411-com"
   ],
   "minutes": 5,
-  "note": "Paste the address of your listing. Expect an automated call with a code."
+  "note": "Paste the address of your listing. Expect an automated call with a code.",
+  "requirements": [
+   "listing_url",
+   "phone_call"
+  ],
+  "dark_patterns": [
+   "Use the listing link. Skip paid background reports."
+  ]
  },
  {
   "id": "beenverified",
@@ -31,7 +44,14 @@
    "optery-21396"
   ],
   "minutes": 5,
-  "note": "Search, select your record, then confirm by email. Check the sister sites afterward."
+  "note": "Search, select your record, then confirm by email. Check the sister sites afterward.",
+  "requirements": [
+   "record",
+   "email_confirm"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "spokeo",
@@ -40,21 +60,42 @@
    "optery-21232"
   ],
   "minutes": 3,
-  "note": "Paste the address of your listing and confirm by email."
+  "note": "Paste the address of your listing and confirm by email.",
+  "requirements": [
+   "listing_url",
+   "email_confirm"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and trial subscriptions."
+  ]
  },
  {
   "id": "truepeoplesearch",
   "url": "https://www.truepeoplesearch.com/removal",
   "covers": [],
   "minutes": 3,
-  "note": "Search for yourself, open the record and choose remove. Confirm by email."
+  "note": "Search for yourself, open the record and choose remove. Confirm by email.",
+  "requirements": [
+   "record",
+   "email_confirm"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "fastpeoplesearch",
   "url": "https://www.fastpeoplesearch.com/removal",
   "covers": [],
   "minutes": 3,
-  "note": "Search for yourself, open the record and choose remove. Confirm by email."
+  "note": "Search for yourself, open the record and choose remove. Confirm by email.",
+  "requirements": [
+   "record",
+   "email_confirm"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "radaris",
@@ -68,90 +109,165 @@
   "url": "https://www.mylife.com/privacyrequest",
   "covers": [],
   "minutes": 5,
-  "note": "Use the privacy request form. No membership is needed."
+  "note": "Use the privacy request form. No membership is needed.",
+  "requirements": [],
+  "dark_patterns": [
+   "Skip membership offers. Use the privacy form."
+  ]
  },
  {
   "id": "peoplefinders",
   "url": "https://www.peoplefinders.com/opt-out",
   "covers": [],
   "minutes": 3,
-  "note": "Select your record and confirm by email."
+  "note": "Select your record and confirm by email.",
+  "requirements": [
+   "record",
+   "email_confirm"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "usphonebook",
   "url": "https://www.usphonebook.com/removal",
   "covers": [],
   "minutes": 3,
-  "note": "Search by phone number, then remove the record."
+  "note": "Search by phone number, then remove the record.",
+  "requirements": [
+   "phone"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "thatsthem",
   "url": "https://thatsthem.com/optout",
   "covers": [],
   "minutes": 3,
-  "note": "Enter the details exactly as listed."
+  "note": "Enter the details exactly as listed.",
+  "requirements": [],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "familytreenow",
   "url": "https://www.familytreenow.com/optout",
   "covers": [],
   "minutes": 3,
-  "note": "Select your record and choose opt out."
+  "note": "Select your record and choose opt out.",
+  "requirements": [
+   "record"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "clustrmaps",
   "url": "https://clustrmaps.com/bl/opt-out",
   "covers": [],
   "minutes": 3,
-  "note": "Address-based listing. Search by your street."
+  "note": "Address-based listing. Search by your street.",
+  "requirements": [
+   "address"
+  ],
+  "dark_patterns": [
+   "Skip offers for property reports."
+  ]
  },
  {
   "id": "optery-21234",
   "url": "https://www.cyberbackgroundchecks.com/removal",
   "covers": [],
   "minutes": 3,
-  "note": "Search, open the record, then confirm by email."
+  "note": "Search, open the record, then confirm by email.",
+  "requirements": [
+   "record",
+   "email_confirm"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "optery-21212",
   "url": "https://www.smartbackgroundchecks.com/optout",
   "covers": [],
   "minutes": 3,
-  "note": "Search, open the record, then confirm by email."
+  "note": "Search, open the record, then confirm by email.",
+  "requirements": [
+   "record",
+   "email_confirm"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "optery-21237",
   "url": "https://www.advancedbackgroundchecks.com/opt-out",
   "covers": [],
   "minutes": 3,
-  "note": "Search, open the record, then confirm by email."
+  "note": "Search, open the record, then confirm by email.",
+  "requirements": [
+   "record",
+   "email_confirm"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "optery-21224",
   "url": "https://www.searchpeoplefree.com/opt-out",
   "covers": [],
   "minutes": 3,
-  "note": "Search, open the record, then confirm by email."
+  "note": "Search, open the record, then confirm by email.",
+  "requirements": [
+   "record",
+   "email_confirm"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "optery-21436",
   "url": "https://infotracer.com/optout/",
   "covers": [],
   "minutes": 5,
-  "note": "Run the search inside the opt-out page."
+  "note": "Run the search inside the opt-out page.",
+  "requirements": [],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "optery-22236",
   "url": "https://www.idcrawl.com/remove-my-information",
   "covers": [],
   "minutes": 3,
-  "note": "Paste the address of your profile page."
+  "note": "Paste the address of your profile page.",
+  "requirements": [
+   "listing_url"
+  ],
+  "dark_patterns": [
+   "Skip paid reports and subscriptions. Stop if asked for payment."
+  ]
  },
  {
   "id": "optery-21374",
   "url": "https://dashboard.propertyrecs.com/opt-out",
   "covers": [],
   "minutes": 3,
-  "note": "Property records tied to your name."
+  "note": "Property records tied to your name.",
+  "requirements": [],
+  "dark_patterns": [
+   "Skip offers for property reports."
+  ]
  }
 ]

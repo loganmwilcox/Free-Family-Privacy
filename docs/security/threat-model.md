@@ -2,6 +2,111 @@
 
 This is the security design. It specifies boundaries and abuse tests. A control below is a requirement, not evidence of delivery. Check the [implementation ledger](../implementation-ledger.md) and [qualification report](../release-qualification.md) before commissioning. Assume a motivated attacker, an untrustworthy upstream, a household member with their own valid account, a lost client device and an inadvertently overprivileged operator.
 
+## Adult invitations, guided checklists and California DROP
+
+An invitation is a bearer secret. Only an enrolled household administrator with
+a fresh password and authenticator check can issue one. Give it to one intended
+adult privately. Store only its digest, expire it after 24 hours and make
+revocation compete atomically with redemption. Rate-limit public endpoints at
+the gateway. Bind a short-lived authenticator setup to the invitation and handle.
+Create the non-admin account and independent, unauthorized vault only with a
+valid code. Never put a token in a link, log, backup or browser storage. Someone
+who steals an unused invitation can create an account, but gets no access to
+other profiles.
+
+An adult can separately grant another enrolled adult permission to see and
+update their guided opt-out checklist for up to one year. Require fresh
+password and MFA, record both parties and show the scope. Keep this out of
+ordinary profile visibility, case summaries, vaults, official filings, mail,
+browser approvals and dependent records. Check the exact grant, consent and
+stops each time. Serialize changes with revocation. A private stop code can
+only revoke its own grant without login. Keep its digest only. A manager can
+misreport progress. A tick cannot cause dispatch or prove removal. Drop grants
+and invitations on recovery. Withdrawn consent ends outgoing checklist grants.
+A temporary pause freezes them. Never infer permission from administrator status.
+
+Installation checks must print fixed messages only. Read service status and
+file permissions on the host. Keep the Docker socket and backup key outside
+the API. Never disclose file paths, account counts, logs, exceptions or
+secret values. Host time synchronization and backup integrity require
+independent verification.
+
+Treat a DROP filing as an owner's statement. Seal its date and optional
+reference for that profile. Task timing can reveal an approximate filing date.
+Never query California or infer a filing from an address or a checklist tick.
+The two calendar reminders provide review prompts only. Excluding registered
+contacts requires an explicit California recurring plan. Bind that choice and
+filing revision to the preview and recheck them at dispatch, including new
+contacts, reminders and fallback mail. Losing a filing must never widen a
+previous approval. Separate owner-approved web work remains independent.
+
+### Delegated delivery
+
+An enrolled adult may authorize one other enrolled adult to activate an
+exact pilot or recurring plan. This is independent of checklist access.
+Both parties use fresh MFA. The owner chooses the agent's public name,
+recipients, existing personal mailbox, shared fields, jurisdiction, timing
+and any DROP exclusion. The manager can see that preview and sign off once.
+Do not disclose credentials, other identifiers, inbox contents or unrelated
+requests. Never let a manager substitute their own address or append contacts.
+Offer a printable statement of the permission. It cannot establish identity,
+legal sufficiency or provider acceptance.
+
+Bind the named parties, policy, grant ID, date, selected scope and letter
+revision into approval. Preserve per-profile references, holds and routing.
+An agent letter must identify the representative, avoid personal attestations
+by them and use the owner's jurisdiction. Only separately reviewed recipe
+revisions allowing representatives may run under a mandate. Check active
+consent, stops, expiry and the exact grant again before SMTP DATA and each
+browser step. Revocation must disable the linked approval and stop only its
+own visits. Preserve uncertain deliveries. Already transmitted data cannot
+be recalled. Delete authority on recovery, reset or withdrawal. Never make
+a checklist, administrator role or dependent record confer sending power.
+Redact the representative's name before a model sees a reply, including
+after revocation. They are another adult and have not opted in.
+
+### Shared inboxes
+
+A shared inbox exposes mail to everyone with access to it. Each adult must
+choose a distinct plus address and opt in separately. Only derive the login
+by removing that address's plus suffix. Never take an arbitrary alternate
+sender. Reject mixed private and shared use of the same login. Require
+both the exact recipient and one known per-person reference on the header
+and before parsing a body. Do not infer a match by sender domain, run web
+confirmations or forward uncorrelated text to a model. Keep credentials and
+authorization separate for each profile. Providers may reject or rewrite
+aliases. Set Reply-To to the alias. Treat missing references as unmatched.
+
+### Release images
+
+Routine refreshes build a single committed tree with read-only repository
+permissions. Pair each unsigned archive with its own installer checksums
+and revision. Never publish registry tags or use signing credentials for a
+routine refresh. Users must trust the repository and originating workflow.
+
+Build the application, isolated renderer and relay from an allowlisted build
+context. Keep credentials, household data and build trust roots outside the
+resulting images. Publish only through a trusted versioned release workflow,
+using immutable multi-platform indexes, signed build provenance and software
+bills of materials. Pin all three indexes as a unit and reject stale, partial
+or untrusted selections before starting migration. Never commit archive
+checksums, because later source would accept an older image. Verify with a
+digest-pinned Cosign container when the host has none. Publish a release page
+only after all three images are anonymously readable, from a separate job
+holding the only repository write permission. Keep rollback and source
+builds available. Never give the renderer network access or mount the Docker
+socket into the application.
+
+### Guardian drafts
+
+A parent or legal guardian can prepare a local template for a minor only after
+the existing corroboration and eligibility review and a separate confirmation
+that the exact public listing is still visible. Recheck authority, retention,
+the most recent observation on that site, provider restrictions and stops.
+Never insert an alias, identifier or URL. Keep private tracking times inside
+the dependent envelope. Neither a draft nor a guardian's report of sending
+is a dispatch instruction, a case, proof of receipt or proof of removal.
+
 ## Standing opt-outs and qualification
 
 A directory entry establishes a potential contact only. A fallback needs

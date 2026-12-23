@@ -1,3 +1,4 @@
+import { Invitations } from "./Invitations";
 import { useState } from "react";
 import { Lock, OctagonPause, ShieldCheck } from "lucide-react";
 import { quantity, title, useHousehold } from "./api";
@@ -182,6 +183,7 @@ export function Settings() {
           </button>
         )}
       </Panel>
+      {!data.demo && data.profile.owner && data.user.admin && <Invitations />}
       {data.profile.owner && (
         <Panel title="Data retention">
           <p>

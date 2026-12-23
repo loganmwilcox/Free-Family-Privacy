@@ -127,6 +127,14 @@ If your Mac offers to install *command line developer tools*, accept, wait for i
 
 ### Step 2 · Install Family Privacy
 
+Each update to main rebuilds both Linux image bundles and their installer.
+[Download a matching build or refresh it on demand](docs/deployment/install.md#refresh-images-and-installer-together).
+
+If you downloaded a source archive and its matching prebuilt images, unpack
+the source and follow the [archive instructions](docs/deployment/install.md#prebuilt-images).
+The [Synology and Raspberry Pi guide](docs/deployment/nas-and-pi.md) covers
+both processor families. For a source checkout, use the commands below.
+
 Copy these lines one at a time, paste each into the window and press Enter.
 
 ```sh
@@ -223,8 +231,10 @@ Open the same window as during setup and type `cd Free-Family-Privacy` first.
 | To | Run |
 | --- | --- |
 | Update (makes a backup first) | `./update.sh` |
-| Add another adult | `docker compose exec api python -m app.cli create-user NAME` |
-| Check that everything is healthy | `docker compose exec api python -m app.cli check` |
+| Add another adult | [Invite an adult from Settings](docs/operations/household.md) |
+| Let someone send an approved plan | [Authorize an adult and save a private stop code](docs/operations/household.md#authorize-an-adult-to-send-a-plan) |
+| Check service health and backups | `./tools/doctor.sh` |
+| Check the app from inside the container | `docker compose exec api python -m app.cli check` |
 | Stop, keeping your data | `docker compose down` |
 | Start again | `./setup.sh` |
 | Use it from other devices | [Set up HTTPS](docs/deployment/install.md#use-it-from-other-devices) |
@@ -265,7 +275,7 @@ Every request stays in one list, so you can always see who answered.
 | **Extended reach.** Privacy mailbox on the broker's own domain, found in one directory | 356 contacts | Your choice |
 | **European brokers** | 81 contacts | Your choice |
 | **Guided web forms.** 19 priority sites plus a longer list | 246 rows, 179 distinct URLs | Checklist |
-| **California DROP.** The state's own service for California residents, linked in the app | 600+ brokers | Link |
+| **California DROP.** California residents file with the state and can [record the date](docs/operations/household.md#record-a-california-drop-filing) | Registered brokers | Reminders and optional email exclusions |
 
 One contact often covers several brands. The catalog has **2,161 entries**, and **1,345** of them have an email contact or a guided form. None has been tried live yet, so there are no success rates to show. See [what each number rests on](docs/brokers/coverage.md). Missing a broker? [Suggest one.](https://github.com/loganmwilcox/Free-Family-Privacy/issues)
 
@@ -327,7 +337,7 @@ No. It picks up where it left off. Requests only go out and replies are only rea
 <details>
 <summary><b>Can I use it for my children or parents?</b></summary>
 <br>
-Each adult should have their own account and approve their own letter. The app does not support requests on someone else's behalf yet.
+Each adult keeps a separate account. They can [share a checklist](docs/operations/household.md) or [authorize someone to send one exact plan](docs/operations/household.md#authorize-an-adult-to-send-a-plan) for up to a year. Both adults must confirm the sending plan. The owner can revoke either permission without signing in. Parents and legal guardians can prepare a [local draft](docs/privacy/dependents.md) for a confirmed public listing about a minor. The app sends nothing on a dependent’s behalf.
 </details>
 
 ## Documentation

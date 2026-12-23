@@ -25,7 +25,7 @@ PINS = {
     "ca-registrants.jsonl": "885cb044f754169a5fc68c6d2c52fa1e00f1994217d5b4115e4d345e7e2577f8",
     "ca-registrations.jsonl": "eddab820a229a42d243853330c59c7776c46b98bf9e6d2e7249d54035c137937",
     "delistd.jsonl": "2b6600b8f9fffab5c44a854f156dc674c32a7b8845ac329cdfceeddf3d3d5182",
-    "guided.json": "2868be2da73e7d8cc3fa17e3cfde490e9594c037fa228f42acc8908b354ad0c1",
+    "guided.json": "175cc3e16ccb11d8b048cdf15ae6596bcb5b42176c5a9736631b9cf2292c744f",
     "optery-changes.jsonl": "2f7fd75cf02952c01e16c177c0a2454c33cab4671fb1e440a12cd8aef0b18c5b",
     "optery-reconciliation.jsonl": "7f660713470559018e83b99647c5a027f130696acd3cc1f71108c621de691617",
     "optery.jsonl": "72187ba345e424f831e0afd7d95617c1328acbf82e88153e76fcd24fe89d8e4a",

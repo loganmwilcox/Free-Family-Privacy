@@ -1,42 +1,114 @@
-name: Publish Docker Image
+name: Signed release images
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
   workflow_dispatch:
+
 permissions:
   contents: read
-  packages: write
+
 jobs:
-  docker:
-    name: Build and push multi-arch image
+  release:
+    if: github.ref_type == 'tag' && github.repository == 'loganmwilcox/Free-Family-Privacy'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Require a version tag from the main branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+        with:
+          platforms: arm64
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+        with:
+          cosign-release: v2.6.3
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
-        id: meta
+      - name: Publish each index with inventory and provenance, then sign its digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'version %s\nsource %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" > deploy/images.lock
+          for part in runtime renderer relay; do
+            repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+            if [[ "$part" != runtime ]]; then repo="$repo-$part"; fi
+            docker buildx build --platform linux/amd64,linux/arm64 --target "$part" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --provenance=mode=max --sbom=true --metadata-file "$RUNNER_TEMP/$part.json" \
+              --tag "$repo:$GITHUB_REF_NAME" --push .
+            digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/$part.json")
+            docker buildx imagetools inspect --raw "$repo@$digest" | jq -e \
+              '[.manifests[].platform | select(.os=="linux") | .architecture] | sort == ["amd64","arm64"]'
+            cosign sign --yes -a "git_sha=$GITHUB_SHA" -a "component=$part" "$repo@$digest"
+            printf '%s %s\n' "$part" "$digest" >> deploy/images.lock
+          done
+      - name: Install from signed indexes on a clean database
+        run: |
+          ./setup.sh --no-account --pull
+          ./tools/backup.sh
+          ./tools/doctor.sh
+          docker compose run --rm -T --no-deps migrate alembic check
+          docker compose exec -T executor python - < tests/renderer_smoke.py
+          docker compose exec -T executor python - < tests/live_renderer_smoke.py
+      - name: Package the matching source and image lock
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          git archive HEAD | tar xf - -C "$RUNNER_TEMP/release"
+          cp deploy/images.lock "$RUNNER_TEMP/release/deploy/images.lock"
+          tar czf "$RUNNER_TEMP/family-privacy-release.tar.gz" -C "$RUNNER_TEMP/release" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          name: family-privacy-${{ github.ref_name }}
+          path: |
+            ${{ runner.temp }}/family-privacy-release.tar.gz
+            deploy/images.lock
+          if-no-files-found: error
+
+  publish:
+    name: Publish the installer once anyone can pull its images
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Fetch the tested installer from this run
+        run: gh run download "$GITHUB_RUN_ID" --name "family-privacy-$GITHUB_REF_NAME" --dir release
+      - name: Require anonymous access to all three pinned images
+        shell: bash
+        run: |
+          set -euo pipefail
+          lock=$(find release -name images.lock)
+          for part in runtime renderer relay; do
+            repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+            if [[ "$part" != runtime ]]; then repo="$repo-$part"; fi
+            digest=$(awk -v key="$part" '$1 == key {print $2}' "$lock")
+            if ! docker manifest inspect "$repo@$digest" >/dev/null; then
+              echo "::error::Make the $repo package public in its GitHub settings, then re-run this job."
+              exit 1
+            fi
+          done
+      - name: Attach the installer to the release
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            "$(find release -name family-privacy-release.tar.gz)"

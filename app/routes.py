@@ -178,6 +178,10 @@ def guided() -> tuple[dict, ...]:
                 "minutes": 5,
                 "note": "",
                 "priority": False,
+                "requirements": [],
+                "dark_patterns": [
+                    "Skip paid reports and subscriptions. Stop if asked for payment."
+                ],
             }
         )
     return tuple(sites)

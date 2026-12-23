@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
-from sqlalchemy import ForeignKey, String, Text, exists, or_, select, update
+from sqlalchemy import ForeignKey, String, Text, delete, exists, or_, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.auth import Credentials, User, current_user, reauthenticate
@@ -375,6 +375,14 @@ def save_profile(
             if field in ("authorized", "suspended"):
                 changed_scope = True
                 audit(db, user.id, profile.id, f"profile.{field}.{'on' if value else 'off'}")
+    if updates.authorized is False:
+        # A later reactivation must not restore another adult's access.
+        from app import sending
+        from app.models import HouseholdMandate
+
+        sending.withdraw(db, profile.id, user.id)
+
+        db.execute(delete(HouseholdMandate).where(HouseholdMandate.profile_id == profile.id))
     if not profile.authorized or profile.suspended:
         from app import visits
 
@@ -451,6 +459,9 @@ def erase_profile(
     # before obtaining the profile row, so the two paths cannot invert lock order.
     db.scalar(select(Installation).where(Installation.id == 1).with_for_update())
     db.refresh(profile, with_for_update=True)
+    from app import sending
+
+    sending.withdraw(db, profile.id, user.id)
     # Profile-owned rows cascade. Audit contains opaque IDs and is retained.
     db.delete(profile)
     db.flush()

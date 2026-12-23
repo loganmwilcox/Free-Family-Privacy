@@ -1,7 +1,13 @@
 import qrcode from "qrcode-generator";
 
 /** Drawn locally. The setup key never leaves this page. */
-export function QrCode({ text }: { text: string }) {
+export function QrCode({
+  text,
+  label = "Authenticator setup code",
+}: {
+  text: string;
+  label?: string;
+}) {
   const code = qrcode(0, "M");
   code.addData(text);
   code.make();
@@ -14,7 +20,7 @@ export function QrCode({ text }: { text: string }) {
       className="qr"
       viewBox={`-4 -4 ${size + 8} ${size + 8}`}
       role="img"
-      aria-label="Authenticator setup code"
+      aria-label={label}
       shapeRendering="crispEdges"
     >
       <rect x="-4" y="-4" width={size + 8} height={size + 8} fill="#fff" />

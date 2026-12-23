@@ -40,7 +40,16 @@ def tables():
     return [
         table
         for table in Base.metadata.sorted_tables
-        if table.name not in {"web_sessions", "assistant_grants", "browser_grants", "dependents"}
+        if table.name
+        not in {
+            "web_sessions",
+            "assistant_grants",
+            "browser_grants",
+            "dependents",
+            "household_invites",
+            "household_mandates",
+            "mail_mandates",
+        }
     ]
 
 
@@ -88,6 +97,7 @@ def restore(db, path: Path):
         raise ValueError("Archive too large")
     data = json.loads(_box().decrypt(token))
     # A pre-operations archive lacks exactly these additive, initially empty tables.
+    data["tables"].setdefault("drop_filings", [])
     data["tables"].setdefault("web_visits", [])
     data["tables"].setdefault("browser_work", [])
     data["tables"].setdefault("browser_followups", [])

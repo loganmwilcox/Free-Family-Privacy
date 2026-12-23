@@ -117,3 +117,115 @@ def test_setup_stops_writers_before_migrating(tmp_path, stopped, reviewed):
     starts = [i for i, call in enumerate(calls) if call.startswith("compose up")]
     assert (result.returncode == 0) == stopped
     assert starts == ([stop + 1] if stopped else [])
+
+
+@pytest.fixture
+def installation(tmp_path):
+    import shutil
+
+    for directory in ("tools", "bin", "deploy"):
+        (tmp_path / directory).mkdir()
+    for name in ("tools/images.sh", "setup.sh", ".env.example"):
+        shutil.copy(ROOT / name, tmp_path / name)
+    (tmp_path / ".env").write_text(
+        "FP_TAG=local\nFP_ORIGIN=http://127.0.0.1:3101\nCOMPOSE_PROFILES=autopilot,backup,reviewed\n"
+    )
+    for name, body in {
+        "docker": """echo "docker $*" >> "$LOG"
+case "$*" in
+  'info --format {{.Architecture}}') echo amd64 ;;
+  'image inspect --format {{.Os}}/{{.Architecture}} '*) echo linux/amd64 ;;
+  'compose config --services') printf 'api\\nexecutor\\n' ;;
+  *cosign@*component=renderer*) test -z "$BAD_SIGNATURE" ;;
+esac""",
+        "cosign": """echo "cosign $*" >> "$LOG"
+case "$*" in
+   *component=renderer*) test -z "$BAD_SIGNATURE" ;;
+esac""",
+        "id": "echo 1000",
+    }.items():
+        script = tmp_path / "bin" / name
+        script.write_text("#!/bin/sh\n" + body + "\n")
+        script.chmod(0o700)
+    log = tmp_path / "calls"
+
+    def run(*args, fail=False):
+        log.write_text("")
+        result = subprocess.run(
+            [tmp_path / "setup.sh", "--no-account", *args],
+            cwd=tmp_path,
+            env={
+                "PATH": f"{tmp_path}/bin:{os.environ['PATH']}",
+                "LOG": str(log),
+                "BAD_SIGNATURE": "1" if fail else "",
+            },
+            capture_output=True,
+            timeout=10,
+        )
+        return result.returncode, log.read_text()
+
+    return run
+
+
+def test_release_uses_only_three_verified_digest_pins(installation, tmp_path):
+    data = ["version v1.2.3", "source " + "e" * 40]
+    data.extend(
+        name + " sha256:" + key * 64
+        for name, key in zip(("runtime", "renderer", "relay"), "abc", strict=True)
+    )
+    path = tmp_path / "deploy/images.lock"
+    path.write_text("\n".join(data) + "\n")
+    code, calls = installation(fail=True)
+    assert code and "docker pull" not in calls and " stop " not in calls
+    assert "FP_API_IMAGE" not in (tmp_path / ".env").read_text()
+    code, calls = installation()
+    assert not code
+    assert calls.count("cosign verify") == 3 and calls.count("docker pull --quiet") == 3
+    assert "docker compose build" not in calls
+    assert "docker.yml@refs/tags/v1.2.3" in calls
+    assert (
+        "ghcr.io/loganmwilcox/free-family-privacy@sha256:" + "a" * 64 + " python -m app.bootstrap"
+        in calls
+    )
+    assert (tmp_path / ".env").read_text().count("@sha256:") == 3
+    # Docker is the only host requirement, so verification falls back to a pinned container.
+    (tmp_path / "bin/cosign").rename(tmp_path / "bin/unused")
+    code, calls = installation(fail=True)
+    assert code and "docker pull" not in calls and " stop " not in calls
+    code, calls = installation()
+    assert not code and calls.count("projectsigstore/cosign@sha256:") == 3
+    assert calls.rindex(" verify --certificate-identity ") < calls.index("docker pull --quiet")
+    path.write_text("\n".join(data[:-1]) + "\n")
+    code, calls = installation("--pull")
+    assert code and "docker pull" not in calls and " stop " not in calls
+    code, calls = installation("--build")
+    assert not code and "compose build api" in calls and "compose build renderer relay" in calls
+    assert "FP_API_IMAGE" not in (tmp_path / ".env").read_text()
+
+
+def test_bundle_checksum_and_persistent_local_selection(installation, tmp_path):
+    import hashlib
+
+    archive = tmp_path / "local.tar"
+    archive.write_bytes(b"synthetic")
+    # A checkout must never vouch for images built from some other commit.
+    assert not (ROOT / "deploy/prebuilt.sha256").exists()
+    code, calls = installation("--images", archive.name)
+    assert code and "image load" not in calls and " stop " not in calls
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    (tmp_path / "deploy/prebuilt.sha256").write_text(digest + "  family-privacy-linux-amd64.tar\n")
+    code, calls = installation("--images", archive.name)
+    assert not code and "image load --input local.tar" in calls
+    assert "build " not in calls and "pull " not in calls and calls.count("image tag") == 3
+    assert "family-privacy:bundle-" + digest[:16] + " python -m app.bootstrap" in calls
+    code, calls = installation()
+    assert not code and "build " not in calls and "pull " not in calls and "image load" not in calls
+    archive.write_bytes(b"changed")
+    code, calls = installation("--images", archive.name)
+    assert code and "image load" not in calls and " stop " not in calls
+    # An archive upgrade must not run the new migration with last release's images.
+    (tmp_path / "deploy/prebuilt.sha256").write_text(
+        "f" * 64 + "  family-privacy-linux-amd64.tar\n"
+    )
+    code, calls = installation()
+    assert code and "bootstrap" not in calls and " stop " not in calls

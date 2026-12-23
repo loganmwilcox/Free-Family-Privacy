@@ -13,6 +13,40 @@ What works today, how it was shown, and what is missing. The 0.5.0 baseline is p
 
 ## Development since 0.5.0
 
+### Authorized agents and prebuilt images
+
+| Capability | Local evidence | Limits |
+| --- | --- | --- |
+| Owner and named adult approve one mail plan | `test_delegated_sending.py`, PostgreSQL browser handoff and printable slip in `web/tests/household_sharing.py` | Both adults need accounts and fresh MFA. A broker may require separate proof. |
+| Recheck permission for queued mail, reminders and visits | Local SMTP, signed-out revocation, agent changes, stale credentials and synthetic visit interruption in `test_web_fallback.py` | Cannot recall mail. No live recipe qualifies for delegated web access. |
+| Separate addresses for a shared inbox | Exact alias, Reply-To and request reference tests, including the wrong recipient | Anyone with mailbox access can read both adults' mail. Provider alias delivery remains untested. |
+| Linux amd64 and arm64 application, renderer and relay | Buildx outputs, checksum and binary inspections, `test_package_images.py`, native amd64 Compose installation, emulated Arm application import | Arm hardware, DSM and Pi deployment remain untested. Local archives are unsigned. |
+| Automatic and manual bundle refresh | Workflow lint and local packaging fixtures | The first hosted build requires a merge or a manual run once the workflow is on main. |
+| Signed release workflow | Workflow lint and simulated signature, missing digest, stale bundle and checksum failures in `test_scripts.py`. CI verifies a public signature with the pinned Cosign container and rejects the wrong signer | No public tag, registry push, live signing or signed pull was performed for this build. |
+
+Migration `f506c0de0004` adds one revocable sending permission per owner.
+It is excluded from encrypted exports. Downgrade disables affected grants
+and stops or holds linked visits for review. See [delegation and mailbox
+setup](operations/household.md#authorize-an-adult-to-send-a-plan),
+[prebuilt installations](deployment/install.md#prebuilt-images) and
+[recovery](operations/recovery.md).
+
+### Household setup, checklist sharing and California DROP
+
+| Capability | Local evidence | Limits |
+| --- | --- | --- |
+| Single-use adult invitation and authenticator enrollment | `test_household_manager.py`, `web/tests/household_sharing.py` | A stolen unused code can enroll an independent account. Share privately. |
+| Revocable checklist changes by a second adult | Two browsers, stale-tab denial, owner and signed-out revocation, stop and recovery tests | No proxy approvals, vault access, mail or live visits. Separate read-only grants still apply. |
+| Guardian draft for one confirmed listing | `test_dependents.py`, `test_dependents_browser.py` | Parent or legal guardian of a child or teen only. No child identifiers in the draft, no dispatch. |
+| Private filing record and California email exclusion | `test_drop.py`, `test_web_fallback.py`, `test_backup.py` | Self-reported. No California connection, coverage determination or verified absence. |
+| Setup diagnostics and guided hints | `test_cli_doctor.py`, `test_routes.py` and Compose smoke check | Clock and backup signals require independent checks. Site hints reuse existing research. |
+
+See [operator instructions](operations/household.md) and the [trust boundaries](security/threat-model.md).
+Migration `f505c0de0003` adds invitations, checklist grants and encrypted DROP
+filings. Back up before upgrading. Downgrade removes those tables and DROP
+reminders. Keep processing stopped and restore a compatible backup before
+using an older release, since it cannot enforce a new DROP exclusion.
+
 The [post-merge replay report](route-replay.md) records primary-product
 fallback checks at proposal and dispatch, partial-reply handling, the
 two-browser controlled removal and the separate emailed-form replays.

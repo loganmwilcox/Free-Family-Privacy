@@ -23,7 +23,7 @@ export function FirstRunHelp() {
           and enter your own private passphrase when prompted.
         </p>
         <p>
-          Joining an existing household? Ask that person to run
+          An administrator can create an invitation in Settings. They can also run
           <code> docker compose exec api python -m app.cli create-user NAME</code> with your new
           username. Enter your own passphrase at the computer. Each adult has a separate profile.
         </p>

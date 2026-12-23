@@ -32,3 +32,13 @@ data/
 /*.csv
 /*.xlsx
 /*-Plan.md
+
+# A tagged release supplies an authenticated image index lock.
+/deploy/images.lock
+
+# Checksums belong to one build. Only its generated installer carries them.
+/deploy/prebuilt.sha256
+/deploy/source-revision
+
+# Generated multi-architecture installation bundles
+/dist/images-*/

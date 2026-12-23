@@ -1,3 +1,5 @@
+import { PermissionSlip } from "./Sending";
+import { VerifyAccount } from "./Invitations";
 import { useState } from "react";
 import { Check as Tick, Rocket } from "lucide-react";
 import { quantity, title, useHousehold } from "./api";
@@ -200,6 +202,7 @@ function Connect({ pilot, reload }: StepProps) {
         const body: Record<string, unknown> = {
           profile_id: data.profile.id,
           address: String(f.get("address")).trim(),
+          shared_inbox: f.has("shared_inbox"),
           password: String(f.get("password")),
           provider,
         };
@@ -219,6 +222,18 @@ function Connect({ pilot, reload }: StepProps) {
         Use a separate address for privacy requests. An app password can open the entire mailbox. We
         test sign-in and read-only inbox access over encrypted connections without sending mail.
       </p>
+      <details open={pilot.shared_inbox || undefined}>
+        <summary>Use a shared household inbox</summary>
+        <p>
+          People with access to this inbox can read everyone's messages. Only use this if the
+          provider supports sending and receiving plus addresses. Give each adult a different alias,
+          such as household+alex@example.com.
+        </p>
+        <Check name="shared_inbox" defaultChecked={pilot.shared_inbox}>
+          Sign in with the address before the plus suffix and send from my alias. Only replies with
+          my exact alias and request reference will be matched. I will check other mail myself.
+        </Check>
+      </details>
       {pilot.mailbox === "failed" && (
         <Note warning>{mailboxErrors[pilot.mailbox_error || "unavailable"]}</Note>
       )}
@@ -295,7 +310,7 @@ function Connect({ pilot, reload }: StepProps) {
   );
 }
 
-type Preview = {
+export type Preview = {
   web: Record<
     string,
     {
@@ -381,11 +396,13 @@ function Contacts({
 }
 
 export function Approval({ pilot, reload }: StepProps) {
-  const { data, change, busy, go } = useHousehold();
+  const { data, change, busy, go, refresh } = useHousehold();
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
+  const [delegate, setDelegate] = useState(false);
+  const [receipt, setReceipt] = useState<{ code: string; permission: string }>();
   const [preview, setPreview] = useState<{
-    plan: AutopilotPlan & { profile_id: string };
+    plan: AutopilotPlan & { profile_id: string; manager?: string; agent_name?: string };
     result: Preview;
   }>();
   const plan = pilot.draft || pilot.plan;
@@ -398,6 +415,7 @@ export function Approval({ pilot, reload }: StepProps) {
     ? ["name"]
     : ["first_name", "last_name"];
   const missing = limited && !contacts.length;
+  const sites = delegate ? pilot.agent_web_sites : pilot.web_sites;
   return (
     <>
       <form
@@ -408,6 +426,12 @@ export function Approval({ pilot, reload }: StepProps) {
           const f = new FormData(e.currentTarget);
           const body = {
             profile_id: data.profile.id,
+            ...(delegate
+              ? {
+                  manager: String(f.get("manager")).trim(),
+                  agent_name: String(f.get("agent_name")).trim(),
+                }
+              : {}),
             fields: f.getAll("fields").map(String),
             web_sites: limited ? [] : f.getAll("web_sites").map(String),
             challenge_help: !limited && f.has("challenge_help"),
@@ -418,6 +442,7 @@ export function Approval({ pilot, reload }: StepProps) {
             daily: Number(f.get("daily") || 10),
             repeat_days: Number(f.get("repeat_days") || 180),
             jurisdiction,
+            skip_drop_filed: jurisdiction === "CA" && !limited && f.has("skip_drop_filed"),
             warmup: limited || f.has("warmup"),
           };
           if ((e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "save") {
@@ -431,14 +456,59 @@ export function Approval({ pilot, reload }: StepProps) {
               go("Overview");
             return;
           }
-          const result = await change<Preview>("autopilot/preview", body, { refresh: false });
+          const result = await change<Preview>(
+            delegate ? "mandates/mail/preview" : "autopilot/preview",
+            body,
+            { refresh: false },
+          );
           if (result) setPreview({ plan: body, result });
         }}
       >
-        {!limited && !!pilot.web_sites?.length && (
+        {pilot.acting_as_agent && (
+          <Note>
+            Editing this as a personal plan replaces delegated sending. Review the sender before
+            approving.
+          </Note>
+        )}
+        {!data.demo && !pilot.enabled && (
+          <>
+            <Check checked={delegate} onChange={(e) => setDelegate(e.target.checked)}>
+              Authorize another adult to send this plan
+            </Check>
+            {delegate && (
+              <fieldset className="stack">
+                <legend>Authorized agent</legend>
+                <p>
+                  The other adult can review the exact letter, shared details, mailbox address and
+                  recipients. They must accept before delivery starts. This replaces any previous
+                  sending permission.
+                </p>
+                <label>
+                  Agent’s household username
+                  <input name="manager" minLength={3} maxLength={48} required autoComplete="off" />
+                </label>
+                <label>
+                  Agent’s name for the letter
+                  <input
+                    name="agent_name"
+                    minLength={2}
+                    maxLength={96}
+                    required
+                    autoComplete="off"
+                  />
+                </label>
+                <p>
+                  Use a dedicated address for this person. Replies remain in the connected mailbox.
+                  Check that each provider accepts an agent.
+                </p>
+              </fieldset>
+            )}
+          </>
+        )}
+        {!limited && !!sites?.length && (
           <fieldset className="stack">
             <legend>Also remove web listings</legend>
-            {pilot.web_sites.map((site) => (
+            {sites.map((site) => (
               <label key={site}>
                 <input type="checkbox" name="web_sites" value={site} />
                 {site}
@@ -476,7 +546,11 @@ export function Approval({ pilot, reload }: StepProps) {
                 key={g.id}
                 name="groups"
                 value={g.id}
-                defaultChecked={plan ? plan.groups.includes(g.id) : g.id === "filed"}
+                defaultChecked={
+                  plan
+                    ? plan.groups.includes(g.id) && !(g.id === "filed" && plan.skip_drop_filed)
+                    : g.id === "filed"
+                }
               >
                 {g.label} <b>{g.count.toLocaleString()}</b>
                 <span className="muted block">{g.detail}</span>
@@ -525,11 +599,28 @@ export function Approval({ pilot, reload }: StepProps) {
             wording.
           </Check>
         )}
+        {jurisdiction === "CA" &&
+          !limited &&
+          (pilot.drop ? (
+            <Check name="skip_drop_filed" defaultChecked={plan?.skip_drop_filed === true}>
+              Skip registered broker email contacts through DROP (
+              {pilot.groups.find((g) => g.id === "filed")?.count} in this release). This overrides
+              the registered group above, including reminders and fallback mail. Choose another
+              group to keep sending email. Web visits stay separate.
+            </Check>
+          ) : (
+            <Note>
+              Already filed with California? Record your DROP date in Autopilot before excluding
+              registered contacts.
+            </Note>
+          ))}
         {!limited && (
           <>
-            <Check name="include_new" defaultChecked={pilot.draft?.include_new ?? false}>
-              Include new brokers added to these groups by future updates
-            </Check>
+            {!delegate && (
+              <Check name="include_new" defaultChecked={pilot.draft?.include_new ?? false}>
+                Include new brokers added to these groups by future updates
+              </Check>
+            )}
             <details>
               <summary>Pace and repeats</summary>
               <div className="stack">
@@ -566,7 +657,7 @@ export function Approval({ pilot, reload }: StepProps) {
           <button className="primary" disabled={busy || missing}>
             Review the letter
           </button>
-          {!pilot.approved && (
+          {!pilot.approved && !delegate && (
             <button value="save" disabled={busy || missing}>
               Save for later
             </button>
@@ -609,19 +700,29 @@ export function Approval({ pilot, reload }: StepProps) {
                   </p>
                 </section>
               ))}
-              <label>
-                Password
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </label>
-              <label>
-                Fresh authenticator code
-                <input value={otp} onChange={(e) => setOtp(e.target.value)} />
-              </label>
+              {!preview.plan.manager && (
+                <>
+                  <label>
+                    Password
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Fresh authenticator code
+                    <input value={otp} onChange={(e) => setOtp(e.target.value)} />
+                  </label>
+                </>
+              )}
             </>
+          )}
+          {preview.plan.skip_drop_filed && (
+            <Note>
+              Registered broker contacts are excluded from email, including future additions to that
+              group. Check your DROP status separately.
+            </Note>
           )}
           {preview.plan.pilot ? (
             <>
@@ -676,37 +777,103 @@ export function Approval({ pilot, reload }: StepProps) {
             Some brokers may not have these details yet. Share only what you are comfortable
             sending. Email that has gone out cannot be recalled.
           </Note>
-          <div className="buttons end">
-            <button onClick={() => setPreview(undefined)} disabled={busy}>
-              Go back
-            </button>
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={async () => {
-                const ok = await change(
-                  "autopilot/enable",
+          {preview.plan.manager ? (
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                const { password, otp } = Object.fromEntries(new FormData(form));
+                form.reset();
+                const signed = await change<{ code: string; permission: string }>(
+                  "mandates/mail",
                   {
                     ...preview.plan,
                     token: preview.result.token,
-                    verification: Object.keys(preview.result.web || {}).length
-                      ? { password, otp }
-                      : null,
+                    authorize_agent: true,
+                    verification: { password, otp },
                   },
-                  { success: "Autopilot is on. You can close this page." },
+                  { refresh: false },
                 );
-                setPassword("");
-                setOtp("");
-                if (ok) {
+                if (signed) {
                   setPreview(undefined);
-                  await reload();
+                  setReceipt(signed);
                 }
               }}
             >
-              <Rocket size={18} aria-hidden="true" />{" "}
-              {preview.plan.pilot ? "Approve pilot" : "Approve and start"}
-            </button>
-          </div>
+              <Check required>
+                I authorize {preview.plan.agent_name} ({preview.plan.manager}) to review these
+                details and start this exact plan for me for up to one year.
+              </Check>
+              <VerifyAccount />
+              <div className="buttons end">
+                <button type="button" onClick={() => setPreview(undefined)}>
+                  Go back
+                </button>
+                <button className="primary" disabled={busy}>
+                  Grant sending permission
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="buttons end">
+              <button onClick={() => setPreview(undefined)} disabled={busy}>
+                Go back
+              </button>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={async () => {
+                  const ok = await change(
+                    "autopilot/enable",
+                    {
+                      ...preview.plan,
+                      token: preview.result.token,
+                      verification: Object.keys(preview.result.web || {}).length
+                        ? { password, otp }
+                        : null,
+                    },
+                    { success: "Autopilot is on. You can close this page." },
+                  );
+                  setPassword("");
+                  setOtp("");
+                  if (ok) {
+                    setPreview(undefined);
+                    await reload();
+                  }
+                }}
+              >
+                <Rocket size={18} aria-hidden="true" />{" "}
+                {preview.plan.pilot ? "Approve pilot" : "Approve and start"}
+              </button>
+            </div>
+          )}
+        </Modal>
+      )}
+      {receipt && (
+        <Modal
+          title="Save your sending stop code"
+          onClose={() => {
+            setReceipt(undefined);
+            void refresh();
+          }}
+        >
+          <p>
+            Keep this one-time display private. Use the code on the sign-in page to revoke sending.
+            You can also revoke from Family.
+          </p>
+          <pre className="private-code">{receipt.code}</pre>
+          <p>Ask the agent to open Family and review the plan. Nothing sends before they accept.</p>
+          <PermissionSlip text={receipt.permission} />
+          <button
+            onClick={() => {
+              setReceipt(undefined);
+              go("Family");
+              void refresh();
+            }}
+          >
+            Done
+          </button>
         </Modal>
       )}
     </>

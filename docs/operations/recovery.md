@@ -38,7 +38,7 @@ Stop all containers and block egress first if the host is compromised. On a trus
 docker compose run --rm --no-deps api python -m app.cli reset-access adult-one
 ```
 
-The adult enters a new passphrase at the terminal. Old sessions and the old TOTP seed are removed. The action is audited. Re-enroll immediately while controlling physical access. Only a fully enrolled administrator can resume in the UI. A processing stop pauses jobs and external handling, including routine retention. It is not a lock on reading local records, erasure or encrypted backup creation.
+The adult enters a new passphrase at the terminal. Old sessions and the old TOTP seed are removed. Reset also invalidates invitations issued by this account and any checklist or sending permissions it gave or received. The action is audited. Re-enroll immediately while controlling physical access. Only a fully enrolled administrator can resume in the UI. A processing stop pauses jobs and external handling, including routine retention. It is not a lock on reading local records, erasure or encrypted backup creation.
 
 ## Back up
 
@@ -48,7 +48,14 @@ The adult enters a new passphrase at the terminal. Old sessions and the old TOTP
 
 The optional Compose backup process also takes a snapshot at startup and every 24 hours. Its default retention is 14 days for scheduled archives. It requires an encrypted filesystem supporting atomic hard links. The backup mount is `./backups` or `./backups/demo` for the lab. Protect storage, test backups quarterly and copy archives to private offline media. Keys and operator configuration are deliberately excluded. Both the original vault key and the independent backup key are needed for recovery.
 
-The app uses a transactionally consistent logical snapshot, bounded to roughly 100 MiB of serialized rows. PostgreSQL uses repeatable read. The archive includes account hashes, TOTP envelopes and encrypted data but excludes browser sessions. The entire archive is authenticated and encrypted. A size error requires a separately managed encrypted native PostgreSQL backup. Do not log or write plaintext dumps as a workaround. Keep a release version and dataset revision with every archive.
+The app uses a transactionally consistent logical snapshot, bounded to roughly 100 MiB of serialized rows. PostgreSQL uses repeatable read. The archive includes account hashes, TOTP envelopes, encrypted DROP filings and review reminders. It excludes browser sessions, unused invitations, checklist grants, pending and accepted sending permissions, and dependent records. Restore keeps dispatch stopped. Recheck the filing and remaining recipient groups before approving email again. The entire archive is authenticated and encrypted. A size error requires a separately managed encrypted native PostgreSQL backup. Do not log or write plaintext dumps as a workaround. Keep a release version and dataset revision with every archive.
+
+After restoring, reconnect each mailbox. Both parties must confirm a new
+[delegated plan](household.md#authorize-an-adult-to-send-a-plan) before it can
+send. Old stop codes and printed slips cannot reactivate a plan. Downgrading
+migration `f506c0de0004` disables affected mail grants and halts linked browser
+work or holds possible submissions for reconciliation. Check the sent folder
+and any outstanding visits before authorizing a replacement.
 
 ## Restore without overwriting a database
 

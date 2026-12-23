@@ -7,6 +7,8 @@ umask 077
 say() { printf '\n\033[1m%s\033[0m\n' "$1"; }
 stop() { printf '\n%s\n' "$1" >&2; exit 1; }
 
+mode=auto
+bundle=""
 origin=""
 account=yes
 port=3101
@@ -14,10 +16,16 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --origin) [ "$#" -ge 2 ] || stop "Add the address after --origin."; origin="$2"; shift 2 ;;
     --port) [ "$#" -ge 2 ] || stop "Add a number after --port."; port="$2"; shift 2 ;;
+    --images) [ "$#" -ge 2 ] || stop "Add the image archive path."; mode=images; bundle="$2"; shift 2 ;;
+    --build) mode=build; shift ;;
+    --pull) mode=pull; shift ;;
     --no-account) account=no; shift ;;
     -h|--help)
       echo "Usage: ./setup.sh [--port 3101] [--origin https://privacy.example.lan]"
       echo "  --origin  HTTPS address, if you put a TLS proxy in front for other devices"
+      echo "  --images FILE   Load the matching prebuilt Docker archive"
+      echo "  --pull          Verify and pull a pinned signed release"
+      echo "  --build         Build all selected images from source"
       echo "  --no-account  Skip creating the first account"
       exit 0 ;;
     *) stop "Unknown option: $1. Try ./setup.sh --help" ;;
@@ -61,30 +69,65 @@ if [ ! -f .private/vault.key ]; then
   fi
   say "Creating encryption keys"
 fi
-if [ -n "${FP_BUILD_CA:-}" ]; then
-  docker build --secret "id=build_ca,src=$FP_BUILD_CA" -t "family-privacy:local" .
-else
-  say "Building. The first time takes a few minutes."
-  docker compose build api
-fi
 # Existing household installations also receive the isolated browser.
 if grep -q '^COMPOSE_PROFILES=' .env && ! grep -q '^COMPOSE_PROFILES=.*reviewed' .env; then
   sed 's/^COMPOSE_PROFILES=.*/&,reviewed/' .env > .env.new
   mv .env.new .env
 fi
-services=$(docker compose config --services)
-if printf '%s\n' "$services" | grep -qx executor; then
-  if [ -n "${FP_BUILD_CA:-}" ]; then
-    docker build --secret "id=build_ca,src=$FP_BUILD_CA" --target renderer \
-      -t "family-privacy-renderer:$(sed -n 's/^FP_TAG=//p' .env)" .
-    docker compose build relay
+# A signed release includes the exact three index digests. A source checkout
+# without those pins keeps the local build path.
+if [ "$mode" = auto ]; then
+  if [ -f deploy/images.lock ]; then
+    mode=pull
+  elif grep -q '^FP_TAG=bundle-' .env; then
+    mode=loaded
+  elif grep -q '^FP_API_IMAGE=' .env; then
+    stop "A pinned installation needs its release lock or an explicit --build."
   else
-    docker compose build renderer relay
+    mode=source
   fi
 fi
+if [ "$mode" != source ]; then
+  # shellcheck source=tools/images.sh
+  . ./tools/images.sh
+fi
+unset FP_TAG FP_API_IMAGE FP_RENDERER_IMAGE FP_RELAY_IMAGE
+case "$mode" in
+  images) import_bundle "$bundle" ;;
+  pull) fetch_release ;;
+  build) configure_images local ;;
+  loaded)
+    bundle_tag
+    [ "$(sed -n 's/^FP_TAG=//p' .env)" = "$tag" ] || stop "Installed images and source differ. Load matching images with --images FILE or use --build."
+    for component in family-privacy family-privacy-renderer family-privacy-relay; do
+      docker image inspect "$component:$tag" >/dev/null || stop "Load the bundle again with --images FILE or use --build."
+    done ;;
+esac
+tag=$(sed -n 's/^FP_TAG=//p' .env)
+tag=${tag:-local}
+if [ "$mode" = source ] || [ "$mode" = build ]; then
+  if [ -n "${FP_BUILD_CA:-}" ]; then
+    docker build --secret "id=build_ca,src=$FP_BUILD_CA" -t "family-privacy:$tag" .
+  else
+    say "Building. The first time takes a few minutes."
+    docker compose build api
+  fi
+  services=$(docker compose config --services)
+  if printf '%s\n' "$services" | grep -qx executor; then
+    if [ -n "${FP_BUILD_CA:-}" ]; then
+      docker build --secret "id=build_ca,src=$FP_BUILD_CA" --target renderer \
+        -t "family-privacy-renderer:$tag" .
+      docker compose build relay
+    else
+      docker compose build renderer relay
+    fi
+  fi
+fi
+api_image=$(sed -n 's/^FP_API_IMAGE=//p' .env)
+api_image=${api_image:-family-privacy:$tag}
 # Runs in the image, so the host needs Docker and nothing else.
 docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/host" \
-  "family-privacy:$(sed -n 's/^FP_TAG=//p' .env)" python -m app.bootstrap --directory /host/.private
+  "$api_image" python -m app.bootstrap --directory /host/.private
 
 say "Starting"
 # Nothing may write or send while the database changes shape.
@@ -114,6 +157,11 @@ Next:
 Copy the .private folder somewhere safe and offline. Your backups cannot be
 opened without it.
 
-Add another adult:  docker compose exec api python -m app.cli create-user NAME
-Update later:       ./update.sh
+Invite another adult from Settings after signing in.
+Check this installation with ./tools/doctor.sh
 EOF
+if [ -e .git ]; then
+  echo "Update later with ./update.sh"
+else
+  echo "See docs/deployment/install.md before upgrading this archive installation."
+fi

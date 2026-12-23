@@ -29,7 +29,7 @@ SENDER = "avery@mail.test"
 
 
 def journey(origin, password, server, out):
-    from app import courier, db
+    from app import courier, db, routes
     from app.autopilot import Grant, Mailbox, Outreach
 
     def shot(page, name):
@@ -71,7 +71,7 @@ def journey(origin, password, server, out):
         page.get_by_label("Phone (optional)").fill("615-555-0100")
         page.get_by_label("These are my own details", exact=False).check()
         click("Save my details")
-        expect(page.get_by_text("Do this first: California DROP")).to_be_visible()
+        expect(page.get_by_role("heading", name="Start with California DROP")).to_be_visible()
 
         page.get_by_label("Email address", exact=True).fill(SENDER)
         page.get_by_label("App password").fill("app-password")
@@ -167,7 +167,8 @@ def journey(origin, password, server, out):
         shot(page, "extras")
 
         page.get_by_label("Done with Intelius").click()
-        expect(page.get_by_text("19 left", exact=False)).to_be_visible()
+        remaining = routes.summary()["guided_priority"] - 1
+        expect(page.get_by_text(f"{remaining} left ·", exact=False)).to_be_visible()
 
         sent = len(server.sent)
         click("Pause")

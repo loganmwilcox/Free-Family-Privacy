@@ -402,3 +402,48 @@ def test_catalog_restrictions_override_positive_guardian_assessment(client, guar
             },
         )
         assert result.json()["state"] == "restricted"
+
+
+def test_private_guardian_draft_needs_latest_review_and_manual_confirmation(client, db, guardian):
+    from app.autopilot import Outreach
+    from app.cases import Case
+
+    _, profile, _ = guardian
+    subject = _enroll(client, profile, review_removal=True)
+    obs = _observe(client, subject).json()
+    target = {**subject, "broker_id": "spokeo", "observation_id": obs["id"]}
+    body = {**target, "action": "draft", "confirmed_listing": True}
+    path = BASE + "/draft"
+    assert client.post(path, json=body).status_code == 409
+    checks = dict(
+        decision="assess",
+        corroborated=True,
+        provider_accepts_guardian=True,
+        authority_checked=True,
+        eligibility_checked=True,
+    )
+    assert client.post(BASE + "/review", json=target | checks).json()["state"] == "manual_only"
+    for change in (
+        {"confirmed_listing": False},
+        {"broker_id": "whitepages"},
+        {"action": "record_sent", "sent_manually": True},
+    ):
+        assert client.post(path, json=body | change).status_code == 409
+    assert client.post(path, json=body | {"url": "https://example.test"}).status_code == 422
+    result = client.post(path, json=body).json()["draft"]
+    assert "Spokeo" in result and "Clover" not in result and "[exact listing URL]" in result
+    assert not db.scalar(select(Outreach)) and not db.scalar(select(Case))
+    assert "drafted_at" not in client.get("/api/state").text
+    record = body | {"action": "record_sent"}
+    assert client.post(path, json=record).status_code == 409
+    record["sent_manually"] = True
+    assert client.post(path, json=record).json() == {"recorded": True}
+    assert client.post(path, json=record).status_code == 409
+    assert _entries(client, profile)[0]["observations"][0]["requested_at"]
+    newer = _observe(client, subject).json()
+    target["observation_id"] = newer["id"]
+    assert client.post(BASE + "/review", json=target | checks).json()["state"] == "manual_only"
+    assert _observe(client, subject, outcome="not_seen").status_code == 200
+    assert client.post(path, json=body | target).status_code == 409
+    assert client.post(BASE + "/revoke", json=subject).status_code == 200
+    assert client.post(path, json=body | target).status_code == 404

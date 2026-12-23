@@ -20,6 +20,7 @@ def binding(db, pid, details):
     box = db.get(autopilot.Mailbox, pid)
     visits.require(box and box.status == "ok" and box.validity)
     config = autopilot.mailbox_settings(box)
+    visits.require(not config.get("shared_login"))
     visits.require(config["address"] == details.get("email") and config["imap"] in VERDICTS)
     return dict(revision=box.revision, validity=box.validity, cursor=box.cursor)
 

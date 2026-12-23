@@ -25,11 +25,28 @@ def relay(request, hosts):
         return {"deny": True}
 
 
+def reserve(session, key):
+    """Serialize starts for a product without holding a slot while another adult waits."""
+    visits.ops.lock_work(session)
+    row = session.get(WebVisit, key, populate_existing=True)
+    at = visits.now()
+    if not row or row.state != "queued" or row.until > at:
+        return None
+    for previous in session.scalars(
+        select(WebVisit).where(WebVisit.site == row.site, WebVisit.profile_id != row.profile_id)
+    ):
+        row.until = max(row.until, visits.read(previous).get("started", 0) + 10)
+    return visits.claim(session, key) if row.until <= at else None
+
+
 def execute(key):
     proof = None
     try:
         with db.Sessions.begin() as session:
-            proof, command = visits.claim(session, key)
+            reserved = reserve(session, key)
+            if not reserved:
+                return
+            proof, command = reserved
         hosts = command["program"]["hosts"]
         with connect(RENDER, 11001) as sock:
             for _ in range(2500):

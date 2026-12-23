@@ -211,7 +211,12 @@ def test_recipe_pin_and_site_permissions(page):
     from app.workflows.web import PROGRAMS
 
     manifest = json.loads((ROOT / "manifest.json").read_text())
-    hosts = {f"https://{host}/*" for r in PROGRAMS.values() for host in r.hosts}
+    hosts = {
+        f"https://{host}/*"
+        for r in PROGRAMS.values()
+        if "chrome" in r.channels()
+        for host in r.hosts
+    }
     assert set(manifest["optional_host_permissions"]) == hosts
     code = (ROOT / "runner.js").read_text()
     canonical = code[code.index("function canonical(") : code.index("const wait =")]
@@ -223,7 +228,7 @@ def test_recipe_pin_and_site_permissions(page):
     )
     for rule in PROGRAMS.values():
         program = rule.model_dump(mode="json")
-        assert page.evaluate("r=>window.check(r)", program)
+        assert page.evaluate("r=>window.check(r)", program) == ("chrome" in rule.channels())
         assert not page.evaluate("r=>window.check(r)", program | {"hosts": ["example.test"]})
 
 

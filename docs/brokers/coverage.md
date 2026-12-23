@@ -1,5 +1,23 @@
 # Coverage and evidence
 
+## Wave 2 · 23 December 2026
+
+| Measure | Count and boundary |
+| --- | --- |
+| Catalog identities | 2,161 product IDs across 1,961 domains. Distinct controllers unknown. |
+| Guided coverage | 246 rows, 257 distinct product IDs and 179 distinct URLs |
+| Correspondence | 977 distinct role inboxes for 1,110 product IDs. No validated listing-equivalent fallback. |
+| Anonymous inspections | Six public entry forms, including two request candidates |
+| Executable product-specific v2 actions | Three. PeopleConnect sign-in through Intelius, plus PeopleFinders and Spokeo request pilots |
+| Controlled-test-qualified first writes | Two listing pilots. No complete real-product removal contract qualified in fixtures. |
+| Complete live-qualified removal integrations | Zero. No live autonomous completions or independently verified live removals. |
+
+The [product matrix and remaining evidence](wave-2.md) cover each priority
+broker. URLs and mailboxes can overlap in product scope. The registry keeps
+all 2,161 unsupported for complete live removal. Historical capability flags
+and partial operations use different definitions. See the
+[measured results](../wave-2-results.md) for denominators.
+
 ## Routes that receive requests
 
 [`app/routes.py`](../../app/routes.py) builds the list from checksummed files in the release. Run `python -m app.routes` for current counts.

@@ -1,5 +1,9 @@
 # Family Privacy · controlled replay after PRs 8–10
 
+The [Wave 2 results](wave-2-results.md) add monitored recurrence, a
+five-request mixed run, issuer-bound codes and isolated package validation.
+The results below are retained as a dated comparison.
+
 **22 December 2026 · Local development only · Live qualification pending**
 
 One controlled IDCrawl-shaped request reached submission and then a distinct

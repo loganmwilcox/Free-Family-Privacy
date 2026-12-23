@@ -507,7 +507,7 @@ def complete(
     entry = db.scalar(select(Task).filter_by(profile_id=profile.id, id=tid))
     if not entry:
         raise HTTPException(404, "Task unavailable")
-    if entry.kind == "guardian_review" or browser_tasks.managed(db, entry):
+    if entry.kind in ("guardian_review", "web_visit") or browser_tasks.managed(db, entry):
         raise HTTPException(409, "Complete this review in its protected workflow.")
     entry.completed_at = now()
     entry.active_key = None

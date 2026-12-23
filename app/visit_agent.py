@@ -13,6 +13,10 @@ from app.models import WebVisit
 from app.visit_clients import digest, record, release
 
 TOOLS = {
+    "pending": (
+        "Inspect only this paired visit, its next action, deadline and validated progress. No dispatch.",
+        {},
+    ),
     "advance": ("Start this approved recipe or check its live progress.", {}),
     "adapt": (
         "Accept or decline the approved field label if its original selector no longer appears.",
@@ -137,6 +141,35 @@ class Pipe:
                 row.state = "queued"
                 row.until = db.now()
             data = visits.transient(row)
+            if name == "pending":
+                action = {
+                    "paired": "advance",
+                    "waiting": "owner",
+                    "pending_mail": "await_mail",
+                    "mail_review": "owner",
+                    "uncertain": "reconcile",
+                    "monitor_review": "owner",
+                    "broken": "owner",
+                    "changed": "owner",
+                    "blocked": "owner",
+                    "verification_email": "owner",
+                    "submitted": "complete",
+                    "confirmed": "complete",
+                }.get(row.state, "poll")
+                if "agent_image" in data:
+                    action = "respond"
+                elif "label" in data:
+                    action = "adapt"
+                status = dict(
+                    site=row.site,
+                    status=row.state,
+                    phase=d["phase"],
+                    next_action=action,
+                    deadline=d.get("interaction_until") or d.get("deadline") or d["expires"],
+                    accepted=d.get("episodes", 0),
+                    verified=d.get("verified", 0),
+                )
+                return {"content": [dict(type="text", text=json.dumps(status))]}
             content = []
             result = dict(
                 site=row.site,

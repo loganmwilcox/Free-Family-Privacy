@@ -566,13 +566,31 @@ def inspect_reply(
     if known is not None and ref not in known:
         # Not about a request. Read no further and share nothing.
         return result | {"ref": None}
+    if sender and msg.get_all("To") and mail._address(msg, "to") != sender.lower():
+        return result | {"ref": None}
     links: list[str] = []
     clean_body = visible(_plain(msg, links))
+    ticket_pattern = re.compile(
+        r"\b(?:ticket|case|request)\s*(?:id|number|no\.?)?\s*[#:]\s*([A-Z0-9][A-Z0-9-]{2,39})\b",
+        re.I | re.ASCII,
+    )
+    tickets = {
+        item.upper()
+        for item in ticket_pattern.findall(_subject_text(raw) + "\n" + clean_body[:4096])
+        if any(ch.isdigit() for ch in item)
+    }
+    if len(tickets) == 1:
+        result["ticket"] = tickets.pop()
+    # Never pass a support identifier to a model. Ticket text cannot authorize
+    # a different recipient, select a case or close a dispute.
+    clean_body = ticket_pattern.sub("ticket [redacted]", clean_body)
     category = triage(clean_body)
     summary = _summarize_visible(clean_body)
     hours = _extract_expiry_hours(clean_body)
     action, used = None, False
-    if _partial(clean_body):
+    if len(tickets) > 1:
+        category, action = "needs_you", "scope_review"
+    elif _partial(clean_body):
         action = "partial"
     elif ai_config:
         analyzed = ai.analyze_reply(ai_config, clean_body, vault_fields, sender, invoker=ai_invoker)
@@ -1471,6 +1489,7 @@ def poll(
                     portal_url=item.get("portal_url"),
                     expires_at=item.get("expires_at"),
                     ai_used=bool(item.get("ai_used")),
+                    ticket=item.get("ticket"),
                 )
                 if newly:
                     new_attention += 1
@@ -1662,8 +1681,13 @@ def cycle(*, replenishing=False) -> int:
                 summarize(pid)
             from app import visit_mail
 
-            work += send_one(pid) + poll(pid) + poll_removals(pid) + visit_mail.poll(pid)
-            alert(pid)
+            for operation in (visit_mail.poll, send_one, poll, poll_removals, alert):
+                try:
+                    count = operation(pid)
+                    if operation != alert:
+                        work += count
+                except Exception:
+                    print('{"event":"courier.operation_failed"}', flush=True)
         except Exception:
             # One adult's outage must not stop another's requests. No details logged.
             print('{"event":"courier.profile_failed"}', flush=True)

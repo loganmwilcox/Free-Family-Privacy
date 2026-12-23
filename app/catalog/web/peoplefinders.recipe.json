@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "revision": 1,
+  "site": "peoplefinders",
+  "start": "https://www.peoplefinders.com/opt-out",
+  "hosts": ["www.peoplefinders.com"],
+  "reviewed": "2026-12-23",
+  "expires": "2027-03-23",
+  "terms": "",
+  "goal": "request",
+  "listing_prefix": "https://www.peoplefinders.com/products/name",
+  "scripts": [
+    "https://www.peoplefinders.com/assets/js/app/manifest.9a3fbcb0f32a0811470d.js",
+    "https://www.peoplefinders.com/assets/js/app/vendor.33691910b68b7509ae32.js",
+    "https://www.peoplefinders.com/assets/js/app/app.81a1acd01dd195e57c8b.js"
+  ],
+  "steps": [
+    {"action":"goto","host":"www.peoplefinders.com"},
+    {"action":"wait","host":"www.peoplefinders.com","selector":"form[action='/opt-out']","text":"we'll send a verification link"},
+    {"action":"fill","host":"www.peoplefinders.com","fields":{"profile_url":"form[action='/opt-out'] input[name=url][type=text]","email":"form[action='/opt-out'] input[name=email][type=text]"}},
+    {"action":"click","host":"www.peoplefinders.com","selector":"form[action='/opt-out'] button","text":"Send Request","submit":true,"post":"https://www.peoplefinders.com/opt-out","form_fields":{"url":"profile_url","email":"email"},"tokens":{"__RequestVerificationToken":"form[action='/opt-out'] input[type=hidden][name=__RequestVerificationToken]"}},
+    {"action":"expect","host":"www.peoplefinders.com"}
+  ],
+  "success": "",
+  "failure": ["The Url field is required.", "The Email field is required."]
+}

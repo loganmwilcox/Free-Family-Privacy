@@ -2,7 +2,9 @@
 
 import base64
 import hashlib
+import hmac
 import json
+import re
 import secrets
 from typing import Literal
 from urllib.parse import parse_qsl, urlencode
@@ -22,12 +24,19 @@ from app.workflows.web import PROGRAMS, Recipe, allowed
 
 router = APIRouter(prefix="/api/visits")
 BUSY = ("running", "waiting", "admitted")
+CHECKS = ("direct", "fresh", "alias")
 HOLD = (
+    "owner_reported",
+    "verified_absent",
+    "monitor_review",
+    "returned",
+    "verification_pending",
     "pairing",
     "paired",
     "chrome",
     "exported",
     "reported",
+    "dispatched",
     *BUSY,
     "queued",
     "mail_review",
@@ -40,6 +49,7 @@ HOLD = (
     "confirming",
 )
 SIGNALS = {
+    "dispatched",
     "failed",
     "changed",
     "blocked",
@@ -97,15 +107,23 @@ def attention(db, row, d, reason=None):
             t = ops.task(db, row.profile_id, "web_visit", row.site, reference=d["id"])
             d["task"] = t.id
         t.reason = reason
+        if reason == "web_visit":
+            d["interaction_until"] = min(d["expires"], now() + 720)
+            t.due_at = d["interaction_until"]
     elif t:
         t.completed_at = now()
         t.active_key = None
         d.pop("task", None)
+        d.pop("interaction_until", None)
 
 
 def halt(db, row, reason="stopped"):
+    if row.state == "owner_reported":
+        return  # Already revoked. The completed reminder must stay closed on restore.
     d = read(row)
-    row.state = "uncertain" if d["sent"] or row.state == "uncertain" else reason
+    row.state = (
+        "uncertain" if d["sent"] or d.get("episodes") or row.state == "uncertain" else reason
+    )
     d["revoked"] = True
     row.transient = row.storage = None
     attention(db, row, d, "web_uncertain" if row.state == "uncertain" else None)
@@ -121,34 +139,51 @@ def stop(db, bid=None, pid=None):
             halt(db, row)
 
 
-def values(profile, program):
+def values(profile, program, listing=None):
     fields = identity.identifiers(profile)
     identity.require_adult(fields)
     result = {}
-    for kind in program.fields:
+    pilot = program.goal == "request"
+    kinds = ("first_name", "last_name", "city", "state", "email") if pilot else program.fields
+    for kind in kinds:
         matches = [f["value"] for f in fields if f["kind"] == kind]
         require(len(matches) == 1)
         if kind == "profile_url":
             require(program.accepts_listing(matches[0]))
         result[kind] = matches[0]
+    if pilot and listing is not None:
+        require(program.pilot_listing(listing, result))
+        result["profile_url"] = listing
     return result
 
 
-def scope(db, p, recipe):
+def scope(db, p, recipe, listing=None):
     require(recipe.active())
     for bid in group(recipe.site):
         p = ops.guard(db, p, bid)
     require(not settings.demo and not p.synthetic)
-    return values(p, recipe)
+    return values(p, recipe, listing)
+
+
+def effective(d):
+    if d.get("listing"):
+        return {**d["values"], "profile_url": d["listing"]}
+    return d["values"]
 
 
 def check(db, row, d):
     rule = PROGRAMS.get(row.site)
     require(rule and rule.digest == d["digest"] and not d["revoked"] and d["expires"] > now())
     p = db.get(identity.Profile, row.profile_id)
-    require(p and p.owner_id == d["owner"] and scope(db, p, rule) == d["values"])
+    require(
+        p
+        and p.owner_id == d["owner"]
+        and scope(db, p, rule, d["values"].get("profile_url")) == d["values"]
+    )
     if d["mode"] == "standing":
         require(rule.qualified())
+    if d.get("listing"):
+        require(rule.monitor and rule.monitor.discover and rule.accepts_listing(d["listing"]))
     if d.get("mandate_id"):
         from app import sending
 
@@ -171,7 +206,18 @@ def approve(
     db, p, rule, details, *, mode="qualification", days=1, interval=90, model=None, mandate_id=None
 ):
     ops.lock_work(db)
-    require(scope(db, p, rule) == details and (mode == "qualification" or rule.qualified()))
+    if rule.goal == "request":
+        require(
+            mode == "qualification"
+            and not mandate_id
+            and not model
+            and days == 1
+            and details.get("profile_url")
+        )
+    require(
+        scope(db, p, rule, details.get("profile_url")) == details
+        and (mode == "qualification" or rule.qualified())
+    )
     row = db.get(WebVisit, (p.id, rule.site), populate_existing=True)
     require(not row or row.state not in HOLD)
     # Resolve the mailbox before adding a new visit. A lookup can autoflush
@@ -219,6 +265,12 @@ def approve(
     return row
 
 
+def fingerprint(confirmation, secret):
+    if confirmation.code_field:
+        return hmac.new(settings.key, b"removal-code:v1:" + secret.encode(), "sha256").hexdigest()
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
 def claim(db, key):
     ops.lock_work(db)
     row = db.get(WebVisit, key, populate_existing=True)
@@ -226,6 +278,11 @@ def claim(db, key):
     d = read(row)
     rule = check(db, row, d)
     available(db, row)
+    code = None
+    if d["phase"] in CHECKS:
+        require(rule.monitor and d["mode"] == "standing" and d.get("episodes"))
+        rule = rule.observation(d["phase"], effective(d)["profile_url"])
+        audit(db, d["owner"], row.profile_id, "web." + d["phase"] + "_intent", row.site)
     if d["phase"] == "confirm":
         link = transient(row).get("link")
         c = rule.confirmation
@@ -233,8 +290,10 @@ def claim(db, key):
             link
             and c.accepts(link)
             and d.get("used_links")
-            and hashlib.sha256(link.encode()).hexdigest() == d["used_links"][-1]
+            and fingerprint(c, link) == d["used_links"][-1]
         )
+        if c.code_field:
+            code, link = link, "https://" + c.host + c.prefix
         rule = rule.model_copy(
             update=dict(
                 start=link, hosts=(c.host,), steps=c.steps(), success=c.success, absent="", terms=""
@@ -247,10 +306,13 @@ def claim(db, key):
     row.until = now() + LEASE
     d.update(
         proof=secrets.token_hex(24),
+        started=now(),
         step=-1,
         sent=d["phase"] == "confirm",
         visits=0,
         written=[],
+        matched=False,
+        loaded=False,
         captcha=d["captcha"] if d["phase"] == "confirm" else "none",
         tries=0,
     )
@@ -263,8 +325,10 @@ def claim(db, key):
         program=rule.model_dump(mode="json"),
         confirming=d["phase"] == "confirm",
         storage=storage,
-        watch=d["mode"] == "qualification",
+        watch=d["mode"] == "qualification" and d["phase"] != "confirm",
+        code=code,
         observe=d["phase"] == "recheck" and not d["clear"],
+        phase=d["phase"],
     )
 
 
@@ -277,6 +341,8 @@ def current(db, key, proof):
     rule = check(db, row, d)
     available(db, row)
     row.until = now() + LEASE
+    if d["phase"] in CHECKS:
+        rule = rule.observation(d["phase"], effective(d)["profile_url"])
     if d["phase"] == "confirm":
         rule = rule.model_copy(
             update=dict(
@@ -290,6 +356,12 @@ def current(db, key, proof):
     return row, d, rule
 
 
+def bound_confirmation(c, d, url):
+    if c.code_field:
+        return url == "https://" + c.host + c.prefix
+    return c.accepts(url) and hashlib.sha256(url.encode()).hexdigest() == d["used_links"][-1]
+
+
 def resource(rule: Recipe, d, request):
     step = rule.steps[d["step"]]
     url = request["url"]
@@ -297,6 +369,28 @@ def resource(rule: Recipe, d, request):
     require(allowed(url, rule.hosts) and method in ("GET", "POST", "OPTIONS", "HEAD"))
     d["visits"] += 1
     require(d["visits"] <= 500)
+    if rule.monitor and d["phase"] != "confirm":
+        # The monitor uses static pages and a single, exact GET search. No
+        # assets, speculative requests, redirects or cross-session referrers.
+        if step.action == "goto":
+            require(
+                method == "GET"
+                and url == (step.url or rule.start)
+                and not d["loaded"]
+                and not request["body"]
+            )
+            d["loaded"] = True
+            request["headers"] = {}
+            return
+        require(d["loaded"] and d["step"] not in d["written"])
+        require(step.get or (step.submit and d["matched"] and method == "POST"))
+    if rule.goal == "request":
+        # After release no beacon, resource or redirect can carry form data.
+        if any(s.fields for s in rule.steps[: d["step"] + 1]):
+            require(method == "POST")
+        elif method == "GET" and url == rule.start:
+            require(d["step"] == 0 and not d.get("loaded"))
+            d["loaded"] = True
     if step.get:
         # A query can itself disclose identity. Admit it once, with no
         # additional keys or redirected search and no client-supplied referrer.
@@ -320,10 +414,7 @@ def resource(rule: Recipe, d, request):
         request.get("headers", {}).pop("referer", None)
         if method == "GET":
             require(
-                d["step"] == 0
-                and not d["opened"]
-                and rule.confirmation.accepts(url)
-                and hashlib.sha256(url.encode()).hexdigest() == d["used_links"][-1]
+                d["step"] == 0 and not d["opened"] and bound_confirmation(rule.confirmation, d, url)
             )
             d["opened"] = True
         else:
@@ -334,13 +425,40 @@ def resource(rule: Recipe, d, request):
         )
         raw = base64.b64decode(request["body"], validate=True)
         require(len(raw) <= 16384)
+
+        def outbound(pairs, mapping):
+            expected = {k: effective(d)[v] for k, v in mapping.items()}
+            if d["phase"] == "confirm" and rule.confirmation.code_field:
+                name = rule.confirmation.code_field
+                value = dict(pairs).get(name, "")
+                require(
+                    rule.confirmation.accepts(value)
+                    and fingerprint(rule.confirmation, value) == d["used_links"][-1]
+                )
+                expected[name] = value
+            for name in step.tokens:
+                token = dict(pairs).get(name)
+                require(
+                    isinstance(token, str) and re.fullmatch(r"[a-zA-Z0-9_+/=.-]{16,8192}", token)
+                )
+                require(hashlib.sha256(token.encode()).hexdigest() == d["token_hashes"][name])
+                expected[name] = token
+            require(len(pairs) == len(expected) and dict(pairs) == expected)
+            return expected
+
         if step.json_fields:
-            body = json.loads(raw)
-            require(body == {k: d["values"][v] for k, v in step.json_fields.items()})
+            if step.tokens:
+                require(
+                    request["headers"].get("content-type", "").split(";")[0].lower()
+                    == "application/json"
+                )
+            pairs = json.loads(raw, object_pairs_hook=list)
+            require(isinstance(pairs, list) and raw.lstrip().startswith(b"{"))
+            body = outbound(pairs, step.json_fields)
             request["body"] = base64.b64encode(
                 json.dumps(body, separators=(",", ":")).encode()
             ).decode()
-        elif step.form_fields:
+        elif step.form_fields or (d["phase"] == "confirm" and rule.confirmation.code_field):
             mime = request.get("headers", {}).get("content-type", "").split(";")[0].lower()
             require(mime == "application/x-www-form-urlencoded")
             pairs = parse_qsl(
@@ -350,8 +468,7 @@ def resource(rule: Recipe, d, request):
                 errors="strict",
                 max_num_fields=16,
             )
-            expected = [(k, d["values"][v]) for k, v in step.form_fields.items()]
-            require(sorted(pairs) == sorted(expected))
+            expected = outbound(pairs, step.form_fields)
             request["body"] = base64.b64encode(urlencode(expected).encode()).decode()
         else:
             require(not raw)
@@ -397,10 +514,87 @@ def email_fallback(db, row, d):
     return True
 
 
+def event(db, row, d, signal):
+    at = now()
+    d["events"] = [*d.get("events", [])[-95:], dict(at=at, signal=signal)]
+    audit(db, d["owner"], row.profile_id, "web." + signal, row.site)
+
+
+def next_check(row, d, phase, delay, state="queued"):
+    d.update(phase=phase, id=uid(), step=-1, sent=False)
+    row.state = state
+    row.until = now() + delay
+    row.transient = row.storage = None
+
+
+def observe(db, row, d, rule, outcome):
+    phase = d["phase"]
+    require(not d["sent"] and rule.monitor and phase in CHECKS)
+    if outcome not in ("absent", "still_listed"):
+        d["failures"] += 1
+        event(db, row, d, "inconclusive")
+        if d["failures"] >= 3:
+            row.state = "monitor_review"
+            attention(db, row, d, "check_review")
+        else:
+            next_check(row, d, "direct", d["failures"] * 3600)
+        return
+    require(
+        d["step"] == len(rule.steps) - 1
+        and d["loaded"]
+        and (phase == "direct" or 1 in d["written"])
+    )
+    event(db, row, d, phase + "_" + outcome)
+    if phase == "direct":
+        d["round"] = {"at": now()}
+    current = d["round"]
+    current[phase] = outcome
+    if now() - current["at"] > 3600:
+        next_check(row, d, "direct", 3600)
+        return
+    if phase == "direct" or phase == "fresh" and rule.monitor.alias:
+        next_check(row, d, "fresh" if phase == "direct" else "alias", 5)
+        return
+    d["failures"] = 0
+    if "still_listed" in current.values():
+        returned = d["clear"] and current["direct"] == current["fresh"] == "still_listed"
+        if returned:
+            event(db, row, d, "returned")
+            d.update(clear=False, rounds=[])
+            next_check(row, d, "repeat", 5, "returned")
+        else:
+            # A disagreement can never authorize another request.
+            if not d["clear"]:
+                d["rounds"] = []
+            next_check(row, d, "direct", d["interval"] * ops.DAY, "still_listed")
+        return
+    rounds = d.get("rounds", [])
+    if not rounds or current["at"] - rounds[-1] >= 2 * ops.DAY:
+        d["rounds"] = rounds = [*rounds[-1:], now()]
+    if len(rounds) == 2:
+        if not d["clear"]:
+            event(db, row, d, "verified_absent")
+            d["verified"] = d.get("verified", 0) + 1
+        d["clear"] = True
+        next_check(row, d, "direct", d["interval"] * ops.DAY, "verified_absent")
+    else:
+        next_check(row, d, "direct", 2 * ops.DAY, "verification_pending")
+
+
 def finish(db, row, d, rule, msg):
     outcome = msg["signal"]
     require(outcome in SIGNALS)
-    if outcome in ("verification_email", "submitted"):
+    if d["phase"] in CHECKS:
+        observe(db, row, d, rule, outcome)
+        return
+    if outcome == "dispatched":
+        require(
+            rule.goal == "request"
+            and d["sent"]
+            and d["step"] == len(rule.steps) - 1
+            and d["step"] - 1 in d["written"]
+        )
+    elif outcome in ("verification_email", "submitted"):
         require(
             d["sent"]
             and d["step"] == len(rule.steps) - 1
@@ -421,6 +615,10 @@ def finish(db, row, d, rule, msg):
                 if s.action == "search" and (s.get or s.post)
             )
         )
+        if rule.monitor and d["mode"] == "standing":
+            event(db, row, d, "search_empty")
+            next_check(row, d, "direct" if d.get("episodes") else "remove", d["interval"] * ops.DAY)
+            return
     row.storage = None
     continuation = outcome == "verification_email" or (
         outcome == "submitted" and rule.confirmation and d["phase"] != "confirm"
@@ -430,6 +628,9 @@ def finish(db, row, d, rule, msg):
         d["storage_id"] = d["id"]
         row.storage = seal(msg["storage"], row.context + ":storage:" + d["id"])
     row.until = now()
+    if outcome == "submitted" and d["phase"] != "confirm":
+        d["episodes"] = d.get("episodes", 0) + 1
+        event(db, row, d, "request_accepted")
     if outcome == "submitted" and d["phase"] == "confirm":
         outcome = "confirmed"
         d["phase"] = "complete"
@@ -443,11 +644,25 @@ def finish(db, row, d, rule, msg):
         d["failures"] = 0
         row.until = now() + d["interval"] * ops.DAY
     row.state = outcome
+    if outcome in ("submitted", "confirmed") and rule.monitor and d["mode"] == "standing":
+        event(db, row, d, outcome)
+        d.update(rounds=[], clear=False)
+        next_check(row, d, "direct", 7 * ops.DAY, "verification_pending")
     if outcome == "blocked" and email_fallback(db, row, d):
         outcome = "email_fallback"
     if outcome in ("failed", "blocked", "changed", "interrupted"):
         d["failures"] += 1
-        if d["failures"] >= 3:
+        if (
+            rule.monitor
+            and d["mode"] == "standing"
+            and outcome in ("blocked", "interrupted")
+            and d["failures"] < 3
+        ):
+            next_check(row, d, d["phase"], 3600 * d["failures"])
+            outcome = "queued"
+        elif d.get("episodes"):
+            row.state = "monitor_review"
+        elif d["failures"] >= 3:
             row.state = "broken"
     row.transient = None
     attention(
@@ -456,11 +671,13 @@ def finish(db, row, d, rule, msg):
         d,
         {
             "verification_email": "confirm",
+            "dispatched": "confirm",
             "uncertain": "web_uncertain",
             "submitted": None,
             "email_fallback": None,
             "confirmed": None,
             "pending_mail": None,
+            "queued": None,
             "still_listed": None,
             "absent": None,
         }.get(outcome, "web_review"),
@@ -478,18 +695,26 @@ def handle(db, key, proof, msg):
         step = rule.steps[i]
         if step.action != "goto":
             require(allowed(msg["url"], [step.host]))
+            if rule.goal == "request" and step.action != "expect":
+                require(msg["url"] == rule.start and d.get("loaded"))
             if d["phase"] == "confirm" and step.action != "expect":
-                require(
-                    d["opened"]
-                    and hashlib.sha256(msg["url"].encode()).hexdigest() == d["used_links"][-1]
-                )
+                require(d["opened"] and bound_confirmation(rule.confirmation, d, msg["url"]))
         if d["phase"] == "confirm" and step.post:
             audit(db, d["owner"], row.profile_id, "web.confirm_form_intent", row.site)
         if step.action == "search":
             audit(db, d["owner"], row.profile_id, "web.search_intent", row.site)
+        if rule.monitor and d["phase"] != "confirm" and i > 2:
+            require(d["matched"])
         d["step"] = i
         if step.submit:
             require(not d["sent"] and (d["phase"] != "recheck" or d["clear"]))
+            if step.tokens:
+                hashes = msg.get("token_hashes", {})
+                require(
+                    hashes.keys() == step.tokens.keys()
+                    and all(re.fullmatch("[a-f0-9]{64}", h) for h in hashes.values())
+                )
+                d["token_hashes"] = hashes
             if rule.confirmation:
                 from app.visit_mail import binding
 
@@ -499,7 +724,28 @@ def handle(db, key, proof, msg):
             row.state = "admitted"
             d.update(sent=True, admitted=now())
             audit(db, d["owner"], row.profile_id, "web.intent", row.site)
-        result["fields"] = {k: d["values"][k] for k in (*step.fields, *step.corroborate)}
+        result["fields"] = {
+            k: effective(d)[k]
+            for k in (*step.fields, *step.corroborate)
+            if k != "profile_url" or step.action != "select_record" or k in effective(d)
+        }
+    elif op == "matched":
+        require(
+            rule.monitor
+            and d["phase"] in ("remove", "repeat")
+            and d["step"] == 2
+            and 1 in d["written"]
+            and not d["matched"]
+        )
+        listing = msg.get("listing")
+        require(isinstance(listing, str) and rule.accepts_listing(listing))
+        if "profile_url" in effective(d):
+            require(listing == effective(d)["profile_url"])
+        else:
+            require(rule.monitor.discover)
+            d["listing"] = listing
+        d["matched"] = True
+        event(db, row, d, "matched")
     elif op == "network":
         require(d["step"] >= 0)
         resource(rule, d, msg["request"])
@@ -574,6 +820,9 @@ def recover(db):
         select(WebVisit).where(
             WebVisit.state.in_(
                 (
+                    "verification_pending",
+                    "verified_absent",
+                    "returned",
                     "submitted",
                     "confirmed",
                     "absent",
@@ -600,6 +849,9 @@ def recover(db):
         except HTTPException:
             halt(db, row, "changed")
             continue
+        if rule.monitor and d["phase"] in (*CHECKS, "repeat"):
+            row.state = "queued"
+            continue
         if not rule.absent or not any(s.action == "select_record" for s in rule.steps):
             continue
         if row.state in ("blocked", "interrupted"):
@@ -621,7 +873,14 @@ def recover(db):
         d["failures"] += 1
         row.until = now()
         row.transient = row.storage = None
-        attention(db, row, d, "web_uncertain" if d["sent"] else "web_review")
+        if not d["sent"] and d["mode"] == "standing" and d["failures"] < 3:
+            next_check(row, d, "direct" if d["phase"] in CHECKS else d["phase"], 60 * d["failures"])
+            attention(db, row, d)
+            event(db, row, d, "recovered")
+        else:
+            if not d["sent"] and d.get("episodes"):
+                row.state = "monitor_review"
+            attention(db, row, d, "web_uncertain" if d["sent"] else "web_review")
         save(row, d)
 
 
@@ -650,6 +909,11 @@ class Interaction(Choice):
     text: str = Field(default="", max_length=128, repr=False)
     key: Literal["Enter", "Tab", "Backspace"] | None = None
     choice: int | None = Field(default=None, ge=0, lt=20)
+
+
+class Receipt(Choice):
+    attempt: str = Field(max_length=36)
+    received: Literal[True]
 
 
 @router.get("")
@@ -683,14 +947,24 @@ def status(
                 if model and model.enabled and any(s.frame for s in rule.steps)
                 else None,
                 digest=rule.digest,
-                needed=rule.fields,
+                needed=["first_name", "last_name", "city", "state", "email"]
+                if rule.goal == "request"
+                else rule.fields,
                 disclosures=rule.disclosures(),
+                discovery=rule.listing_prefix if rule.monitor and rule.monitor.discover else None,
+                monitoring=bool(rule.monitor),
                 details=details,
                 state=row.state if row else "idle",
                 mode=d.get("mode"),
+                phase=d.get("phase"),
+                task=d.get("task"),
+                listing=effective(d).get("profile_url") if d.get("task") else None,
+                episodes=d.get("episodes", 0),
+                verified=d.get("verified", 0),
+                interventions=d.get("interventions", 0),
                 expires=d.get("expires"),
                 due=row.until if row else None,
-                deadline=d.get("deadline"),
+                deadline=d.get("interaction_until") or d.get("deadline"),
                 confirmation=rule.confirmation.model_dump() if rule.confirmation else None,
                 step=d.get("step", -1) + 1,
                 attempt=d.get("id"),
@@ -709,6 +983,7 @@ def authorize(
     p = identity.access(db, user, body.profile_id, owner_only=True)
     rule = PROGRAMS.get(body.site)
     require(rule and rule.digest == body.digest and user.mfa_enabled)
+    require(body.channel in rule.channels())
     auth.reauthenticate(db, user, body.verification)
     if body.model:
         model = db.get(ai.AIConfig, p.id)
@@ -741,7 +1016,7 @@ def interact(
     row = db.get(WebVisit, (p.id, body.site))
     require(row and row.state == "waiting" and row.until > now())
     d = read(row)
-    require(body.attempt == d["id"])
+    require(body.attempt == d["id"] and now() < d.get("interaction_until", d["expires"]))
     check(db, row, d)
     data = transient(row)
     require(data.get("reason") != "watch" and "input" not in data)
@@ -750,9 +1025,40 @@ def interact(
         data["input"] = {"choice": body.choice}
     else:
         require(body.choice is None)
+        require(
+            sum((body.x is not None, body.key is not None, bool(body.text))) == 1
+            and (body.x is None) == (body.y is None)
+        )
         data["input"] = body.model_dump(include={"x", "y", "text", "key"})
+    if d.get("assisted_attempt") != d["id"]:
+        d.update(assisted_attempt=d["id"], interventions=d.get("interventions", 0) + 1)
+        event(db, row, d, "owner_input")
+        save(row, d)
     live(row, data)
     return {"ok": True}
+
+
+@router.post("/receipt")
+def receipt(
+    body: Receipt,
+    user: auth.User = Depends(auth.current_user),
+    db: Session = Depends(get_db, scope="function"),
+):
+    """Close this reminder only. An owner report never releases a duplicate hold."""
+    ops.lock_work(db)
+    p = identity.access(db, user, body.profile_id, owner_only=True)
+    row = db.get(WebVisit, (p.id, body.site))
+    require(row and row.state in ("dispatched", "uncertain", "mail_review"))
+    d = read(row)
+    require(d["owner"] == user.id and body.attempt == d["id"] and d.get("task"))
+    attention(db, row, d)
+    row.transient = row.storage = None
+    row.state = "owner_reported"
+    d.update(revoked=True, interventions=d.get("interventions", 0) + 1)
+    d.pop("deadline", None)
+    event(db, row, d, "owner_reported")
+    save(row, d)
+    return {"state": row.state}
 
 
 @router.post("/stop")

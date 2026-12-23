@@ -13,6 +13,7 @@ import { Brand, ErrorNotice } from "./ui";
 
 type Session = { demo: boolean; user: User | null };
 function pageFromHash(): Page {
+  if (/^#action-center\/visit\/[a-f0-9-]{36}$/.test(location.hash)) return "Action Center";
   return (
     pages.find((p) => p.toLowerCase().replaceAll(" ", "-") === location.hash.slice(1)) || "Overview"
   );

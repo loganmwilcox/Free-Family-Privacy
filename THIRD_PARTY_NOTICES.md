@@ -3,6 +3,8 @@
 Family Privacy's own code and documentation are under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). The components below keep their own terms, which that license does not change.
 
 Family Privacy uses original application code. No code, selectors or templates from other opt-out projects are included.
+See the [Wave 2 source register](docs/brokers/wave-2-sources.md) for pinned
+comparison sources, component licenses, first-party observations and reuse decisions.
 
 The [December route review](docs/brokers/route-evidence.md) cites public
 guides as research leads. Test markup, paths, sender addresses and receipts

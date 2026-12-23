@@ -2,6 +2,39 @@
 
 This is the security design. It specifies boundaries and abuse tests. A control below is a requirement, not evidence of delivery. Check the [implementation ledger](../implementation-ledger.md) and [qualification report](../release-qualification.md) before commissioning. Assume a motivated attacker, an untrustworthy upstream, a household member with their own valid account, a lost client device and an inadvertently overprivileged operator.
 
+## Wave 2 boundaries (before implementation)
+
+An owner pilot may authorize a single request even when the response and
+email contract are unknown. It must never qualify as a completed recipe.
+Bind one exact product URL to the adult's full name, city and state and an
+explicit listing check. Keep listing query data inside this sealed visit,
+outside general profile details, delegation, model and extension packets.
+Require a local browser, a reviewed form, bound site tokens, exact write
+and current stops. A dispatch without a reviewed receipt needs reconciliation.
+An anonymous inspection gets one fixed public document, no data, scripts,
+followed redirects or write authority. Return fixed differences only.
+
+Standing verification needs its own explicit recipe scope. Fetch the pinned
+original and repeat the approved search in fresh contexts. Demand positive
+identity evidence before deriving a listing within an approved product prefix.
+Only a unique exact full name with city and state can bind that URL. The
+dispatcher validates the URL grammar, saves it separately from approved
+identity fields, and refuses substitutions during this grant. Require
+page health and explicit absence on both surfaces in two separated rounds.
+Never convert a search miss, partial result, outage or model opinion to
+absence. Keep prior dispatch holds during checks and after interruption.
+Revalidate the listing and corroborating identity before every new episode.
+Treat one-use removal codes like bearer links. Require an exact removal-only
+template and authenticated sender, one pending visit, a bound listing, a
+fixed continuation form and no other purpose. Never pass secrets to clients,
+logs or backups. Owner actions count only when accepted on the live attempt.
+An authenticated owner may report a matching broker receipt against the
+exact outstanding attempt. Close only its reminder, destroy any remaining
+session and retain the cross-channel hold, including after restore. Such a
+report grants no retry, confirmation, qualification or absence evidence.
+Keep spent code fingerprints keyed, separate from bearer links. Stagger
+browser starts per broker without serializing unrelated adult work.
+
 ## Adult invitations, guided checklists and California DROP
 
 An invitation is a bearer secret. Only an enrolled household administrator with

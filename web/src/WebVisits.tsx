@@ -11,10 +11,17 @@ type Visit = {
   digest: string;
   goal: string;
   qualified: boolean;
+  monitoring?: boolean;
+  discovery?: string;
+  listing?: string;
+  task?: string;
+  episodes?: number;
+  interventions?: number;
+  verified?: number;
   deadline?: number;
   disclosures: { host: string; fields: string[]; follow_up: boolean }[];
   mode?: string;
-  confirmation?: { sender: string; sender_address?: string };
+  confirmation?: { sender: string; sender_address?: string; code_field?: string };
   model?: { revision: string; provider: string };
   details: Record<string, string>;
   state: string;
@@ -55,6 +62,8 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
     void send("input", { attempt: v.attempt, ...fields });
   }
   const partial = v.goal === "verification_email";
+  const pilot = v.goal === "request";
+  const [listing, setListing] = useState("");
   const ready = [
     "idle",
     "expired",
@@ -66,10 +75,23 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
     "broken",
   ].includes(v.state);
   return (
-    <section className="stack">
+    <section className="stack" tabIndex={-1} id={v.task ? "visit-" + v.task : undefined}>
       <h3>
         {brokerName(v.site)} · {title(v.state)} {v.step > 0 && "· Step " + v.step}
       </h3>
+      {v.listing && <p style={{ overflowWrap: "anywhere" }}>Affected listing · {v.listing}</p>}
+      {!!v.episodes && (
+        <p>
+          {v.episodes} accepted · {v.verified} verified absent · {v.interventions} owner
+          interventions
+        </p>
+      )}
+      {v.state === "monitor_review" && (
+        <Note warning>
+          Independent checks could not establish the current listing. Check the original record and
+          any outstanding request privately. Automatic sends are on hold.
+        </Note>
+      )}
       {["broken", "blocked", "changed", "failed"].includes(v.state) && (
         <Note warning>
           The site refused the visit or changed its form.{" "}
@@ -93,10 +115,11 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
       {v.state === "pending_mail" && v.deadline && (
         <Note>Waiting for a verified removal email until {timestamp(v.deadline)}.</Note>
       )}
-      {v.state === "uncertain" && (
+      {v.state === "dispatched" && (
         <Note warning>
-          The request may have reached the site. Check your mailbox and the listing before sending
-          another request.
+          One request was dispatched. The confirmation template has not been verified. Check the
+          original mailbox for this listing and complete only the broker’s removal verification.
+          Other sends stay on hold. No removal has been established.
         </Note>
       )}
       {ready && (
@@ -112,24 +135,59 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
             </Note>
           ) : (
             <>
-              <label>
-                Browser
-                <select
-                  value={channel}
-                  onChange={(e) => {
-                    setChannel(e.target.value);
-                    setAgree(false);
-                    setShare(false);
-                    setAssist(false);
-                  }}
-                >
-                  <option value="local">Isolated local browser</option>
-                  <option value="mcp">Local browser with my MCP agent</option>
-                  <option value="chrome">My Chrome extension</option>
-                  <option value="cloud">Cloud browser with a copied packet</option>
-                  <option value="cloud_mcp">Cloud browser with a local MCP client</option>
-                </select>
-              </label>
+              {v.monitoring && (
+                <Note>
+                  {v.discovery &&
+                    "Find one exact full name, city and state match under " + v.discovery + ". "}
+                  Recheck the URL and search after seven days and again at least 48 hours later.
+                  Remove only the same verified returning record.
+                </Note>
+              )}
+              {pilot ? (
+                <>
+                  <Note warning>
+                    One live request in the isolated browser. The broker receives your listing URL
+                    and email. The name and location below must match the listing. The response and
+                    verification email still require private review.
+                  </Note>
+                  <label>
+                    Exact public listing URL
+                    <input
+                      type="url"
+                      autoComplete="off"
+                      value={listing}
+                      maxLength={512}
+                      onChange={(e) => {
+                        setListing(e.target.value);
+                        setAgree(false);
+                      }}
+                    />
+                  </label>
+                </>
+              ) : (
+                <label>
+                  Browser
+                  <select
+                    value={channel}
+                    onChange={(e) => {
+                      setChannel(e.target.value);
+                      setAgree(false);
+                      setShare(false);
+                      setAssist(false);
+                    }}
+                  >
+                    <option value="local">Isolated local browser</option>
+                    <option value="mcp">Local browser with my MCP agent</option>
+                    {!v.monitoring && !v.confirmation?.code_field && (
+                      <>
+                        <option value="chrome">My Chrome extension</option>
+                        <option value="cloud">Cloud browser with a copied packet</option>
+                        <option value="cloud_mcp">Cloud browser with a local MCP client</option>
+                      </>
+                    )}
+                  </select>
+                </label>
+              )}
               {cloud && (
                 <>
                   <label>
@@ -201,14 +259,17 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
               {v.confirmation && (channel === "local" || channel === "mcp") && (
                 <p>
                   The app will check for removal mail from{" "}
-                  {v.confirmation.sender_address || v.confirmation.sender} and open one verified
-                  link.
+                  {v.confirmation.sender_address || v.confirmation.sender} and{" "}
+                  {v.confirmation.code_field
+                    ? "use one verified removal code"
+                    : "open one verified link"}
+                  .
                 </p>
               )}
               <ul>
                 {v.disclosures?.map((step, index) => (
                   <li key={index}>
-                    {step.follow_up ? "After email verification" : "Form"} · {step.host} ·{" "}
+                    {step.follow_up ? "Follow-up" : "Form"} · {step.host} ·{" "}
                     {step.fields.length ? step.fields.map(title).join(", ") : "Open one link"}
                   </li>
                 ))}
@@ -226,7 +287,9 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                   checked={agree}
                   onChange={(e) => setAgree(e.target.checked)}
                 />{" "}
-                {v.terms || "I approve these exact disclosures."}
+                {pilot
+                  ? "I verified this exact listing belongs to me and approve one removal request."
+                  : v.terms || "I approve these exact disclosures."}
               </label>
               <label>
                 Password
@@ -248,7 +311,12 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
               </label>
               <button
                 disabled={
-                  !agree || !password || !otp || busy || (cloud && (!provider.trim() || !share))
+                  !agree ||
+                  !password ||
+                  !otp ||
+                  busy ||
+                  (pilot && !listing) ||
+                  (cloud && (!provider.trim() || !share))
                 }
                 onClick={() => {
                   void send("approve", {
@@ -259,7 +327,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                     share_values: share,
                     interval,
                     model: assist ? v.model?.revision : null,
-                    details: v.details,
+                    details: pilot ? { ...v.details, profile_url: listing } : v.details,
                     agree,
                     verification: { password, otp },
                   });
@@ -341,15 +409,41 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
       )}
       {v.state === "uncertain" && (
         <Note warning>
-          The request may have been sent. Check the site and your inbox before retrying.
+          Delivery could not be established. Check the site and your inbox for the exact request.
+          Leave it on hold if unsure.
+        </Note>
+      )}
+      {v.task && ["uncertain", "mail_review", "dispatched"].includes(v.state) && (
+        <details>
+          <summary>Report a matching receipt</summary>
+          <p>
+            After completing any required verification, check the product and listing on your
+            receipt. Reporting it closes this reminder and stops this visit. Duplicate sends stay
+            blocked. This does not establish removal.
+          </p>
+          <button
+            disabled={busy}
+            onClick={() => void send("receipt", { attempt: v.attempt, received: true })}
+          >
+            I checked the receipt for this request
+          </button>
+        </details>
+      )}
+      {v.state === "owner_reported" && (
+        <Note>
+          Receipt reported privately. Duplicate sends stay blocked. Removal is unverified.
         </Note>
       )}
       {v.screen.image && (
         <>
           {waiting && (
             <p role="status">
-              Needs you · {title(v.screen.reason || "Verification")}. Continue on this page. The
-              browser resumes automatically.
+              Needs you · {title(v.screen.reason || "Verification")}.{" "}
+              {v.screen.choices
+                ? "The search did not identify one clear record. Pick only a listing you recognize."
+                : "Automatic verification did not finish. Complete only the displayed check."}
+              {v.deadline && " Before " + timestamp(v.deadline) + "."} The browser rechecks your
+              approval and continues automatically.
             </p>
           )}
           <button
@@ -404,7 +498,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
             ))}
         </>
       )}
-      {!ready && v.state !== "uncertain" && (
+      {!ready && !["uncertain", "owner_reported"].includes(v.state) && (
         <button onClick={() => void send("stop")}>Stop and revoke</button>
       )}
     </section>
@@ -416,6 +510,11 @@ export function WebVisits() {
   const [error, setError] = useState("");
   const [tick, setTick] = useState(0);
   const pid = data.profile.id;
+  const target = location.hash.split("#action-center/visit/")[1];
+  const activeTask = rows.find((v) => v.task && v.task === target)?.task;
+  useEffect(() => {
+    if (activeTask) document.getElementById("visit-" + activeTask)?.focus();
+  }, [activeTask]);
   useEffect(() => {
     let active = true;
     let timer: number;
@@ -458,13 +557,15 @@ export function WebVisits() {
   return (
     <>
       {error && <Note warning>{error}</Note>}
-      {rows.map((v) => (
-        <LiveVisit
-          key={pid + v.site + v.digest + JSON.stringify(v.details)}
-          visit={v}
-          refresh={() => setTick((t) => t + 1)}
-        />
-      ))}
+      {[...rows]
+        .sort((a, b) => Number(!!b.task) - Number(!!a.task))
+        .map((v) => (
+          <LiveVisit
+            key={pid + v.site + v.digest + JSON.stringify(v.details)}
+            visit={v}
+            refresh={() => setTick((t) => t + 1)}
+          />
+        ))}
     </>
   );
 }

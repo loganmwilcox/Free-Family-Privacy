@@ -1,12 +1,77 @@
 # One-adult removal pilot
 
-**Status on 22 December 2026 · awaiting separate authorization and evidence.**
-No removal revision is ready. Do not run a real request from this branch.
-The first candidate is IDCrawl. Its public page establishes two fields and a
-visible challenge. Its verification email and terminal response have never
-been authenticated here. The observed PeopleConnect login is ineligible.
+**23 December 2026 · Two limited request pilots. No qualified removal.**
+Start with PeopleFinders. Spokeo is a separate alternative for a different
+listing. The two contracts have controlled tests through the first write.
+Neither can infer acceptance, follow the live email or qualify a full
+workflow. The [product matrix](../brokers/wave-2.md) explains why. The
+Intelius command requests a sign-in email only.
 
-## Before any effect
+## Run a public inspection with no household disclosure
+
+On a private Linux host with Docker Compose, from a checkout of this branch,
+run `./setup.sh` and follow the local enrollment prompt. Use the existing
+installation and its normal [update procedure](../deployment/install.md)
+if already enrolled. Confirm `docker compose ps` shows the executor, relay,
+renderer, worker and courier running. Use household mode, without a demo
+overlay. From the same directory run **one** applicable command.
+
+```sh
+./tools/qualify.sh --inspect peoplefinders
+./tools/qualify.sh --inspect spokeo
+./tools/qualify.sh --inspect fastpeoplesearch
+./tools/qualify.sh --inspect usphonebook
+./tools/qualify.sh --inspect thatsthem
+./tools/qualify.sh --inspect whitepages
+```
+
+Each command makes a single public GET through the release relay. The
+networkless renderer inspects inert HTML, with no account, owner inputs,
+followed redirect or submission. `form_observed` is a static match.
+`unreachable`, `redirect`, `inconclusive`, any changed signal or a nonzero
+exit means stop that pilot. Check access from the installation, compare the
+original first-party controls and review the recipe before any further use.
+Never force a form through a failed check.
+
+## Run a single authorized listing request
+
+Only the consenting adult can commission this limited experiment on their
+own installation. It can send a real removal request. Review host, script,
+terms and disclosure scope, back up, and rule out an earlier request as
+described below. No provider, MCP session, extension or app mailbox
+credentials are needed for this first write.
+
+1. In the adult's MFA-protected account enable processing. In Family save
+   exactly one first name, last name, city, two-letter state and accessible
+   email. Resolve any ambiguity first. Keep the broker's exact listing URL
+   private. Check the name and location on the record.
+2. After a successful inspection open **Action Center → Browser tasks**.
+   Use the corresponding product, enter its exact URL once and review the
+   recipients. PeopleFinders requires its `/products/name` link with only
+   firstName, lastName, city, state and a G-number id. Spokeo requires its
+   `/First-Last/City/ST/pNUMBER` form. Unsupported shapes fail closed.
+   Never edit a link to make it fit. Confirm the listing and approve one
+   owner test. The local checks use name and location. Only the URL and
+   email are form disclosures, alongside the site's own tokens.
+3. With exactly one armed approval for that site, run **one** of
+   `./tools/qualify.sh peoplefinders` or `./tools/qualify.sh spokeo` within
+   24 hours. The application loads, checks, populates and submits the
+   reviewed form. Watch Browser tasks for a genuine challenge. A changed
+   form, provider write outside scope or new attestation stops the attempt.
+   The terminal waits up to 30 minutes. A timeout does not cancel a send.
+4. Read the fixed-code result in `evidence/SITE.result.json`.
+   `dispatched` means the approved write received a transport response.
+   Check the actual listing and verification privately. With a matching
+   receipt, use **Report a matching receipt** to close only the reminder.
+   No result from this pilot authorizes another send. If uncertain, leave
+   the hold in place. Do not share correspondence, screenshots, tokens,
+   private identifiers or the full URL in an issue or pull request.
+
+## Qualify a complete recurring workflow
+
+This requires a separate reviewed revision and the following evidence.
+
+### Before any full-workflow effect
 
 1. Back up the intended installation with `./tools/backup.sh`. Protect the
    archive and both keys separately. Rehearse [restoration](recovery.md) in a

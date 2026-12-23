@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 def journey(origin, password, _server, _out):
     from sqlalchemy import select
 
-    from app import auth, db, identity
+    from app import auth, db, identity, visits
     from app.models import WebVisit
 
     with sync_playwright() as engine:
@@ -87,11 +87,26 @@ def journey(origin, password, _server, _out):
         expect(
             page.get_by_text("The external browser reported acceptance", exact=False)
         ).to_be_visible()
+        with db.Sessions.begin() as session:
+            row = session.scalar(select(WebVisit))
+            assert row.state == "reported"
+            visits.halt(session, row)
+            task = visits.read(row)["task"]
+        page.goto(origin + "/#action-center/visit/" + task)
+        page.reload()
+        visit = page.locator("#visit-" + task)
+        expect(visit).to_be_focused()
+        visit.get_by_text("Report a matching receipt").click()
+        tap("I checked the receipt for this request")
+        expect(page.get_by_text("Receipt reported privately.", exact=False)).to_be_visible()
         with db.Sessions() as session:
-            assert session.scalar(select(WebVisit)).state == "reported"
+            row = session.scalar(select(WebVisit))
+            assert row.state == "owner_reported"
+            assert row.site in visits.ops.delivery_holds(session, row.profile_id)
+            assert visits.read(row)["interventions"] == 1
         assert not errors and page.evaluate("sessionStorage.length") == 0
         browser.close()
-        print("Approved, revoked and reported one private handoff")
+        print("Approved, revoked, returned to the exact private exception and preserved the hold")
 
 
 if __name__ == "__main__":

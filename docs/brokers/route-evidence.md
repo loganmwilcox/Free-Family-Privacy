@@ -1,5 +1,9 @@
 # Route evidence review · 22 December 2026
 
+See [23 December evidence](wave-2.md) for subsequent public checks, actual
+form contracts, conflicting mail advice and per-product next steps. The
+counts and gaps below describe the earlier sample only.
+
 The separate browser sample reached three of twenty public destinations.
 Sixteen navigations ended at browser policy and ClustrMaps failed at the
 network. These seventeen are unknown. The [earlier sample](live.md) had

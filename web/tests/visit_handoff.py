@@ -12,8 +12,9 @@ from playwright.sync_api import expect, sync_playwright
 def journey(origin, password, _server, _out):
     from sqlalchemy import select
 
-    from app import auth, db, identity, visits
+    from app import auth, db, identity, qualification, visits
     from app.models import WebVisit
+    from tests.test_request_pilots import PERSON, PF
 
     with sync_playwright() as engine:
         browser = engine.chromium.launch(
@@ -59,7 +60,9 @@ def journey(origin, password, _server, _out):
                 session,
                 user,
                 profile,
-                dict(authorized=True, identifiers=[dict(kind="email", value="river@example.test")]),
+                dict(
+                    authorized=True, identifiers=[dict(kind=k, value=v) for k, v in PERSON.items()]
+                ),
             )
         page.goto(origin + "/#action-center")
         page.reload()
@@ -90,6 +93,25 @@ def journey(origin, password, _server, _out):
         expect(page.get_by_text("0 of 12 checked.", exact=False)).to_be_visible()
         if os.getenv("TEST_QUALIFICATION_SCREENSHOTS") == "1":
             section.screenshot(path="docs/images/qualification-desktop.png")
+        # A simulated current observation, no network or worker. Check real MFA and atomic queue.
+        with db.Sessions.begin() as session:
+            run = session.scalar(select(qualification.InspectionRun))
+            report = qualification.load(run)
+            report["pending"] = []
+            report["results"] = {"peoplefinders": {"signal": "form_observed", "at": db.now()}}
+            qualification.save(run, report)
+            session.scalar(select(auth.User)).last_step = -1
+        page.reload()
+        page.get_by_text("Review eligible requests", exact=False).click()
+        for i, url in enumerate((PF, PF.replace("G-123", "G-423"))):
+            page.get_by_role("button", name="Add PeopleFinders listing", exact=False).click()
+            page.get_by_label("Exact public listing URL").nth(i).fill(url)
+            page.get_by_label("I checked the name and location", exact=False).nth(i).check()
+        section.get_by_label("Current password").fill(password)
+        section.get_by_label("Fresh authenticator code").fill(secret.now())
+        with page.expect_response("**/api/qualification/commission") as commission:
+            tap("Approve and send selected requests")
+        assert commission.value.ok and commission.value.json() == {"queued": 2}
         tap("Stop checks and related pilots")
         expect(page.get_by_role("button", name="Check public pages", exact=True)).to_be_disabled()
         page.set_viewport_size({"width": 390, "height": 844})
@@ -108,7 +130,7 @@ def journey(origin, password, _server, _out):
             page.get_by_text("The external browser reported acceptance", exact=False)
         ).to_be_visible()
         with db.Sessions.begin() as session:
-            row = session.scalar(select(WebVisit))
+            row = session.scalar(select(WebVisit).filter_by(site="intelius"))
             assert row.state == "reported"
             visits.halt(session, row)
             task = visits.read(row)["task"]
@@ -120,7 +142,7 @@ def journey(origin, password, _server, _out):
         tap("I checked the receipt for this request")
         expect(page.get_by_text("Receipt reported privately.", exact=False)).to_be_visible()
         with db.Sessions() as session:
-            row = session.scalar(select(WebVisit))
+            row = session.scalar(select(WebVisit).filter_by(site="intelius"))
             assert row.state == "owner_reported"
             assert row.site in visits.ops.delivery_holds(session, row.profile_id)
             assert visits.read(row)["interventions"] == 1

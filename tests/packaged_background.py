@@ -32,7 +32,6 @@ def launch():
             "packaging",
             "pygments",
             "playwright",
-            "pyee",
             "greenlet",
         ):
             shutil.copytree(
@@ -40,6 +39,9 @@ def launch():
                 root / package,
                 ignore=shutil.ignore_patterns("driver", "__pycache__"),
             )
+        shutil.copy(source / "py.py", root)
+        for metadata in source.glob("pytest-*.dist-info"):
+            shutil.copytree(metadata, root / metadata.name)
         (root / "tests").mkdir()
         for name in (
             "packaged_background",
@@ -128,6 +130,8 @@ def test_background(db, grant, inbox, monkeypatch):
             state = row.state
             due = row.until
             db.commit()
+            if state == "queued":
+                at = max(at, due)
             if state == "pending_mail" and not mail_sent:
                 assert len(site.posts()) == 1
                 inbox.receive(sample.message(sent=at))

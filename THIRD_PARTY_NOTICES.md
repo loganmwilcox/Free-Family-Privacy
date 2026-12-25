@@ -1,5 +1,12 @@
 # Third-party components
 
+[Wave 3 provenance](docs/brokers/wave-3.md) lists the updated Delistd
+review, unchanged OpenOptOut pins, Microsoft protocol documentation,
+California registration comparison and archived JavaScript references.
+Only URL references and checksums are used for the broker scripts.
+No upstream plug-in, script contents, raw filings or new runtime dependency
+is redistributed by this work.
+
 Family Privacy's own code and documentation are under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). The components below keep their own terms, which that license does not change.
 
 Family Privacy uses original application code. No code, selectors or templates from other opt-out projects are included.

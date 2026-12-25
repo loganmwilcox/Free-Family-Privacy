@@ -1,71 +1,65 @@
-# One-adult removal pilot
+# One private qualification session
 
-**23 December 2026 · Two limited request pilots. No qualified removal.**
-Start with PeopleFinders. Spokeo is a separate alternative for a different
-listing. The two contracts have controlled tests through the first write.
-Neither can infer acceptance, follow the live email or qualify a full
-workflow. The [product matrix](../brokers/wave-2.md) explains why. The
-Intelius command requests a sign-in email only.
-
-## Run a public inspection with no household disclosure
-
-On a private Linux host with Docker Compose, from a checkout of this branch,
-run `./setup.sh` and follow the local enrollment prompt. Use the existing
-installation and its normal [update procedure](../deployment/install.md)
-if already enrolled. Confirm `docker compose ps` shows the executor, relay,
-renderer, worker and courier running. Use household mode, without a demo
-overlay. From the same directory run **one** applicable command.
+**25 December 2026 · Experimental.** Use a private computer and your own
+adult profile. No real submission is authorized by downloading the software.
+For a fresh checkout of this PR, run the following once in a terminal with
+Docker and Compose available. An existing installation needs the
+[upgrade and backup procedure](recovery.md) first.
 
 ```sh
-./tools/qualify.sh --inspect peoplefinders
-./tools/qualify.sh --inspect spokeo
-./tools/qualify.sh --inspect fastpeoplesearch
-./tools/qualify.sh --inspect usphonebook
-./tools/qualify.sh --inspect thatsthem
-./tools/qualify.sh --inspect whitepages
+git clone --branch codex/wave-three-qualification --single-branch https://github.com/loganmwilcox/Free-Family-Privacy.git
+cd Free-Family-Privacy
+./setup.sh
 ```
 
-Each command makes a single public GET through the release relay. The
-networkless renderer inspects inert HTML, with no account, owner inputs,
-followed redirect or submission. `form_observed` is a static match.
-`unreachable`, `redirect`, `inconclusive`, any changed signal or a nonzero
-exit means stop that pilot. Check access from the installation, compare the
-original first-party controls and review the recipe before any further use.
-Never force a form through a failed check.
+1. Create a local account at the prompt. Open the printed loopback address
+   on that computer, sign in and pair your authenticator. Select **Start setup**
+   and enable processing. Keep the recovery keys offline apart from backups.
+2. In **Action Center → Browser tasks**, expand **Sites and results** to
+   review destinations. Choose **Check public pages**. Weekly repetition for
+   one year is optional and off by default. Public pages and listed script
+   hosts can see your internet address. The check sends no listing or contact
+   details. Leave Docker running. You may sign out and return later.
+3. Only to send a real request, save one first name, last name, city,
+   two-letter state and email in **Family**. A connected, tested individual
+   mailbox can supply the email if none is saved. Within 24 hours of a
+   matching inspection, choose **Review eligible requests**. Add up to four
+   exact listings that you have privately checked are yours and have no
+   outstanding request. Confirm each and review the sites, scripts and fields.
+   Enter your password and a fresh authenticator code once. **Approve and send
+   selected requests** queues the whole selection for the isolated browser.
+   No terminal command per site is needed.
+4. Return to the same panel for any human check. Completing a supported
+   step resumes that case. Only a listing address, email and the approved
+   site's own form tokens can be submitted. A form or network change may
+   stop the pilot before dispatch. Sign-in at PeopleConnect is separate.
+   These two pilots cannot yet handle a real verification email. Check your
+   inbox privately. Use **Report a matching receipt** only with evidence for
+   that exact request. It closes a reminder and preserves the hold.
 
-## Run a single authorized listing request
+PeopleFinders needs an original `/products/name` address with firstName,
+lastName, city, state and a G-number id. Spokeo needs its
+`/First-Last/City/ST/pNUMBER` shape. Never edit a URL to fit. If no candidate
+matches, the visit ends safely. No site-by-site investigations are required.
+A separate [email pilot](autopilot.md) is available for general privacy
+requests. Never use it to repeat an uncertain browser request.
 
-Only the consenting adult can commission this limited experiment on their
-own installation. It can send a real removal request. Review host, script,
-terms and disclosure scope, back up, and rule out an earlier request as
-described below. No provider, MCP session, extension or app mailbox
-credentials are needed for this first write.
+**Dispatched** means a transport response. **Uncertain** means a write
+may already have happened. Neither means acceptance or deletion. Resolve
+uncertainty privately before another attempt. **Stop checks and related
+pilots** withdraws future work in the session. It cannot recall a request.
+A stopped check can restart after the 15-minute spacing period.
 
-1. In the adult's MFA-protected account enable processing. In Family save
-   exactly one first name, last name, city, two-letter state and accessible
-   email. Resolve any ambiguity first. Keep the broker's exact listing URL
-   private. Check the name and location on the record.
-2. After a successful inspection open **Action Center → Browser tasks**.
-   Use the corresponding product, enter its exact URL once and review the
-   recipients. PeopleFinders requires its `/products/name` link with only
-   firstName, lastName, city, state and a G-number id. Spokeo requires its
-   `/First-Last/City/ST/pNUMBER` form. Unsupported shapes fail closed.
-   Never edit a link to make it fit. Confirm the listing and approve one
-   owner test. The local checks use name and location. Only the URL and
-   email are form disclosures, alongside the site's own tokens.
-3. With exactly one armed approval for that site, run **one** of
-   `./tools/qualify.sh peoplefinders` or `./tools/qualify.sh spokeo` within
-   24 hours. The application loads, checks, populates and submits the
-   reviewed form. Watch Browser tasks for a genuine challenge. A changed
-   form, provider write outside scope or new attestation stops the attempt.
-   The terminal waits up to 30 minutes. A timeout does not cancel a send.
-4. Read the fixed-code result in `evidence/SITE.result.json`.
-   `dispatched` means the approved write received a transport response.
-   Check the actual listing and verification privately. With a matching
-   receipt, use **Report a matching receipt** to close only the reminder.
-   No result from this pilot authorizes another send. If uncertain, leave
-   the hold in place. Do not share correspondence, screenshots, tokens,
-   private identifiers or the full URL in an issue or pull request.
+**Download redacted results** saves only product codes, manifest and workflow
+digests, observations and attempt outcomes. It reveals which sites were tried.
+Review before sharing. Never attach listing links, messages, logs, codes,
+screenshots or credentials. There is no automatic upload.
+
+[Mobile dry run](../images/qualification-mobile.png) · [Desktop queue](../images/qualification-desktop.png)
+· [Current evidence and exact limits](../brokers/wave-3.md)
+
+The remaining sections are for maintainers evaluating a *future* full
+workflow. No shipped product has passed these prerequisites.
 
 ## Qualify a complete recurring workflow
 

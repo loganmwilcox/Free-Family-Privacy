@@ -1187,7 +1187,8 @@ def authorize(
     p = identity.access(db, user, body.profile_id, owner_only=True)
     rule = PROGRAMS.get(body.site)
     require(rule and rule.digest == body.digest and user.mfa_enabled)
-    require(body.channel in rule.channels())
+    # Listing pilots use the inspected, batch-scoped owner endpoint only.
+    require(rule.goal != "request" and body.channel in rule.channels())
     auth.reauthenticate(db, user, body.verification)
     if body.model:
         model = db.get(ai.AIConfig, p.id)

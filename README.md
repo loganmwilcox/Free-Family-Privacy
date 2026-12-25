@@ -17,11 +17,15 @@
 
 </div>
 
-**Data brokers** are companies that collect your name, address, phone number and relatives, then sell them. That is how strangers, scammers and spam callers find you.
+**Technical preview · Functional public beta on hold.** Free Family Privacy is a
+self-hosted tool for sending privacy requests and tracking what happens next.
+Start with one to three contacts. You choose the data, recipients and wording.
+With separate recurring approval, the service can pace mail, sort replies,
+send a reminder and schedule later rounds while the dashboard is closed.
 
-**Family Privacy asks them to stop, and keeps asking.** Approve one letter. The app emails it to hundreds of brokers from your own address, sorts the replies, reminds the ones that ignore you and starts again every six months. You hear from it when something needs you.
-
-It is free and runs on a computer in your home. There is no subscription and no account with us.
+The application runs on your computer. There is no subscription, hosted account
+or required AI service. The [PolyForm Noncommercial license](LICENSE.md)
+permits noncommercial use. This is source-available software.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autopilot-dark.webp">
@@ -31,32 +35,40 @@ It is free and runs on a computer in your home. There is no subscription and no 
 <sub>All pictures show the built-in demo, with invented people.</sub>
 
 > [!NOTE]
-> **This is an early release.** Everything is tested with invented people and local mail servers. It has not yet been measured against real brokers. If you pay for a removal service, keep it until you have compared the two.
+> **Zero live-qualified removals and zero independently verified real removals.** Mail and browser journeys used fictional records and local services. Real provider delivery is unverified. Keep any existing service until you can compare outcomes.
 
 ## What runs by itself
 
 | Job | Who | Your part |
 | --- | :---: | --- |
-| Email requests to 493 registered brokers, or up to 977 contacts if you tick every group | 🟢 App | Approve once |
-| Sort replies, send one reminder, repeat every six months | 🟢 App | Nothing |
+| Paced email to selected eligible addresses from 493 filed contacts and optional directory groups | 🟢 App | Approve once |
+| Sort replies, send one reminder, repeat every six months | 🟢 App | Approve recurring work, review exceptions |
 | Remind you to check a site again | 🟢 App | Look, then record what you see |
 | Click a confirmation link a broker emails you | 🟡 You | Usually one click. The app shows the message under **Needs you** |
-| Opt-out forms on people-search sites | 🟡 You | Follow a short checklist, 19 priority sites first |
-| CAPTCHAs, logins and ID checks | 🟡 You | Browser checks can pass naturally. Private verification stays with the owner |
+| Check 12 public pages, with six form comparisons | 🟢 App | Start a dry run or opt into weekly checks |
+| Request an opt-out on PeopleFinders or Spokeo | 🟡 Shared | Confirm your exact listing. Handle any unresolved challenge and check your email |
 
-**No web removal has completed owner qualification.** PeopleFinders and Spokeo have limited, owner-only first-request pilots. PeopleConnect can start sign-in. Six anonymous checks compare public forms. See the [product evidence](docs/brokers/wave-2.md), [controlled results](docs/wave-2-results.md) and [owner pilot](docs/operations/one-adult-pilot.md). Regular households use setup and the dashboard.
+**Try it privately.** After setup and MFA, enable processing in your account.
+Choose **Action Center → Browser tasks → Check public pages**. You can
+close the tab. Sending a request takes separate approval. See the
+[one-session guide](docs/operations/one-adult-pilot.md), [broker matrix](docs/brokers/wave-3.md)
+and [measured results](docs/wave-3-results.md).
 
+Of 2,161 catalog entries, 1,110 map to 977 potential email recipients. Shared
+addresses are grouped. The count of distinct real products is unknown.
+Two experimental web pilots can attempt the first request. PeopleConnect
+only starts sign-in. No released browser recipe can complete a removal.
 
 ## What you get
 
 | | |
 | --- | --- |
-| 🚀 **Approve once** | Read the exact letter, choose what it shares, and press start. It goes out slowly from your own email address, over two to four weeks. |
+| 🚀 **Approve once** | Read the exact letter, choose what it shares, and press start. The courier sends individually from your own address within the approved limits. |
 | 📬 **Answers, sorted** | Replies become *done*, *no record*, *waiting* or *needs you*. |
 | 🔁 **It keeps asking** | One reminder if nobody answers, then a new round every six months. |
 | ✅ **Help with the stubborn sites** | Some people-search sites only accept their own web form. You get a short list with direct links and your details ready to paste. |
 | 👀 **Watch for returns** | Record what you find on a site. If a listing comes back later, the app tells you. |
-| 👨‍👩‍👧 **Made for a household** | Each adult has a private profile. Nobody else can open it in the app, not even the administrator. |
+| 👨‍👩‍👧 **Made for a household** | Each adult has a private profile. Other adults need your permission in the app. Trust the computer operator, who controls the keys. |
 
 <details>
 <summary><b>More, if you want it</b></summary>
@@ -82,7 +94,7 @@ You need a computer that is on most days and an authenticator app on your phone,
 
 ### Step 1 · Install Docker
 
-Docker is a free program that runs the app in its own sealed box.
+Docker runs the services on your computer. Check the Docker Desktop terms for your use.
 
 <details>
 <summary><b>🪟 Windows</b></summary>
@@ -127,7 +139,7 @@ If your Mac offers to install *command line developer tools*, accept, wait for i
 
 ### Step 2 · Install Family Privacy
 
-Each update to main rebuilds both Linux image bundles and their installer.
+For this preview use the matching source checkout below. The previous main image installer lacks the preview changes. Each update to main rebuilds both Linux image bundles and their installer.
 [Download a matching build or refresh it on demand](docs/deployment/install.md#refresh-images-and-installer-together).
 
 If you downloaded a source archive and its matching prebuilt images, unpack
@@ -138,7 +150,7 @@ both processor families. For a source checkout, use the commands below.
 Copy these lines one at a time, paste each into the window and press Enter.
 
 ```sh
-git clone https://github.com/loganmwilcox/Free-Family-Privacy.git
+git clone --branch codex/wave-three-qualification --single-branch https://github.com/loganmwilcox/Free-Family-Privacy.git
 ```
 ```sh
 cd Free-Family-Privacy
@@ -184,8 +196,9 @@ More detail is in the [walkthrough](docs/privacy/onboarding.md). Upgrading from 
 | Gmail, Google Workspace | ✅ | [Create one](https://myaccount.google.com/apppasswords) after turning on 2-Step Verification |
 | iCloud Mail | ✅ | [Apple Account](https://account.apple.com) → Sign-In and Security |
 | Yahoo, AOL, Fastmail, Zoho | ✅ | In the provider's security settings |
-| Any other IMAP and SMTP host | ✅ | Choose **Other** and enter the server names |
-| Outlook.com, Hotmail, Proton | ❌ | These do not accept app passwords from other programs |
+| Public IMAP and SMTP servers | Conditional | Requires verified TLS, supported ports and password sign-in |
+| Outlook.com and Hotmail | Experimental | [Operator-configured Microsoft sign-in](docs/operations/autopilot.md#mailbox-setup) for personal accounts |
+| Proton Mail Bridge | Unavailable | The local bridge cannot be reached safely by the isolated courier |
 
 </details>
 
@@ -284,7 +297,7 @@ One contact often covers several brands. The catalog has **2,161 entries**, and 
 - **Encrypted at rest.** Names, addresses, passwords and history are sealed with a key that stays on your computer. Someone who controls that computer could still read them, so turn on disk encryption.
 - **One way out.** The app and database have no internet access. A separate mail service does, and its code connects only to your mail provider and to an AI or alert service you turn on. The isolated browser uses a separate HTTPS relay for approved hosts. The renderer itself has no network interface beyond loopback. The local assistant connection has no tool that sends anything.
 - **You choose what is shared.** Phone numbers and street addresses stay out of the letter unless you tick them.
-- **Nobody is watching.** No telemetry, no analytics. AI is off by default; if you turn on a cloud service (Gemini, OpenAI or Claude), your saved details are removed from each reply before it is sent. This is best effort, so a nickname or a relative's name can get through.
+- **Nobody is watching.** No telemetry, no analytics. AI is off by default. If you turn on a cloud service (Gemini, OpenAI or Claude), your saved details are removed from each reply before it is sent. This is best effort, so a nickname or a relative's name can get through.
 - **Replies are treated as hostile.** General mail links stay with you and attachments are ignored. A qualified removal recipe can open one narrowly matched confirmation. No shipped recipe has this permission yet.
 - **A stop button that works.** Pause one person, one broker or everything.
 

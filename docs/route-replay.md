@@ -1,5 +1,9 @@
 # Family Privacy · controlled replay after PRs 8–10
 
+The [Wave 3 report](wave-3-results.md) adds a disposable packaged
+background trial and signed-out changed-address replay. Never use household
+credentials or an actual installation for fixture playback.
+
 The [Wave 2 results](wave-2-results.md) add monitored recurrence, a
 five-request mixed run, issuer-bound codes and isolated package validation.
 The results below are retained as a dated comparison.

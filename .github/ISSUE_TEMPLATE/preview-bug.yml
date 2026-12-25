@@ -1,0 +1,23 @@
+name: Technical preview problem
+description: Installation, setup, background work or another application problem
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Use fictional details only. Do not paste logs, messages, exports, screenshots, listing URLs, codes or account details.
+        Report suspected security issues privately following SECURITY.md.
+  - type: input
+    attributes:
+      label: Version or short commit and operating system
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Affected area
+      options: [Installation, Sign-in, Mailbox connection, Public checks, Background work, Backup or recovery, Other]
+  - type: textarea
+    attributes:
+      label: What you expected and what happened with fictional data
+      description: Include only the fixed status code if relevant. Never retry a possibly sent request to reproduce a bug.
+    validations:
+      required: true

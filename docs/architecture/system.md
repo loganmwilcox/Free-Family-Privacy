@@ -1,5 +1,29 @@
 # System design
 
+## Background qualification
+
+The signed-in adult previews a release manifest in Action Center. The API
+saves one sealed inspection row per adult. A separate loop in the executor
+leases one site, rechecks the owner, policy, expiry, stops and broker pauses,
+then makes bounded anonymous GETs through the HTTPS relay. The networkless
+renderer parses forms with scripting off. Matching pilots also check listed
+resources without executing them. Export is a fixed projection. This path
+cannot approve a write.
+
+A second, MFA-protected transaction binds the session, exact listing decisions,
+recipe and identity. Additional records receive separate database keys and
+duplicate holds. A current recipe and authority are required again on each
+action. A changed definition cannot resume an old approval. An admitted
+write with a lost response stays held. The browser renderer and relay own
+separate group-restricted Unix sockets, mounted read-only in the executor.
+
+The courier alone handles optional Outlook device authorization, renewal,
+SMTP and IMAP. A consent check precedes optional model use and withdrawn
+model output is discarded. The recurring engine supports authenticated links,
+codes and separately reviewed secondary forms. Only controlled recipes
+currently demonstrate that full lifecycle. No runtime process retrieves
+executable broker definitions from a directory.
+
 ## Trust boundaries
 
 Family Privacy is an original modular monolith. The HTTP server, local management commands, scheduler and optional backup process use one domain model. It uses established libraries for transport, cryptography and storage, and separately licensed directory facts.

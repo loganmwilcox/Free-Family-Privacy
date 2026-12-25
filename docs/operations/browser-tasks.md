@@ -1,5 +1,7 @@
 # Browser tasks and your own AI agent
 
+Start with [Check public pages](one-adult-pilot.md). This local dry run and the two first-request pilots require no external agent or extension. The options below describe other channels.
+
 Some sites only take requests through their own web form. **Action Center → Set up browser tasks** turns that work into a short list. You can do it yourself, or let your own AI agent do the repetitive part.
 
 > [!IMPORTANT]

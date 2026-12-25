@@ -68,7 +68,6 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
   }
   const partial = v.goal === "verification_email";
   const pilot = v.goal === "request";
-  const [listing, setListing] = useState("");
   const ready = [
     "idle",
     "expired",
@@ -151,51 +150,28 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                     : "Remove only the same verified returning record."}
                 </Note>
               )}
-              {pilot ? (
-                <>
-                  <Note warning>
-                    One live request in the isolated browser. The broker receives your listing URL
-                    and email. The name and location below must match the listing. The response and
-                    verification email still require private review.
-                  </Note>
-                  <label>
-                    Exact public listing URL
-                    <input
-                      type="url"
-                      autoComplete="off"
-                      value={listing}
-                      maxLength={512}
-                      onChange={(e) => {
-                        setListing(e.target.value);
-                        setAgree(false);
-                      }}
-                    />
-                  </label>
-                </>
-              ) : (
-                <label>
-                  Browser
-                  <select
-                    value={channel}
-                    onChange={(e) => {
-                      setChannel(e.target.value);
-                      setAgree(false);
-                      setShare(false);
-                      setAssist(false);
-                    }}
-                  >
-                    <option value="local">Isolated local browser</option>
-                    <option value="mcp">Local browser with my MCP agent</option>
-                    {!v.monitoring && !v.confirmation?.code_field && (
-                      <>
-                        <option value="chrome">My Chrome extension</option>
-                        <option value="cloud">Cloud browser with a copied packet</option>
-                        <option value="cloud_mcp">Cloud browser with a local MCP client</option>
-                      </>
-                    )}
-                  </select>
-                </label>
-              )}
+              <label>
+                Browser
+                <select
+                  value={channel}
+                  onChange={(e) => {
+                    setChannel(e.target.value);
+                    setAgree(false);
+                    setShare(false);
+                    setAssist(false);
+                  }}
+                >
+                  <option value="local">Isolated local browser</option>
+                  <option value="mcp">Local browser with my MCP agent</option>
+                  {!v.monitoring && !v.confirmation?.code_field && (
+                    <>
+                      <option value="chrome">My Chrome extension</option>
+                      <option value="cloud">Cloud browser with a copied packet</option>
+                      <option value="cloud_mcp">Cloud browser with a local MCP client</option>
+                    </>
+                  )}
+                </select>
+              </label>
               {cloud && (
                 <>
                   <label>
@@ -295,9 +271,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                   checked={agree}
                   onChange={(e) => setAgree(e.target.checked)}
                 />{" "}
-                {pilot
-                  ? "I verified this exact listing belongs to me and approve one removal request."
-                  : v.terms || "I approve these exact disclosures."}
+                {v.terms || "I approve these exact disclosures."}
               </label>
               <label>
                 Password
@@ -319,12 +293,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
               </label>
               <button
                 disabled={
-                  !agree ||
-                  !password ||
-                  !otp ||
-                  busy ||
-                  (pilot && !listing) ||
-                  (cloud && (!provider.trim() || !share))
+                  !agree || !password || !otp || busy || (cloud && (!provider.trim() || !share))
                 }
                 onClick={() => {
                   void send("approve", {
@@ -335,7 +304,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                     share_values: share,
                     interval,
                     model: assist ? v.model?.revision : null,
-                    details: pilot ? { ...v.details, profile_url: listing } : v.details,
+                    details: v.details,
                     agree,
                     verification: { password, otp },
                   });

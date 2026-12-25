@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "revision": 1,
+  "revision": 2,
   "site": "spokeo",
   "start": "https://www.spokeo.com/optout",
   "hosts": ["www.spokeo.com","assets.production.spokeo.com","www.google.com","www.gstatic.com","recaptcha.google.com"],
@@ -14,6 +14,12 @@
     "https://assets.production.spokeo.com/assets/packs/15389.91ac512e88fd01d66599.js",
     "https://assets.production.spokeo.com/assets/packs/32687.070dcaaf1f701cce0f3f.js",
     "https://assets.production.spokeo.com/assets/packs/packs/v10/optout/index.entry.c0c958ce0dddc2b6b6a0.js"
+  ],
+  "script_hashes": [
+    "3d692d5fff50a13026a8eca68c5133b60ff673059a6e2b175cfb53e193d68c9d",
+    "5da2450f4259e72c696de2f0d4ed61e88f4059d1db0097c1ffa3c690e3d0e4a5",
+    "d3454fb31a95722338590b950cede9e869033c23d1c931761e814ee0441378fc",
+    "e2785576a6a2fb8b97ee7036a04fda60143907b2c410e1240485b93ce87c6b7e"
   ],
   "steps": [
     {"action":"goto","host":"www.spokeo.com"},

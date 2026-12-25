@@ -333,7 +333,7 @@ def jobs(db, pid):
 
 
 def purge(db, profile):
-    from app import cases, dependents, discovery, migration, rights, targets
+    from app import cases, dependents, discovery, migration, rights, targets, visits
 
     cutoff = now() - profile.retention_days * DAY
     for model, column in (
@@ -343,5 +343,5 @@ def purge(db, profile):
         (Audit, Audit.at),
     ):
         db.execute(delete(model).where(model.profile_id == profile.id, column < cutoff))
-    for module in (cases, rights, migration, targets, discovery, dependents):
+    for module in (cases, rights, migration, targets, discovery, dependents, visits):
         module.purge(db, profile, cutoff)

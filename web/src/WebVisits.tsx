@@ -506,6 +506,9 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
             ))}
         </>
       )}
+      {pilot && ready && v.task && (
+        <button onClick={() => void send("stop")}>Dismiss this unsent attempt</button>
+      )}
       {!ready && !["uncertain", "owner_reported"].includes(v.state) && (
         <button onClick={() => void send("stop")}>Stop and revoke</button>
       )}

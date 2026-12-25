@@ -125,7 +125,8 @@ def test_sender_warmup_ramps_safely(db, adult, house):
 # --- Domain-Fallback Reply Correlation & Metadata Extraction ------------------
 
 
-def test_stripped_subject_reply_matches_by_unique_broker_domain(db, running, server):
+def test_stripped_subject_reply_matches_by_unique_broker_domain(db, running, server, monkeypatch):
+    monkeypatch.setitem(courier.VERDICTS, "imap.mail.test", "mail.test")
     courier.send_one(running.id)
     row = requests(db, state="sent")[0]
     route = routes.book()[row.route_id]

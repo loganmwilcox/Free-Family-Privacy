@@ -63,6 +63,7 @@ class Settings:
     confirmations: bool = flag("CONFIRMATIONS")
     recurring: bool = flag("RECURRING")
     email: bool = flag("EMAIL")
+    microsoft_client_id: str = os.getenv("FP_MICROSOFT_CLIENT_ID", "")
     ai: bool = flag("AI")
     updates: bool = flag("UPDATES")
     concurrency: int = int(os.getenv("FP_CONCURRENCY", "2"))
@@ -121,6 +122,10 @@ class Settings:
             )
         if self.agent_forms and (self.demo or not self.agents):
             raise RuntimeError("Agent forms need a household installation with FP_AGENTS=true")
+        if self.microsoft_client_id and not re.fullmatch(
+            r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}", self.microsoft_client_id
+        ):
+            raise RuntimeError("Expected Microsoft public application ID")
         if self.email and self.demo:
             raise RuntimeError("The demonstration cannot send email")
         if self.mail_file and self.demo:

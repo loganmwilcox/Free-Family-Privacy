@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "revision": 1,
+  "revision": 2,
   "site": "peoplefinders",
   "start": "https://www.peoplefinders.com/opt-out",
   "hosts": ["www.peoplefinders.com"],
@@ -13,6 +13,11 @@
     "https://www.peoplefinders.com/assets/js/app/manifest.9a3fbcb0f32a0811470d.js",
     "https://www.peoplefinders.com/assets/js/app/vendor.33691910b68b7509ae32.js",
     "https://www.peoplefinders.com/assets/js/app/app.81a1acd01dd195e57c8b.js"
+  ],
+  "script_hashes": [
+    "208ce7e238d01e51102470ad2db90b858d3a5ece1efe34f592d70cee9c7be714",
+    "b4b5f8febe4825e9d5ef9aecbec49b594b4e6dcaf68adaf57394845248f288f1",
+    "0ea9773bc5c6d97462a414b6b05b87af2030a517730875b77382a43522c7b635"
   ],
   "steps": [
     {"action":"goto","host":"www.peoplefinders.com"},

@@ -9,6 +9,7 @@ export type Checks = {
   session?: string;
   manifest: string;
   weekly: boolean;
+  retry_after: number;
   due?: number;
   destinations: Record<string, string>;
   candidates: string[];
@@ -84,7 +85,7 @@ export function Qualification({
         <ul className="stack">
           {checks.evidence.observations.map((r) => (
             <li key={r.site} style={{ overflowWrap: "anywhere" }}>
-              <strong>{new URL(checks.destinations[r.site]).hostname}</strong> ·{" "}
+              <strong>{checks.destinations[r.site].replace("https://", "")}</strong> ·{" "}
               {checks.pending.includes(r.site) ? "Scheduled" : labels[r.signal] || title(r.signal)}
               {r.review && " · On hold for review"}
             </li>
@@ -104,12 +105,18 @@ export function Qualification({
             <input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} />{" "}
             Check these public pages weekly for one year
           </label>
-          <button disabled={busy} onClick={() => void schedule("inspect")}>
+          {checks.retry_after > 0 && (
+            <p>Try again in {Math.ceil(checks.retry_after / 60)} minutes.</p>
+          )}
+          <button
+            disabled={busy || checks.retry_after > 0}
+            onClick={() => void schedule("inspect")}
+          >
             Check public pages
           </button>
         </>
       )}
-      {(!!pending || checks.weekly) && (
+      {checks.session && (
         <button disabled={busy} onClick={() => void schedule("stop")}>
           Stop checks and related pilots
         </button>
@@ -162,6 +169,10 @@ export function Qualification({
               }
             }}
           >
+            <p>
+              Matches expire after 24 hours. Add up to four listings and approve the whole selection
+              once.
+            </p>
             <Note warning>
               These requests can send real information. Each selected site gets your listing address
               and email once. Only add records you have checked and have not requested before. Check

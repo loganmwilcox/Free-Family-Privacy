@@ -73,6 +73,24 @@ def journey(origin, password, _server, _out):
             tap(button)
 
         expect(page.get_by_role("combobox", name="Browser", exact=True)).to_have_value("local")
+        # No executor runs here. Exercise durable scheduling, narrow screens and stop.
+        section = (
+            page.locator("section")
+            .filter(has=page.get_by_role("heading", name="Check sites before sending"))
+            .last
+        )
+        if os.getenv("TEST_QUALIFICATION_SCREENSHOTS") == "1":
+            section.screenshot(path="docs/images/qualification-mobile.png")
+        tap("Check public pages")
+        expect(page.get_by_text("0 of 12 checked.", exact=False)).to_be_visible()
+        page.set_viewport_size({"width": 1280, "height": 850})
+        page.reload()
+        expect(page.get_by_text("0 of 12 checked.", exact=False)).to_be_visible()
+        if os.getenv("TEST_QUALIFICATION_SCREENSHOTS") == "1":
+            section.screenshot(path="docs/images/qualification-desktop.png")
+        tap("Stop checks and related pilots")
+        expect(page.get_by_role("button", name="Check public pages", exact=True)).to_be_disabled()
+        page.set_viewport_size({"width": 390, "height": 844})
         approve("Approve one owner test for 24 hours")
         expect(page.get_by_text("./tools/qualify.sh intelius", exact=True)).to_be_visible()
         tap("Stop and revoke")

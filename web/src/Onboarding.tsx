@@ -8,7 +8,13 @@ import { Check, Choice, Modal, Note, PageList, Panel, Row, SearchBox } from "./u
 import { OwnerVault, Preferences } from "./Family";
 
 export const mailboxErrors: Record<string, string> = {
-  sign_in: "Your provider refused the app password. Create a new one and connect again.",
+  oauth: "Microsoft sign-in expired or was declined. Start a new connection when ready.",
+  sign_in:
+    "The provider refused sign-in. Check the account and reconnect with a new app password or Microsoft sign-in.",
+  smtp: "Could not reach the outgoing mail service securely. Check the sending server and port, then connect again.",
+  imap: "Outgoing sign-in worked. Check that inbox access (IMAP) is enabled and the incoming server is correct.",
+  cursor:
+    "The inbox did not provide a safe starting point for new replies. Use a different mailbox.",
   unavailable:
     "Check the server names, encrypted connections and inbox access. Reconnect to run both checks again.",
   limited: "Your provider's daily limit was reached. Sending resumes tomorrow.",
@@ -184,9 +190,37 @@ function Details({ pilot, reload }: StepProps) {
 function Connect({ pilot, reload }: StepProps) {
   const { data, change, busy } = useHousehold();
   const [provider, setProvider] = useState("auto");
+  if (pilot.mailbox === "pending" && pilot.outlook_pair)
+    return (
+      <div className="stack">
+        <h4>Finish Microsoft sign-in</h4>
+        <p>
+          Only if you started this connection, open{" "}
+          <a href="https://www.microsoft.com/devicelogin" target="_blank" rel="noreferrer">
+            Microsoft device sign-in
+          </a>{" "}
+          and enter this code for {pilot.address}.
+        </p>
+        <strong>{pilot.outlook_pair.code}</strong>
+        <p>
+          Check your own application name and account. Never share the code. This page updates
+          automatically.
+        </p>
+        <button
+          onClick={async () => {
+            if (await change("autopilot/mailbox/remove", { profile_id: data.profile.id }))
+              await reload();
+          }}
+        >
+          Cancel sign-in
+        </button>
+      </div>
+    );
   if (pilot.mailbox === "pending")
     return (
       <p role="status">
+        {pilot.mailbox_error &&
+          "The first connection failed. Retrying automatically in two minutes. "}
         Checking {pilot.address}. Testing outgoing sign-in and read-only inbox access. No test email
         is sent. You can return later. If this takes more than a few minutes, ask the operator to
         check that the mail service is running.
@@ -203,7 +237,7 @@ function Connect({ pilot, reload }: StepProps) {
           profile_id: data.profile.id,
           address: String(f.get("address")).trim(),
           shared_inbox: f.has("shared_inbox"),
-          password: String(f.get("password")),
+          ...(provider === "outlook" ? {} : { password: String(f.get("password")) }),
           provider,
         };
         if (provider === "custom") {
@@ -211,7 +245,8 @@ function Connect({ pilot, reload }: StepProps) {
           body.smtp_host = String(f.get("smtp_host")).trim().toLowerCase();
           body.smtp_port = Number(f.get("smtp_port"));
         }
-        (form.elements.namedItem("password") as HTMLInputElement).value = "";
+        const input = form.elements.namedItem("password") as HTMLInputElement | null;
+        if (input) input.value = "";
         if (await change("autopilot/mailbox", body)) {
           form.reset();
           await reload();
@@ -222,18 +257,21 @@ function Connect({ pilot, reload }: StepProps) {
         Use a separate address for privacy requests. An app password can open the entire mailbox. We
         test sign-in and read-only inbox access over encrypted connections without sending mail.
       </p>
-      <details open={pilot.shared_inbox || undefined}>
-        <summary>Use a shared household inbox</summary>
-        <p>
-          People with access to this inbox can read everyone's messages. Only use this if the
-          provider supports sending and receiving plus addresses. Give each adult a different alias,
-          such as household+alex@example.com.
-        </p>
-        <Check name="shared_inbox" defaultChecked={pilot.shared_inbox}>
-          Sign in with the address before the plus suffix and send from my alias. Only replies with
-          my exact alias and request reference will be matched. I will check other mail myself.
-        </Check>
-      </details>
+      {provider !== "outlook" && (
+        <details open={pilot.shared_inbox || undefined}>
+          <summary>Use a shared household inbox</summary>
+          <p>
+            People with access to this inbox can read everyone's messages. Only use this if the
+            provider supports sending and receiving plus addresses. Give each adult a different
+            alias, such as household+alex@example.com.
+          </p>
+          <Check name="shared_inbox" defaultChecked={pilot.shared_inbox}>
+            Sign in with the address before the plus suffix and send from my alias. Only replies
+            with my exact alias and request reference will be matched. I will check other mail
+            myself.
+          </Check>
+        </details>
+      )}
       {pilot.mailbox === "failed" && (
         <Note warning>{mailboxErrors[pilot.mailbox_error || "unavailable"]}</Note>
       )}
@@ -249,17 +287,25 @@ function Connect({ pilot, reload }: StepProps) {
             defaultValue={pilot.address || ""}
           />
         </label>
-        <label>
-          App password
-          <input
-            name="password"
-            type="password"
-            required
-            maxLength={256}
-            autoComplete="off"
-            aria-describedby="app-password-help"
-          />
-        </label>
+        {provider !== "outlook" ? (
+          <label>
+            App password
+            <input
+              name="password"
+              type="password"
+              required
+              maxLength={256}
+              autoComplete="off"
+              aria-describedby="app-password-help"
+            />
+          </label>
+        ) : (
+          <Note>
+            Experimental · Use a personal Outlook.com account. Microsoft grants inbox access,
+            sending and continued access while signed out. You still approve the exact requests
+            separately.
+          </Note>
+        )}
         <label>
           Provider
           <Choice value={provider} onChange={(e) => setProvider(e.target.value)}>
@@ -270,6 +316,7 @@ function Connect({ pilot, reload }: StepProps) {
             <option value="aol">AOL Mail</option>
             <option value="fastmail">Fastmail</option>
             <option value="zoho">Zoho Mail</option>
+            {pilot.outlook_available && <option value="outlook">Outlook.com · experimental</option>}
             <option value="custom">Other</option>
           </Choice>
         </label>
@@ -293,14 +340,16 @@ function Connect({ pilot, reload }: StepProps) {
           </>
         )}
       </div>
-      <p id="app-password-help">
-        An app password is a separate code from your provider, not your normal password. For Gmail,
-        turn on 2-Step Verification, then{" "}
-        <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">
-          create one here
-        </a>
-        . Outlook and Proton do not support them.
-      </p>
+      {provider !== "outlook" && (
+        <p id="app-password-help">
+          An app password is a separate code from your provider, not your normal password. For
+          Gmail, turn on 2-Step Verification, then{" "}
+          <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">
+            create one here
+          </a>
+          . Outlook requires Microsoft sign-in. Proton Bridge is unsupported.
+        </p>
+      )}
       <div className="buttons">
         <button className="primary" disabled={busy}>
           Connect mailbox

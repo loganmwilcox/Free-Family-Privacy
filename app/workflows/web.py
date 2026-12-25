@@ -225,6 +225,9 @@ class Recipe(Fixed):
     hosts: tuple[Host, ...] = Field(min_length=1, max_length=30)
     terms: str
     steps: tuple[Step, ...] = Field(min_length=2, max_length=50)
+    script_hashes: tuple[Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")], ...] = Field(
+        default=(), max_length=12, exclude_if=lambda v: not v
+    )
     scripts: tuple[str, ...] = Field(default=(), max_length=12, exclude_if=lambda v: not v)
     success: str = Field(max_length=250)
     failure: tuple[str, ...] = Field(min_length=1)
@@ -254,6 +257,8 @@ class Recipe(Fixed):
                 or self.absent
                 or not self.reviewed
                 or not self.scripts
+                or len(set(self.scripts)) != len(self.scripts)
+                or len(self.script_hashes) != len(self.scripts)
                 or self.site not in ("spokeo", "peoplefinders")
                 or not write.submit
                 or not write.post

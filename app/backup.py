@@ -14,6 +14,7 @@ from sqlalchemy import delete, select, update
 
 from app import ai, auth, autopilot, cases, dependents, migration, notify, rights, targets  # noqa: F401
 from app.config import read_key, settings
+from app.crypto import seal, unseal
 from app.db import Base, audit, now
 from app.identity import Delegation, Profile
 from app.models import Domain, Job
@@ -66,6 +67,14 @@ def snapshot(db, path: Path):
         records = rows[table.name] = []
         for record in db.execute(select(table).execution_options(yield_per=100)).mappings():
             data = dict(record)
+            if table.name == "mailboxes":
+                # Reconnect after restore. Never archive app passwords, device
+                # codes, refresh tokens or active access tokens.
+                context = f"mailbox:{data['profile_id']}:{data['revision']}"
+                config = unseal(data["encrypted"], context)
+                data["encrypted"] = seal(
+                    {k: config[k] for k in ("address", "shared_login") if k in config}, context
+                )
             if table.name == "web_visits":
                 # Keep duplicate holds. Never restore a live browser or bearer link.
                 data["transient"] = data["storage"] = None

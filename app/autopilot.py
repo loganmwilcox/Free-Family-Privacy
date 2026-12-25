@@ -158,10 +158,12 @@ class Subject(Strict):
 
 class Connect(Subject):
     address: Address
-    password: str = Field(min_length=1, max_length=256, pattern=r"^[ -~]+$", repr=False)
-    provider: Literal["auto", "gmail", "icloud", "yahoo", "aol", "fastmail", "zoho", "custom"] = (
-        "auto"
+    password: str | None = Field(
+        default=None, min_length=1, max_length=256, pattern=r"^[ -~]+$", repr=False
     )
+    provider: Literal[
+        "auto", "gmail", "icloud", "yahoo", "aol", "fastmail", "zoho", "custom", "outlook"
+    ] = "auto"
     imap_host: Host | None = None
     smtp_host: Host | None = None
     smtp_port: Literal[465, 587] = 465
@@ -872,6 +874,7 @@ def state(
         )
     states = [f["value"] for f in fields if f["kind"] == "state"]
     suggested = jurisdictions.suggest(states)
+    from app import outlook
     from app.sending import AGENT_RECIPES
     from app.visits import PROGRAMS
 
@@ -886,6 +889,8 @@ def state(
         "address": mailbox_settings(box)["address"] if box else None,
         "shared_inbox": bool(box and mailbox_settings(box).get("shared_login")),
         "mailbox_error": box.error if box else None,
+        "outlook_available": bool(settings.microsoft_client_id),
+        "outlook_pair": outlook.public_status(box),
         "checked_at": box.checked_at if box else None,
         "has_identifiers": bool(vault["identifiers"]),
         "policy_version": profile.policy_version,
@@ -939,7 +944,22 @@ def connect(
     _available()
     profile = ops.guard(db, _owner(db, user, body.profile_id))
     host = body.address.rpartition("@")[2].lower()
-    if body.provider == "custom":
+    if body.provider != "outlook" and not body.password:
+        raise HTTPException(422, "Enter your provider app password")
+    if body.provider == "outlook":
+        from app import outlook
+
+        if (
+            not settings.microsoft_client_id
+            or host not in ("outlook.com", "hotmail.com", "live.com", "msn.com")
+            or body.password
+            or body.shared_inbox
+            or body.imap_host
+            or body.smtp_host
+        ):
+            raise HTTPException(422, "Use a personal Outlook.com address and Microsoft sign-in.")
+        server = (outlook.IMAP, outlook.SMTP, 587)
+    elif body.provider == "custom":
         if not body.imap_host or not body.smtp_host:
             raise HTTPException(422, "Enter both mail server names")
         server = (body.imap_host, body.smtp_host, body.smtp_port)
@@ -979,12 +999,18 @@ def connect(
         db.flush()
     row = Mailbox(profile_id=profile.id, revision=uid(), status="pending", cursor=0, retry_at=0)
     # Major providers display app passwords in space-separated groups.
-    password = body.password.replace(" ", "") if body.provider != "custom" else body.password
+    password = (
+        (body.password or "").replace(" ", "") if body.provider != "custom" else body.password
+    )
     row.encrypted = seal(
         {
             "address": body.address,
             **({"shared_login": login} if body.shared_inbox else {}),
-            "password": password,
+            **(
+                {"client": settings.microsoft_client_id}
+                if body.provider == "outlook"
+                else {"password": password}
+            ),
             "imap": server[0],
             "smtp": server[1],
             "port": server[2],

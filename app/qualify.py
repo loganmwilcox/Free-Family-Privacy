@@ -1,6 +1,7 @@
 """Run exactly one pre-approved owner visit. Output contains fixed codes only."""
 
 import base64
+import hashlib
 import json
 import sys
 import time
@@ -65,7 +66,11 @@ def destinations():
     return {**{k: v["url"] for k, v in FORMS.items()}, **ENTRY}
 
 
-def inspect(site):
+def product(site):
+    return {"idcrawl": "optery-22236", "anywho": "optery-21232"}.get(site, site)
+
+
+def inspect(site, job=None):
     """One public read through the shipped relay, then inert DOM comparison."""
     from urllib.parse import urlsplit
 
@@ -78,16 +83,25 @@ def inspect(site):
         rule = None if site in ENTRY else inspection(site)
     except (ValueError, StopIteration):
         return "review_expired"
-    with db.Sessions.begin() as session:
-        system = visits.ops.lock_work(session)
-        visits.require(
-            not settings.demo
-            and not system.stopped
-            and visits.group(site).isdisjoint(json.loads(system.paused))
+
+    def read(url):
+        # Recheck stop and lease on each separate anonymous resource.
+        with db.Sessions.begin() as session:
+            system = visits.ops.lock_work(session)
+            visits.require(
+                not settings.demo
+                and not system.stopped
+                and visits.group(product(site)).isdisjoint(json.loads(system.paused))
+            )
+            if job:
+                from app.qualification import permitted
+
+                visits.require(permitted(session, job, site))
+        return visit_worker.relay(
+            dict(url=url, method="GET", body="", headers={}), [urlsplit(url).hostname]
         )
-    response = visit_worker.relay(
-        dict(url=start, method="GET", body="", headers={}), [urlsplit(start).hostname]
-    )
+
+    response = read(start)
     if response.get("deny"):
         return response["signal"] if response.get("signal") in NETWORK else "unreachable"
     status = response["status"]
@@ -119,7 +133,31 @@ def inspect(site):
             msg = exchange(sock, dict(program=rule, html=html), time.monotonic() + 60)
             sock.sendall(b"{}\n")
         if msg.get("op") == "result" and msg.get("signal") in FORM_SIGNALS:
-            return msg["signal"]
+            signal = msg["signal"]
+            pilot = visits.PROGRAMS.get(site)
+            if signal == "form_observed" and pilot and pilot.goal == "request":
+                for src, expected in zip(pilot.scripts, pilot.script_hashes, strict=True):
+                    time.sleep(5)
+                    reply = read(src)
+                    if reply.get("deny"):
+                        return reply["signal"] if reply.get("signal") in NETWORK else "unreachable"
+                    if reply.get("challenge"):
+                        return "access_challenge"
+                    if reply["status"] in (401, 403, 429):
+                        return "rate_limited" if reply["status"] == 429 else "refused"
+                    headers = reply["headers"]
+                    if (
+                        reply["status"] != 200
+                        or headers.get("content-encoding", "identity") != "identity"
+                        or headers.get("content-type", "").split(";")[0].strip().lower()
+                        not in ("application/javascript", "text/javascript")
+                        or hashlib.sha256(
+                            base64.b64decode(reply["body"], validate=True)
+                        ).hexdigest()
+                        != expected
+                    ):
+                        return "scripts_changed"
+            return signal
     except (OSError, ValueError):
         pass
     return "renderer_failed"

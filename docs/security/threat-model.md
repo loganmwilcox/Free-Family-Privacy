@@ -2,6 +2,16 @@
 
 ## Wave 3 boundaries agreed before implementation
 
+For optional Outlook.com use a trusted operator's public client ID and only
+Microsoft's consumer device authorization endpoint. Only the courier may
+request or refresh a token. The account owner sees a short-lived pairing code
+on the authenticated setup page, never a bearer or a provider-supplied link.
+Ask for IMAP, SMTP and offline access only. Require TLS and successful mailbox
+authentication with the approved address before enabling work. Bind renewal to
+the unchanged connection, address and client. Drop access and refresh tokens
+on disconnect. Exclude credentials from new logical backups. Never route
+Proton Bridge through a broad private-address exception.
+
 A signed-in adult can request a paced public inspection of an exact shipped
 manifest. Show all destinations and disclose network address visibility. The
 default is one read-only pass. Weekly repeats require separate opt-in, expire

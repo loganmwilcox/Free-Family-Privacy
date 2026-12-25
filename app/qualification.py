@@ -109,6 +109,13 @@ def schedule(
     if body.action == "stop":
         if row:
             cancel(row)
+            for visit in db.scalars(
+                select(WebVisit).where(
+                    WebVisit.profile_id == p.id, WebVisit.state.in_((*visits.BUSY, "queued"))
+                )
+            ):
+                if visits.read(visit).get("inspection"):
+                    visits.halt(db, visit)
         return {"state": "stopped"}
     ops.guard(db, p)
     visits.require(not settings.demo and body.manifest == manifest())
@@ -164,10 +171,25 @@ def acquire(db):
         d["pending"] = list(qualify.destinations())
     site = d["pending"][0]
     d["lease"] = uid()
-    row.due = at + 120
+    row.due = at + 300
     row.started = at
     save(row, d)
     return row.profile_id, d["lease"], site
+
+
+def permitted(db, job, site):
+    pid, lease, expected = job
+    row = db.get(InspectionRun, pid)
+    data = load(row)
+    return bool(
+        row
+        and row.due
+        and row.due > now()
+        and data["lease"] == lease
+        and valid(db.get(identity.Profile, pid), data)
+        and data["pending"][:1] == [site]
+        and site == expected
+    )
 
 
 def tick():
@@ -177,7 +199,7 @@ def tick():
         return
     pid, lease, site = job
     try:
-        signal = qualify.inspect(site)
+        signal = qualify.inspect(site, job)
     except HTTPException:
         signal = "paused"
     except Exception:
@@ -193,12 +215,16 @@ def tick():
         if system.stopped or not valid(db.get(identity.Profile, pid), d):
             cancel(row)
             return
+        if not visits.group(qualify.product(site)).isdisjoint(json.loads(system.paused)):
+            signal = "paused"
         d["pending"].pop(0)
         last = d["results"].get(site, {})
         result = dict(signal=signal, at=now(), previous=last.get("signal"))
+        good = signal == ("page_reached" if site in qualify.ENTRY else "form_observed")
+        result["last_good"] = now() if good else last.get("last_good")
         if signal in DRIFT and site not in d["quarantine"]:
             d["quarantine"].append(site)
-        if signal == "form_observed" and site in d["quarantine"]:
+        if good and site in d["quarantine"]:
             d["quarantine"].remove(site)
         d["results"][site] = result
         d["lease"] = None
@@ -237,6 +263,8 @@ def status(
                 signal=signal if signal in qualify.SIGNALS else "unchecked",
                 previous=previous if previous in qualify.SIGNALS else None,
                 review=site in d.get("quarantine", []),
+                prior_match=bool(r.get("last_good")),
+                proposal="compare_contract" if site in d.get("quarantine", []) else None,
             )
         )
         if eligible(p, d, site):
@@ -253,6 +281,7 @@ def status(
         pending=d["pending"] if active else [],
         weekly=active and d["weekly"],
         due=run.due if active else None,
+        retry_after=max(0, d.get("began", 0) + 900 - now()),
         session=d.get("id") if active else None,
         evidence=dict(manifest=d.get("manifest"), observations=observations, attempts=attempts),
     )

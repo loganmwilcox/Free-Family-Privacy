@@ -144,7 +144,14 @@ def _session(box: dict):
     try:
         if box["port"] != 465:
             client.starttls(context=context)
-        client.login(box.get("shared_login", box["address"]), box["password"])
+        if box.get("client"):
+            from app import outlook
+
+            sasl = outlook.sasl(box)
+            client.ehlo()
+            client.auth("XOAUTH2", lambda challenge=None: sasl if challenge is None else "")
+        else:
+            client.login(box.get("shared_login", box["address"]), box["password"])
     except smtplib.SMTPAuthenticationError as exc:
         client.close()
         # 4xx is the provider having a bad moment, not a wrong password.
@@ -426,20 +433,19 @@ def authenticated(msg, host: str, verdict: str | None) -> bool:
     verdicts = msg.get_all("Authentication-Results", [])
     if len(verdicts) != 1:
         return False
-    for value in verdicts:
-        text = re.sub(r"\([^()]*\)", " ", str(value)).lower()
-        issuer, _, results = text.partition(";")
-        if not issuer.split() or not _under(issuer.split()[0], verdict):
-            continue
-        for result in results.split(";"):
-            if re.match(r"\s*dmarc=pass\b", result):
-                claimed = re.search(r"\bheader\.from=([\w.-]+)", result)
-                if claimed and _under(host, claimed[1]):
-                    return True
-            if re.match(r"\s*dkim=pass\b", result):
-                signers = re.findall(r"\bheader\.[di]=[^\s@]*@?([\w.-]+)", result)
-                if any(_under(host, signer) for signer in signers):
-                    return True
+    text = re.sub(r"\([^()]*\)", " ", str(verdicts[0])).lower()
+    issuer, _, results = text.partition(";")
+    if not re.fullmatch(r"(?:[a-z0-9-]+\.)*" + re.escape(verdict), issuer.strip()):
+        return False
+    for result in results.split(";"):
+        if re.match(r"\s*dmarc=pass\b", result):
+            if re.findall(r"\bheader\.from=([^\s;]+)", result) == [host]:
+                return True
+        if re.match(r"\s*dkim=pass\b", result):
+            domains = re.findall(r"\bheader\.d=([^\s;]+)", result)
+            identities = re.findall(r"\bheader\.i=[^\s;@]*@([^\s;@]+)", result)
+            if (domains or identities) == [host]:
+                return True
     return False
 
 
@@ -628,13 +634,23 @@ def inspect_reply(
 def _imap(box: dict):
     client = mail.PublicIMAP(box["imap"], 993, ssl_context=ssl.create_default_context(), timeout=20)
     try:
-        client.login(box.get("shared_login", box["address"]), box["password"])
+        if box.get("client"):
+            from app import outlook
+
+            sasl = outlook.sasl(box).encode()
+            client.authenticate("XOAUTH2", lambda challenge: b"" if challenge else sasl)
+        else:
+            client.login(box.get("shared_login", box["address"]), box["password"])
     except client.error as exc:
         client.shutdown()
         if BUSY.search(str(exc)):
             raise OSError("Mailbox busy") from exc
         raise SignInFailed from exc
+    except Exception:
+        client.shutdown()
+        raise
     if client.select("INBOX", readonly=True)[0] != "OK":
+        client.shutdown()
         raise OSError("Inbox unavailable")
     return client
 
@@ -647,17 +663,28 @@ def _status(client) -> tuple[int, int]:
     return values[0], values[1]
 
 
+class ConnectionCheckFailed(Exception):
+    """Local stage only. Provider errors may contain private details."""
+
+
 def verify(box: dict) -> tuple[int, int]:
     """Check both servers. Start reading only from mail that arrives after today."""
-    _session(box).quit()
-    client = _imap(box)
+    stage = "smtp"
     try:
-        validity, following = _status(client)
-        if validity <= 0 or following <= 0:
-            raise OSError("Mailbox does not support a reliable read position")
-        return validity, max(0, following - 1)
-    finally:
-        client.logout()
+        _session(box).quit()
+        stage = "imap"
+        client = _imap(box)
+        try:
+            validity, following = _status(client)
+            if validity <= 0 or following <= 0:
+                raise ConnectionCheckFailed("cursor")
+            return validity, max(0, following - 1)
+        finally:
+            client.logout()
+    except (SignInFailed, ConnectionCheckFailed):
+        raise
+    except Exception:
+        raise ConnectionCheckFailed(stage) from None
 
 
 def _header_matches(header: bytes, known: set[str], active_domains: dict[str, str] | None) -> bool:
@@ -1139,6 +1166,8 @@ def check_mailbox(profile_id: str, *, verifier=verify) -> bool:
     if not found or found[0].status != "pending" or found[0].retry_at > now():
         return False
     row, box, known = found[:3]
+    if box.get("client") and not box.get("access"):
+        return False
     try:
         validity, cursor = verifier(box)
         if known:
@@ -1147,13 +1176,26 @@ def check_mailbox(profile_id: str, *, verifier=verify) -> bool:
         status, error = "ok", None
     except SignInFailed:
         status, error, validity, cursor = "failed", "sign_in", None, 0
-    except Exception:
-        status, error, validity, cursor = "failed", "unavailable", None, 0
+    except Exception as exc:
+        error = str(exc) if isinstance(exc, ConnectionCheckFailed) else "unavailable"
+        if error not in ("smtp", "imap", "cursor"):
+            error = "unavailable"
+        # One automatic retry after a transient connection failure. Never retry credentials.
+        status = "failed" if row.checked_at or error == "cursor" else "pending"
+        validity, cursor = None, 0
     with database.Sessions.begin() as db:
         current = db.get(Mailbox, profile_id, with_for_update=True)
-        if current and current.revision == row.revision:
+        if (
+            current
+            and current.revision == row.revision
+            and current.status == "pending"
+            and current.checked_at == row.checked_at
+        ):
             current.status, current.error = status, error
+            current.retry_at = now() + 120 if status == "pending" else 0
             current.validity, current.cursor, current.checked_at = validity, cursor, now()
+            if status == "failed":
+                ops.task(db, profile_id, "mailbox")
             audit(db, None, profile_id, "mailbox." + status)
     return True
 
@@ -1434,7 +1476,7 @@ def poll(
             _alert_sign_in(profile_id, poster=poster)
         return 0
     results = []
-    verdict = VERDICTS.get(box["imap"], box["imap"].partition(".")[2])
+    verdict = VERDICTS.get(box["imap"])
     deadline = time.monotonic() + AI_BUDGET
     for raw in batch:
         if box.get("shared_login") and not _alias_matches(raw, box, known):
@@ -1684,6 +1726,9 @@ def cycle(*, replenishing=False) -> int:
     work = 0
     for pid in profiles:
         try:
+            from app import outlook
+
+            outlook.advance(pid)
             work += check_mailbox(pid)
             work += check_ai(pid)
             work += check_notifications(pid)

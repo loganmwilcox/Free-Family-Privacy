@@ -148,7 +148,7 @@ def stop(db, bid=None, pid=None):
             halt(db, row)
 
 
-def values(profile, program, listing=None):
+def values(profile, program, listing=None, *, contact=None):
     fields = identity.identifiers(profile)
     identity.require_adult(fields)
     result = {}
@@ -156,6 +156,8 @@ def values(profile, program, listing=None):
     kinds = ("first_name", "last_name", "city", "state", "email") if pilot else program.fields
     for kind in kinds:
         matches = [f["value"] for f in fields if f["kind"] == kind]
+        if pilot and kind == "email" and not matches and contact:
+            matches = [contact]
         if kind == "alias" and program.monitor and program.monitor.historical:
             names = list(
                 dict.fromkeys(
@@ -182,7 +184,16 @@ def scope(db, p, recipe, listing=None):
     for bid in group(recipe.site):
         p = ops.guard(db, p, bid)
     require(not settings.demo and not p.synthetic)
-    return values(p, recipe, listing)
+    contact = None
+    if recipe.goal == "request":
+        from app import autopilot
+
+        box = db.get(autopilot.Mailbox, p.id)
+        if box and box.status == "ok":
+            config = autopilot.mailbox_settings(box)
+            if not config.get("shared_login"):
+                contact = config["address"]
+    return values(p, recipe, listing, contact=contact)
 
 
 def effective(d):
@@ -231,6 +242,8 @@ def listing_id(row):
     if not row or row.product not in ("peoplefinders", "spokeo"):
         return None
     details = read(row)
+    if details.get("record_hold"):
+        return details["record_hold"]
     rule = PROGRAMS.get(row.product)
     fields = details["values"]
     url = fields.get("profile_url")
@@ -242,8 +255,27 @@ def listing_id(row):
     ):
         return None
     if row.product == "peoplefinders":
-        return dict(parse_qsl(url.partition("?")[2]))["id"]
-    return url.rsplit("/", 1)[1].lower()
+        identifier = dict(parse_qsl(url.partition("?")[2]))["id"][2:]
+    else:
+        identifier = url.rsplit("/", 1)[1][1:]
+    value = f"record:v1:{row.profile_id}:{row.product}:{int(identifier)}"
+    return hmac.new(settings.key, value.encode(), "sha256").hexdigest()
+
+
+def purge(db, profile, cutoff):
+    """Retire terminal request data without ever releasing an admitted record."""
+    for row in db.scalars(select(WebVisit).where(WebVisit.profile_id == profile.id)):
+        d = read(row)
+        if not d.get("inspection") or d["expires"] >= cutoff or row.state in BUSY:
+            continue
+        if not d["sent"] and not d.get("episodes") and row.state not in HOLD:
+            attention(db, row, d)
+            db.delete(row)
+        elif row.state == "owner_reported" and not d.get("record_hold"):
+            if record := listing_id(row):
+                d.update(record_hold=record, values={})
+                d.pop("token_hashes", None)
+                save(row, d)
 
 
 def distinct(left, right):
@@ -288,7 +320,21 @@ def approve(
     key = rule.site
     if separate:
         require(rule.goal == "request")
-        if row:
+        require(
+            len(
+                list(
+                    db.scalars(
+                        select(WebVisit.site)
+                        .where(
+                            WebVisit.profile_id == p.id, WebVisit.site.startswith(rule.site + ".")
+                        )
+                        .limit(32)
+                    )
+                )
+            )
+            < 32
+        )
+        if row and row.state in HOLD + ("armed",):
             key = rule.site + "." + uid()
             row = None
     require(not row or row.state not in HOLD)
@@ -384,6 +430,7 @@ def claim(db, key):
         visits=0,
         written=[],
         matched=False,
+        positive=False,
         loaded=False,
         captcha=d["captcha"] if d["phase"] == "confirm" else "none",
         tries=0,
@@ -616,6 +663,7 @@ def observe(db, row, d, rule, outcome):
         and d["loaded"]
         and (phase in ("direct", "replacement") or 1 in d["written"])
     )
+    require(outcome != "absent" or not d.get("positive"))
     event(db, row, d, phase + "_" + outcome)
     if phase == "direct":
         d["round"] = {"at": now()}
@@ -840,6 +888,14 @@ def handle(db, key, proof, msg):
             for k in (*step.fields, *step.corroborate)
             if k != "profile_url" or step.action != "select_record" or k in effective(d)
         }
+    elif op == "positive":
+        require(
+            rule.monitor
+            and d["phase"] in CHECKS
+            and rule.steps[d["step"]].action == "select_record"
+        )
+        d["rounds"] = []
+        d["positive"] = True
     elif op == "candidate":
         listing = msg.get("listing")
         require(

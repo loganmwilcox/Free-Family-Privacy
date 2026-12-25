@@ -33,14 +33,16 @@ def test_guided_inspection_lease_scope_and_separate_holds(db, home, profile, adu
     clock = now()
     monkeypatch.setattr(qualification, "now", lambda: clock)
     monkeypatch.setattr(
-        qualify, "inspect", lambda site: "form_observed" if site == "peoplefinders" else "missing"
+        qualify,
+        "inspect",
+        lambda site, job: "form_observed" if site == "peoplefinders" else "missing",
     )
     first = qualification.acquire(db)
     assert first
     db.commit()
     assert not qualification.acquire(db)
     db.commit()
-    clock += 130
+    clock += 310
     for _ in qualify.destinations():
         qualification.tick()
         clock += 25

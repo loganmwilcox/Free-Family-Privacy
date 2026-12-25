@@ -50,6 +50,8 @@ def inspect_form(page, rule):
       const form=forms[0];
       if(f.by_id && (!form.textContent.includes(f.heading) || !form.textContent.includes(f.progress) ||
          form.querySelector('form, input:not([type=text]), [formaction]'))) return 'form_changed';
+      if(f.client_only && (form.hasAttribute("action") || form.hasAttribute("method")))
+        return 'destination_changed';
       if(f.post && (form.getAttribute('action')!==f.post || form.method!=='post'))
         return 'destination_changed';
       if(f.endpoint && !(form.getAttribute('x-data')||'').includes("endpoint: '"+f.endpoint+"'"))
@@ -156,6 +158,11 @@ class Visit:
         q = route.request
         try:
             pilot = self.rule["goal"] == "request"
+            if pilot and q.is_navigation_request() and q.frame != self.page.main_frame:
+                # No same-origin subframe can run unreviewed script against the form.
+                if urlsplit(q.url).hostname not in ("www.google.com", "recaptcha.google.com"):
+                    self.changed = True
+                    return route.abort()
             if pilot and q.resource_type == "script" and q.url not in self.rule["scripts"]:
                 self.changed = True
                 return route.abort()
@@ -251,7 +258,18 @@ class Visit:
                     + html.escape(url, quote=True)
                     + '">',
                 )
-            if pilot and q.resource_type == "script" and reply["status"] == 200:
+            if pilot and q.resource_type == "script":
+                headers = reply["headers"]
+                expected = self.rule["script_hashes"][self.rule["scripts"].index(q.url)]
+                if (
+                    reply["status"] != 200
+                    or headers.get("content-encoding", "identity") != "identity"
+                    or headers.get("content-type", "").split(";")[0].strip().lower()
+                    not in ("application/javascript", "text/javascript")
+                    or hashlib.sha256(base64.b64decode(reply["body"], validate=True)).hexdigest()
+                    != expected
+                ):
+                    raise Drift
                 self.scripts.add(q.url)
             if pilot and q.is_navigation_request() and q.frame == self.page.main_frame:
                 headers = reply["headers"]
@@ -259,7 +277,8 @@ class Visit:
                 # so inline code cannot remove its tag to evade a later DOM check.
                 existing = headers.get("content-security-policy")
                 headers["content-security-policy"] = (existing + ", " if existing else "") + (
-                    "base-uri 'none'; object-src 'none'; worker-src 'none'; script-src "
+                    "base-uri 'none'; object-src 'none'; worker-src 'none'; "
+                    "frame-src https://www.google.com https://recaptcha.google.com; script-src "
                     + " ".join(self.rule["scripts"])
                 )
             route.fulfill(
@@ -467,6 +486,9 @@ class Visit:
             norm(candidates[idx][k]) != norm(identity[k]) for k in ("name", "city", "state")
         ):
             raise Drift
+        if self.phase in ("direct", "fresh", "alias", "replacement"):
+            # Veto a pending negative immediately even if the link cannot be trusted.
+            self.ask(op="positive")
         listing = record.nth(idx).locator(step["value"])
         if listing.count() != 1 or not listing.is_visible():
             raise Drift

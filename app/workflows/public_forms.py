@@ -31,6 +31,7 @@ FORMS = {
         "controls": ["url", "email"],
         "button": "OPT OUT",
         "verification": ".g-recaptcha",
+        "client_only": True,
     },
     "fastpeoplesearch": {
         "url": "https://www.fastpeoplesearch.com/removal",

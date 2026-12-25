@@ -1114,6 +1114,8 @@ def _proposal(
                     prefix=rule.listing_prefix,
                     discover=rule.monitor.discover,
                     alias=rule.monitor.alias,
+                    relist=rule.monitor.relist,
+                    historical=rule.monitor.historical,
                 )
             if rule.confirmation and rule.confirmation.code_field:
                 plan["web"][site]["code"] = True

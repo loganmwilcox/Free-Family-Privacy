@@ -415,7 +415,7 @@ def test_replies_update_the_right_request(db, running, server):
     )
     server.receive(
         (
-            "From: Mail Delivery <mailer-daemon@mail.test>\nSubject: Delivery failed\n"
+            f"From: Mail Delivery <mailer-daemon@mail.test>\nTo: {SENDER}\nSubject: Delivery failed\n"
             'MIME-Version: 1.0\nContent-Type: multipart/report; boundary="b"\n\n--b\n'
             "Content-Type: text/plain\n\nAddress not found\n--b\nContent-Type: message/rfc822\n\n"
             f"Subject: {autopilot.subject_line(dead.id)}\n\nHello\n--b--\n"

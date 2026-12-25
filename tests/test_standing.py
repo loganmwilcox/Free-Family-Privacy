@@ -162,7 +162,7 @@ def test_conflicting_links_never_auto_open(db, standing):
         db, row, [message(now()), message(now(), link=LINK + "x")], "google.com", now()
     )
     assert row.state == "mail_review"
-    assert visits.transient(row)["links"] == [LINK, LINK + "x"]
+    assert not visits.transient(row)
     with pytest.raises(HTTPException):
         visits.claim(db, key)
 
@@ -260,7 +260,7 @@ def test_consumed_link_redelivery_cannot_start_another_visit(db, standing):
     row.state = "pending_mail"
     db.commit()
     visit_mail.receive(db, row, [message(at)], "google.com", at)
-    assert row.state == "mail_review" and not visits.transient(row)["links"]
+    assert row.state == "mail_review" and not visits.transient(row)
 
 
 @pytest.mark.parametrize("state", ["queued", "pending_mail", "submitted", "confirmed"])

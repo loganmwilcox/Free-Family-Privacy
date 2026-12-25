@@ -43,6 +43,7 @@ def tables():
         if table.name
         not in {
             "web_sessions",
+            "inspection_runs",
             "assistant_grants",
             "browser_grants",
             "dependents",

@@ -423,7 +423,10 @@ def authenticated(msg, host: str, verdict: str | None) -> bool:
     """Did the adult's own provider confirm the sending domain? Anyone can type a From line."""
     if not host or not verdict:
         return False
-    for value in (msg.get_all("Authentication-Results") or [])[:12]:
+    verdicts = msg.get_all("Authentication-Results", [])
+    if len(verdicts) != 1:
+        return False
+    for value in verdicts:
         text = re.sub(r"\([^()]*\)", " ", str(value)).lower()
         issuer, _, results = text.partition(";")
         if not issuer.split() or not _under(issuer.split()[0], verdict):
@@ -543,6 +546,8 @@ def inspect_reply(
         "expires_at": None,
         "ai_used": False,
     }
+    if sender and not sole_recipient(msg, sender):
+        return result | {"ref": None}
     if _bounce(msg):
         if not ref:
             found = set(REFERENCE.findall(raw[:200000].decode("ascii", "replace")))
@@ -565,8 +570,6 @@ def inspect_reply(
         ref = _domain_match(host, active_domains)
     if known is not None and ref not in known:
         # Not about a request. Read no further and share nothing.
-        return result | {"ref": None}
-    if sender and msg.get_all("To") and mail._address(msg, "to") != sender.lower():
         return result | {"ref": None}
     links: list[str] = []
     clean_body = visible(_plain(msg, links))
@@ -669,14 +672,17 @@ def _header_matches(header: bytes, known: set[str], active_domains: dict[str, st
     )
 
 
+def sole_recipient(msg, address):
+    return mail._address(msg, "to") == address.lower() and not any(
+        k.lower() in ("cc", "bcc") or k.lower().startswith(("resent-", "x-forwarded"))
+        for k in msg.keys()
+    )
+
+
 def _alias_matches(raw, box, known):
     try:
         msg = BytesParser(policy=policy.default).parsebytes(raw, headersonly=True)
-        return (
-            mail._address(msg, "to") == box["address"].lower()
-            and not msg.get_all("cc")
-            and reference(raw) in known
-        )
+        return sole_recipient(msg, box["address"]) and reference(raw) in known
     except Exception:
         return False
 
@@ -1113,14 +1119,17 @@ def _box(profile_id: str):
         vault_fields = identifiers(profile) if ai_cfg else None
         if ai_cfg:
             # Replies greet the agent, another adult who never opted in to a model.
-            names = {
-                unseal(r.encrypted, r.context).get("agent_name")
+            sent = [
+                unseal(r.encrypted, r.context)
                 for r in db.scalars(
                     select(Outreach).where(
                         Outreach.profile_id == profile_id, Outreach.claimed_at.is_not(None)
                     )
                 )
-            }
+            ]
+            if any(r.get("mandate_id") and not r.get("agent_name") for r in sent):
+                ai_cfg = None
+            names = {r.get("agent_name") for r in sent}
             vault_fields += [{"kind": "agent_name", "value": n} for n in sorted(names - {None})]
         return row, autopilot.mailbox_settings(row), known, domains, hosts, ai_cfg, vault_fields
 
@@ -1449,7 +1458,9 @@ def poll(
                 )
             )
         except Exception:
-            # One malformed message must not block the rest. Still tell the adult.
+            # Even a parse exception must not grant access by reference alone.
+            if not _alias_matches(raw, box, known):
+                continue
             results.append(
                 {
                     "ref": reference(raw),

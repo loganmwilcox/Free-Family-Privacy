@@ -21,10 +21,27 @@ class Drift(Exception):
     pass
 
 
+def scripts_match(page, rule):
+    """Require the reviewed executable entries in order, including type and origin."""
+    return page.evaluate(
+        """({scripts,start}) => {
+            const tags=Array.from(document.scripts).filter(s=>
+              !['application/ld+json','application/json','text/x-template'].includes(s.type));
+            return !document.querySelector('base,script[nomodule]') &&
+              tags.length===scripts.length && tags.every((s,i)=>
+                ['', 'text/javascript','application/javascript','module'].includes(s.type) &&
+                s.hasAttribute('src') && new URL(s.getAttribute('src'),start).href===scripts[i]);
+        }""",
+        rule,
+    )
+
+
 def inspect_form(page, rule):
     """Compare inert public HTML, including the PeopleFinders Vue template."""
+    if rule["scripts"] and not scripts_match(page, rule):
+        return "scripts_changed"
     return page.evaluate(
-        """({inspection:f,scripts,start})=>{
+        """({inspection:f})=>{
       const roots=[document,...Array.from(document.querySelectorAll('template'),t=>t.content)];
       const key=f.by_id?'id':'name';
       const forms=roots.flatMap(r=>Array.from(r.querySelectorAll(f.form)))
@@ -42,9 +59,8 @@ def inspect_form(page, rule):
       const buttons=form.querySelectorAll('button');
       if(buttons.length!==1 || (f.button && buttons[0].textContent.trim()!==f.button))
         return 'button_changed';
-      if(scripts.some(src=>!Array.from(document.scripts).some(s=>s.hasAttribute('src') &&
-         new URL(s.getAttribute('src'),start).href===src)))
-        return 'scripts_changed';
+      if(form.querySelector('[formaction],[formmethod]')) return 'destination_changed';
+      if(f.verification && !form.querySelector(f.verification)) return 'verification_changed';
       return 'form_observed';
     }""",
         rule,
@@ -120,6 +136,7 @@ class Visit:
         self.changed = False
         self.posts = set()
         self.responses = set()
+        self.scripts = set()
         self.attempts = 0
         self.redirects = 0
         self.context.route("**/*", self.network)
@@ -138,6 +155,10 @@ class Visit:
     def network(self, route):
         q = route.request
         try:
+            pilot = self.rule["goal"] == "request"
+            if pilot and q.resource_type == "script" and q.url not in self.rule["scripts"]:
+                self.changed = True
+                return route.abort()
             if self.monitor and (not q.is_navigation_request() or q.frame != self.page.main_frame):
                 self.changed = True
                 return route.abort()
@@ -229,6 +250,17 @@ class Visit:
                     body='<meta http-equiv="refresh" content="0;url='
                     + html.escape(url, quote=True)
                     + '">',
+                )
+            if pilot and q.resource_type == "script" and reply["status"] == 200:
+                self.scripts.add(q.url)
+            if pilot and q.is_navigation_request() and q.frame == self.page.main_frame:
+                headers = reply["headers"]
+                # Intersect the provider policy with our script list before parsing,
+                # so inline code cannot remove its tag to evade a later DOM check.
+                existing = headers.get("content-security-policy")
+                headers["content-security-policy"] = (existing + ", " if existing else "") + (
+                    "base-uri 'none'; object-src 'none'; worker-src 'none'; script-src "
+                    + " ".join(self.rule["scripts"])
                 )
             route.fulfill(
                 status=reply["status"],
@@ -328,6 +360,8 @@ class Visit:
     def pilot_form(self, action):
         """Recheck the live form before typing and just before admission."""
         write = self.rule["steps"][-2]
+        if self.scripts != set(self.rule["scripts"]) or not scripts_match(self.page, self.rule):
+            raise Drift
         button = self.one(write["selector"])
         if self.page.url != self.rule["start"] or norm(button.inner_text()) != norm(write["text"]):
             raise Drift
@@ -336,7 +370,6 @@ class Visit:
           const f=b.form, w=r.steps.at(-2);
           if(!f || b.type!=='submit' || b.name || b.hasAttribute('formaction') ||
              b.hasAttribute('formmethod') || (b.disabled && r.action==='click')) return false;
-          if(r.scripts.some(src=>!Array.from(document.scripts).some(s=>s.src===src))) return false;
           if(w.form_fields && (f.action!==w.post || f.method!=='post' ||
              f.enctype!=='application/x-www-form-urlencoded')) return false;
           if(w.json_fields.url && (f.hasAttribute('action') || f.hasAttribute('method'))) return false;
@@ -388,7 +421,7 @@ class Visit:
         """Only a healthy, complete surface with an explicit negative can clear."""
         self.bound()
         self.check_disclosure()
-        direct = self.phase == "direct"
+        direct = self.phase in ("direct", "replacement")
         record = self.page.locator(step["selector"])
         body = norm(self.page.locator("body").inner_text())
         if (
@@ -438,9 +471,13 @@ class Visit:
         if listing.count() != 1 or not listing.is_visible():
             raise Drift
         href = listing.evaluate("el=>el.href")
-        if not href or href != fields.get("profile_url", href) or direct and href != self.page.url:
+        if not href or direct and href != self.page.url:
             raise Drift
-        if self.phase in ("direct", "fresh", "alias"):
+        if href != fields.get("profile_url", href):
+            if self.phase != "fresh" or not self.monitor.get("relist"):
+                raise Drift
+            self.ask(op="candidate", listing=href)
+        if self.phase in ("direct", "fresh", "alias", "replacement"):
             return "still_listed"
         self.ask(op="matched", listing=href)
 
@@ -587,8 +624,7 @@ class Visit:
             options = {}
             if self.rule["goal"] == "request" and action in ("fill", "click"):
                 hashes = self.pilot_form(action)
-                if s["submit"]:
-                    options["token_hashes"] = hashes
+                options["token_hashes"] = hashes
             fields = self.ask(op="step", index=self.i, url=self.page.url, **options)["fields"]
             if (
                 self.confirming

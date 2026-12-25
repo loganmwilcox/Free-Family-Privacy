@@ -204,6 +204,17 @@ class Monitor(Fixed):
     heading: Selector
     alias: bool = False
     discover: bool = False
+    # Opt-in per reviewed digest. Old grants retain their exact scope.
+    relist: bool = Field(default=False, exclude_if=lambda v: not v)
+    historical: bool = Field(default=False, exclude_if=lambda v: not v)
+
+    @model_validator(mode="after")
+    def scope(self) -> Self:
+        if self.relist and not self.discover or self.historical and not self.alias:
+            raise ValueError(
+                "Relisting requires discovery and additional names require alias search"
+            )
+        return self
 
 
 class Recipe(Fixed):
@@ -392,7 +403,7 @@ class Recipe(Fixed):
     def observation(self, phase, listing):
         """Derive read-only steps from the same approved digest, never a remote URL."""
         initial, search, record = self.steps[:3]
-        if phase == "direct":
+        if phase in ("direct", "replacement"):
             return self.model_copy(update=dict(start=listing, steps=(initial, record)))
         if phase == "alias":
             if not self.monitor.alias:

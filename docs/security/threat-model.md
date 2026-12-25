@@ -1,5 +1,38 @@
 # Household threat model
 
+## Wave 3 boundaries agreed before implementation
+
+A signed-in adult can request a paced public inspection of an exact shipped
+manifest. Show all destinations and disclose network address visibility. The
+default is one read-only pass. Weekly repeats require separate opt-in, expire
+within a year and cannot widen their URL set on upgrade. Queue in the database,
+serialize starts, bound the lease and ignore late results. Respect stops and
+profile policy. Persist only sealed fixed observations and contract revisions.
+Exclude inspection authority from backup. Never follow redirects or install
+a remote rule. Distinguish relay, DNS, public-address policy, TLS, HTTP and
+renderer failures. Only a recent matching contract can offer a guided pilot.
+
+Each actual write needs an explicit listing, product, current identity, digest,
+fresh password and MFA on the adult's installation. One review may cover a
+bounded list of such exact decisions. Local execution only. A repeated record
+ID, including a differently encoded URL, cannot create another authority.
+Keep separate attempt, stop, interaction and hold for each distinct record.
+Broader or ambiguous operations still conflict. An owner-reported receipt
+cannot establish absence. Fingerprint site tokens before releasing fields,
+compare again before admission and enforce approved script dependencies.
+
+Only a new, explicitly approved monitor revision may follow a change of URL.
+Require prior verified absence, continued explicit absence at the old address,
+unique name, city and state on fresh discovery, separate positive observation
+at the new address and an identical match again before a new write. Keep the
+previous evidence. Additional approved names can veto absence. They cannot
+alone trigger a write. Preserve holds through uncertainty and recovery.
+
+Private mail must not associate mixed recipients with a grant or pass their
+content to AI. Treat delivery, authenticated provider evidence and broker
+claims separately. Never use an untrusted header as a receiving provider
+verdict. No provider credential in browser-worker or inspection state.
+
 This is the security design. It specifies boundaries and abuse tests. A control below is a requirement, not evidence of delivery. Check the [implementation ledger](../implementation-ledger.md) and [qualification report](../release-qualification.md) before commissioning. Assume a motivated attacker, an untrustworthy upstream, a household member with their own valid account, a lost client device and an inadvertently overprivileged operator.
 
 ## Wave 2 boundaries (before implementation)

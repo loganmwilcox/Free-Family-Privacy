@@ -322,7 +322,13 @@ export type Preview = {
       provider?: string;
       sender?: string;
       code?: boolean;
-      monitor?: { prefix: string; discover: boolean; alias: boolean };
+      monitor?: {
+        prefix: string;
+        discover: boolean;
+        alias: boolean;
+        relist: boolean;
+        historical: boolean;
+      };
     }
   >;
   token: string;
@@ -682,8 +688,13 @@ export function Approval({ pilot, reload }: StepProps) {
                           v.monitor.prefix +
                           ". "}
                       Check that URL and repeat the search{" "}
-                      {v.monitor.alias && "including your alias "}after seven days and again at
-                      least 48 hours later. Repeat removal only for the same returning match.
+                      {v.monitor.historical
+                        ? "using all listed names "
+                        : v.monitor.alias && "including your alias "}
+                      after seven days and again at least 48 hours later.{" "}
+                      {v.monitor.relist
+                        ? "A returning match at a new address needs a separate direct check and another search before sending again."
+                        : "Repeat removal only for the same returning match."}
                     </p>
                   )}
                   {v.disclosures.map((step, index) => (

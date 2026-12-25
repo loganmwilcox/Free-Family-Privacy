@@ -17,12 +17,14 @@ def relay(request, hosts):
     try:
         with connect(RELAY, 11002) as sock:
             response = exchange(sock, {"resource": request}, time.monotonic() + 25, RESOURCE)
+        if response.get("deny"):
+            return response
         location = response["headers"].get("location")
         if location and not allowed(urljoin(request["url"], location), hosts):
-            raise ValueError
+            return {"deny": True, "signal": "redirect_outside_scope"}
         return response
     except (ValueError, OSError):
-        return {"deny": True}
+        return {"deny": True, "signal": "relay_failed"}
 
 
 def reserve(session, key):
@@ -33,7 +35,10 @@ def reserve(session, key):
     if not row or row.state != "queued" or row.until > at:
         return None
     for previous in session.scalars(
-        select(WebVisit).where(WebVisit.site == row.site, WebVisit.profile_id != row.profile_id)
+        select(WebVisit).where(
+            (WebVisit.site == row.product) | WebVisit.site.startswith(row.product + "."),
+            (WebVisit.profile_id != row.profile_id) | (WebVisit.site != row.site),
+        )
     ):
         row.until = max(row.until, visits.read(previous).get("started", 0) + 10)
     return visits.claim(session, key) if row.until <= at else None
@@ -136,4 +141,7 @@ def loop():
 
 
 def start():
+    from app.qualification import inspection_loop
+
     threading.Thread(target=loop, daemon=True).start()
+    threading.Thread(target=inspection_loop, daemon=True).start()

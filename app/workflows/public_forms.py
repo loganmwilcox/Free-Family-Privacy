@@ -30,6 +30,7 @@ FORMS = {
         "form": 'form[name="optout-form"]',
         "controls": ["url", "email"],
         "button": "OPT OUT",
+        "verification": ".g-recaptcha",
     },
     "fastpeoplesearch": {
         "url": "https://www.fastpeoplesearch.com/removal",

@@ -410,6 +410,11 @@ def reference(raw: bytes) -> str | None:
         return None
 
 
+# Explicitly reviewed (provider verdict, sender, reporting MTA) identities.
+# No live DSN issuer has yet been qualified. A matching domain alone is insufficient.
+DELIVERY_SERVICES: set[tuple[str, str, str]] = set()
+
+
 def failed_recipient(msg, host, verdict):
     """RFC 3464. Only the receiving provider can release a delivery hold."""
     if (
@@ -433,7 +438,7 @@ def failed_recipient(msg, host, verdict):
     if (
         header.defects
         or recipient.defects
-        or not header.get("Reporting-MTA")
+        or len(header.get_all("Reporting-MTA", [])) != 1
         or any(
             header.get(name)
             for name in ("Final-Recipient", "Original-Recipient", "Action", "Status")
@@ -447,7 +452,9 @@ def failed_recipient(msg, host, verdict):
     if len(final) != 1 or recipient.get_all("Original-Recipient", final) != final:
         return
     match = re.fullmatch(r"rfc822;[ \t]*([^;\s]+@[^;\s]+)", str(final[0]), re.I)
-    return match[1].lower() if match else None
+    if match:
+        service = (verdict, mail._address(msg, "from"), str(header["Reporting-MTA"]).lower())
+        return match[1].lower(), service in DELIVERY_SERVICES
 
 
 def _sender_domain(raw: bytes) -> str:
@@ -614,7 +621,8 @@ def inspect_reply(
         return result | {
             "ref": found.pop(),
             "category": "bounced",
-            "failed_recipient": destination,
+            "failed_recipient": destination[0],
+            "reviewed_service": destination[1],
             "summary": "The broker's address did not accept the message.",
         }
     if (
@@ -999,12 +1007,14 @@ def claim(profile_id: str, at: int) -> dict | None:
                     parent = f"<fp.{row.id}@{sender.rpartition('@')[2]}>"
                     message["In-Reply-To"] = message["References"] = parent
                     row.reminded_at = at
+                previous = row.state
                 row.state = "sending"
                 row.claimed_at = at
                 grant.next_send_at = at + 45 + secrets.randbelow(180)
                 return {
                     "id": row.id,
                     "reminder": reminder,
+                    "previous": previous,
                     "route": route,
                     "claim": at,
                     "approval": plan["digest"],
@@ -1021,14 +1031,15 @@ def settle(profile_id: str, job: dict, outcome: str, at: int):
         row = db.get(Outreach, job["id"], with_for_update=True)
         if not row or row.state != "sending" or row.profile_id != profile_id:
             return
+        prior = job["previous"] if job["reminder"] else "sent"
         if outcome in ("accepted", "uncertain"):
-            row.state = "sent" if outcome == "accepted" else "uncertain"
+            row.state = prior if outcome == "accepted" else "uncertain"
             row.sent_at = row.sent_at or at
         elif outcome == "rejected":
-            row.state = "bounced"
+            row.state = job["previous"] if job["reminder"] else "bounced"
         elif outcome in ("offline", "sign_in", "withdrawn"):
             # Nothing is wrong with the broker. Put it back untouched.
-            row.state = "sent" if job["reminder"] else "queued"
+            row.state = prior if job["reminder"] else "queued"
             row.reminded_at = None
             row.claimed_at = row.sent_at
         else:
@@ -1036,7 +1047,7 @@ def settle(profile_id: str, job: dict, outcome: str, at: int):
             row.attempts += 1
             row.claimed_at = row.sent_at
             if job["reminder"]:
-                row.state, row.reminded_at = "sent", None if row.attempts < MAX_ATTEMPTS else at
+                row.state, row.reminded_at = prior, None if row.attempts < MAX_ATTEMPTS else at
             else:
                 row.state = "queued" if row.attempts < MAX_ATTEMPTS else "bounced"
             row.due_at = at + (DAY if outcome == "limited" else min(DAY, 900 * 4**row.attempts))
@@ -1583,6 +1594,15 @@ def poll(
                     ai_invoker=authorized_model,
                 )
             )
+            if results[-1]["ai_used"]:
+                results[-1]["local"] = inspect_reply(
+                    raw,
+                    active_domains=active_domains,
+                    known=known,
+                    broker_domains=broker_domains,
+                    verdict=verdict,
+                    sender=box["address"],
+                )
         except Exception:
             # Even a parse exception must not grant access by reference alone.
             if not _alias_matches(raw, box, known):
@@ -1616,7 +1636,15 @@ def poll(
             or profile.policy_version != policy_version
         ):
             return 0
+        model = db.get(AIConfig, profile_id, with_for_update=True) if ai_cfg else None
         for item in results:
+            if item.get("ai_used") and (
+                not model
+                or not model.enabled
+                or model.status != "ok"
+                or model.revision != ai_cfg["revision"]
+            ):
+                item = item["local"]
             ref = item["ref"]
             entry = db.get(Outreach, ref, with_for_update=True) if ref else None
             if entry and entry.profile_id == profile_id and entry.claimed_at:
@@ -1624,11 +1652,19 @@ def poll(
                     route = routes.book().get(entry.route_id)
                     if (
                         entry.state != "sent"
+                        or entry.reminded_at is not None
+                        or unseal(entry.encrypted, entry.context).get("reference_reused")
                         or not route
                         or not autopilot.matches_scope(entry, route)
                         or item.get("failed_recipient") != route.mailbox.lower()
                     ):
                         continue
+                    if not item.get("reviewed_service"):
+                        item.update(
+                            category="needs_you",
+                            action_type="scope_review",
+                            summary="A delivery notice reported a failure. Check your sent mail before retrying.",
+                        )
                 newly = autopilot.note_reply(
                     db,
                     entry,

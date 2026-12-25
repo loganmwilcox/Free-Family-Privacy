@@ -1435,6 +1435,10 @@ def settle(
                 )
             # A legacy request may only be rebound to the same explicitly approved mailbox and brands.
             row.encrypted = seal({**details, "scope": route_scope(route)}, row.context)
+        # The ID is also present on any late failure from the prior delivery.
+        row.encrypted = seal(
+            unseal(row.encrypted, row.context) | {"reference_reused": True}, row.context
+        )
         row.state = "queued"
         row.attempts = 0
         row.due_at = now()

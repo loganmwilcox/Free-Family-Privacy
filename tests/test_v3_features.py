@@ -453,6 +453,10 @@ def test_ai_stops_when_turned_off_during_a_batch(db, adult, running, server):
 
     assert recheck(db, running.id, ai_invoker=once) == 2
     assert len(calls) == 1
+    from app.crypto import unseal
+
+    for item in requests(db, state="acknowledged"):
+        assert not unseal(item.encrypted, item.context)["reply"].get("ai_used")
 
 
 def test_spam_is_read_once_and_by_reference_only(db, running, server):

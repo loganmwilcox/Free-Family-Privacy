@@ -396,6 +396,11 @@ def test_quoted_letter_and_markup_do_not_influence_triage():
 
 def test_replies_update_the_right_request(db, running, server, monkeypatch):
     monkeypatch.setitem(courier.VERDICTS, "imap.mail.test", "mail.test")
+    monkeypatch.setattr(
+        courier,
+        "DELIVERY_SERVICES",
+        {("mail.test", "mailer-daemon@mail.test", "dns; mx.mail.test")},
+    )
     for _ in range(4):
         ready(db, running.id)
         courier.send_one(running.id)
@@ -930,4 +935,53 @@ def test_delivery_reports_never_release_wrong_or_ambiguous_hold(db, running, mon
     db.refresh(row)
     assert row.state == "sent" and set(route.brokers) <= ops.delivery_holds(
         db, pid, for_browser=True
+    )
+    # Trusted failure after either a reminder or a retry cannot identify the failed send.
+    monkeypatch.setattr(
+        courier, "DELIVERY_SERVICES", {("mail.test", "postmaster@mail.test", "dns; mx.mail.test")}
+    )
+    from app.crypto import seal, unseal
+
+    for reminder in (True, False):
+        row.reminded_at = now() if reminder else None
+        row.encrypted = seal(
+            unseal(row.encrypted, row.context) | {"reference_reused": not reminder}, row.context
+        )
+        db.get(Mailbox, pid).checked_at = 0
+        db.commit()
+        assert courier.poll(pid, reader=lambda *_: (1, 7, [notice()])) == 0
+        db.refresh(row)
+        assert row.state == "sent"
+    row.encrypted = seal(
+        unseal(row.encrypted, row.context) | {"reference_reused": False}, row.context
+    )
+    db.get(Mailbox, pid).checked_at = 0
+    db.commit()
+    forged = notice().replace(b"postmaster@mail.test", b"customer@mail.test")
+    assert courier.poll(pid, reader=lambda *_: (1, 8, [forged])) == 1
+    db.refresh(row)
+    assert row.state == "needs_you" and set(route.brokers) <= ops.delivery_holds(
+        db, pid, for_browser=True
+    )
+
+
+def test_reminder_rejection_keeps_original_delivery_hold(db, running):
+    at = now()
+    pid = running.id
+    assert courier.send_one(pid, at=at, transport=lambda *_: None)
+    row = requests(db, state="sent")[0]
+    route = routes.book()[row.route_id]
+    for other in requests(db, state="queued"):
+        other.state = "skipped"
+    db.commit()
+
+    def reject(*_):
+        raise courier.Rejected
+
+    assert courier.send_one(pid, at=at + 50 * DAY, transport=reject)
+    db.refresh(row)
+    assert (
+        row.state == "sent"
+        and row.reminded_at
+        and set(route.brokers) <= ops.delivery_holds(db, pid, for_browser=True)
     )

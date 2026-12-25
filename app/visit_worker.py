@@ -117,10 +117,10 @@ def ready(rows, active, limit=4):
     return selected
 
 
-def loop():
+def loop(stop=None):
     active = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        while True:
+        while stop is None or not stop.is_set():
             try:
                 active = {k: v for k, v in active.items() if not v.done()}
                 with db.Sessions.begin() as session:

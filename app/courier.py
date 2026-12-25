@@ -388,17 +388,66 @@ def _plain(msg, links: list | None = None) -> str:
     return "".join(reader.parts)
 
 
+def _references(msg):
+    fields = []
+    for name in ("subject", "in-reply-to", "references"):
+        values = msg.get_all(name, [])
+        if len(values) > 1 or any(getattr(v, "defects", ()) for v in values):
+            return None
+        fields.extend(map(str, values))
+    text = " ".join(fields)
+    if len(text) > 8000 or re.search(r"\[FP-|<fp\.", REFERENCE.sub("", text), re.I):
+        return None
+    return set(REFERENCE.findall(text))
+
+
 def reference(raw: bytes) -> str | None:
     """Exactly one of our random references, or nothing."""
     try:
-        head = BytesParser(policy=policy.default).parsebytes(raw, headersonly=True)
-        fields = [
-            str(v) for n in ("subject", "in-reply-to", "references") for v in head.get_all(n, [])
-        ]
+        found = _references(BytesParser(policy=policy.default).parsebytes(raw, headersonly=True))
+        return next(iter(found)) if found and len(found) == 1 else None
     except Exception:
         return None
-    found = set(REFERENCE.findall(" ".join(fields)[:8000]))
-    return found.pop() if len(found) == 1 else None
+
+
+def failed_recipient(msg, host, verdict):
+    """RFC 3464. Only the receiving provider can release a delivery hold."""
+    if (
+        not verdict
+        or not _under(host, verdict)
+        or not authenticated(msg, host, verdict)
+        or msg.get_content_type() != "multipart/report"
+        or msg.get_param("report-type") != "delivery-status"
+        or msg.defects
+    ):
+        return
+    reports = [
+        part for part in msg.iter_parts() if part.get_content_type() == "message/delivery-status"
+    ]
+    if len(reports) != 1 or reports[0].defects:
+        return
+    parts = reports[0].get_payload()
+    if not isinstance(parts, list) or len(parts) != 2:
+        return
+    header, recipient = parts
+    if (
+        header.defects
+        or recipient.defects
+        or not header.get("Reporting-MTA")
+        or any(
+            header.get(name)
+            for name in ("Final-Recipient", "Original-Recipient", "Action", "Status")
+        )
+        or recipient.get_all("Action") != ["failed"]
+        or len(recipient.get_all("Status", [])) != 1
+        or not re.fullmatch(r"5\.[0-9]{1,3}\.[0-9]{1,3}", str(recipient["Status"]))
+    ):
+        return
+    final = recipient.get_all("Final-Recipient", [])
+    if len(final) != 1 or recipient.get_all("Original-Recipient", final) != final:
+        return
+    match = re.fullmatch(r"rfc822;[ \t]*([^;\s]+@[^;\s]+)", str(final[0]), re.I)
+    return match[1].lower() if match else None
 
 
 def _sender_domain(raw: bytes) -> str:
@@ -554,18 +603,19 @@ def inspect_reply(
     }
     if sender and not sole_recipient(msg, sender):
         return result | {"ref": None}
+    refs = _references(msg)
+    if refs is None or len(refs) > 1:
+        return result | {"ref": None}
     if _bounce(msg):
-        if not ref:
-            found = set(REFERENCE.findall(raw[:200000].decode("ascii", "replace")))
-            ref = found.pop() if len(found) == 1 else None
-        # A delay notice is not a failure.
-        delayed = re.search(rb"^action:\s*delayed", raw, re.I | re.M)
+        found = refs | set(REFERENCE.findall(raw.decode("ascii", "replace")))
+        destination = failed_recipient(msg, host, verdict)
+        if not destination or len(found) != 1 or (known is not None and not found <= known):
+            return result | {"ref": None}
         return result | {
-            "ref": ref,
-            "category": "acknowledged" if delayed else "bounced",
-            "summary": "Delivery is delayed. The mail server will try again."
-            if delayed
-            else "The broker's address did not accept the message.",
+            "ref": found.pop(),
+            "category": "bounced",
+            "failed_recipient": destination,
+            "summary": "The broker's address did not accept the message.",
         }
     if (
         not ref
@@ -997,6 +1047,14 @@ def settle(profile_id: str, job: dict, outcome: str, at: int):
         _alert_sign_in(profile_id)
 
 
+def _forget_oauth(row):
+    config = autopilot.mailbox_settings(row)
+    if config.get("client"):
+        row.encrypted = seal(
+            {"address": config["address"]}, f"mailbox:{row.profile_id}:{row.revision}"
+        )
+
+
 def _mailbox_result(db, profile_id, revision, outcome, at) -> bool:
     box = db.get(Mailbox, profile_id, with_for_update=True)
     if not box or box.revision != revision:
@@ -1004,6 +1062,7 @@ def _mailbox_result(db, profile_id, revision, outcome, at) -> bool:
     if outcome == "sign_in":
         was_failed = box.status == "failed" and box.error == "sign_in"
         box.status, box.error = "failed", "sign_in"
+        _forget_oauth(box)
         ops.task(db, profile_id, "mailbox")
         return not was_failed
     if outcome == "limited":
@@ -1158,7 +1217,16 @@ def _box(profile_id: str):
                 ai_cfg = None
             names = {r.get("agent_name") for r in sent}
             vault_fields += [{"kind": "agent_name", "value": n} for n in sorted(names - {None})]
-        return row, autopilot.mailbox_settings(row), known, domains, hosts, ai_cfg, vault_fields
+        return (
+            row,
+            autopilot.mailbox_settings(row),
+            known,
+            domains,
+            hosts,
+            ai_cfg,
+            vault_fields,
+            profile.policy_version,
+        )
 
 
 def check_mailbox(profile_id: str, *, verifier=verify) -> bool:
@@ -1195,6 +1263,7 @@ def check_mailbox(profile_id: str, *, verifier=verify) -> bool:
             current.retry_at = now() + 120 if status == "pending" else 0
             current.validity, current.cursor, current.checked_at = validity, cursor, now()
             if status == "failed":
+                _forget_oauth(current)
                 ops.task(db, profile_id, "mailbox")
             audit(db, None, profile_id, "mailbox." + status)
     return True
@@ -1437,11 +1506,22 @@ def alert(profile_id: str, *, poster=notify._post_public, transport=deliver) -> 
     return sent
 
 
-def _ai_allowed(profile_id: str, revision: str) -> bool:
+def _ai_allowed(profile_id: str, revision: str, mailbox_revision: str, policy_version: int) -> bool:
     """Consent, stops and the AI switch, checked again before each message leaves."""
     with database.Sessions() as db:
         profile, row = db.get(Profile, profile_id), db.get(AIConfig, profile_id)
-        if not profile or not row or not row.enabled or row.revision != revision:
+        mailbox = db.get(Mailbox, profile_id)
+        if (
+            not profile
+            or not row
+            or not row.enabled
+            or row.revision != revision
+            or row.status != "ok"
+            or profile.policy_version != policy_version
+            or not mailbox
+            or mailbox.status != "ok"
+            or mailbox.revision != mailbox_revision
+        ):
             return False
         try:
             ops.guard(db, profile, lock=False)
@@ -1461,7 +1541,7 @@ def poll(
     found = _box(profile_id)
     if not found or found[0].status != "ok" or not found[2]:
         return 0
-    row, box, known, active_domains, broker_domains, ai_cfg, vault_fields = found
+    row, box, known, active_domains, broker_domains, ai_cfg, vault_fields, policy_version = found
     spam = {"validity": row.spam_validity, "cursor": row.spam_cursor}
     at = now()
     if (row.retry_at > at and row.error != "limited") or (row.checked_at or 0) > at - POLL_EVERY:
@@ -1475,6 +1555,12 @@ def poll(
         if broken:
             _alert_sign_in(profile_id, poster=poster)
         return 0
+
+    def authorized_model(*args, **kwargs):
+        if not _ai_allowed(profile_id, ai_cfg["revision"], row.revision, policy_version):
+            raise Withdrawn
+        return ai_invoker(*args, **kwargs)
+
     results = []
     verdict = VERDICTS.get(box["imap"])
     deadline = time.monotonic() + AI_BUDGET
@@ -1482,9 +1568,7 @@ def poll(
         if box.get("shared_login") and not _alias_matches(raw, box, known):
             continue
         ALIVE.touch()  # A slow local model is not a hung courier.
-        use_ai = (
-            ai_cfg and time.monotonic() < deadline and _ai_allowed(profile_id, ai_cfg["revision"])
-        )
+        use_ai = ai_cfg and time.monotonic() < deadline
         try:
             results.append(
                 inspect_reply(
@@ -1496,7 +1580,7 @@ def poll(
                     ai_config=ai_cfg if use_ai else None,
                     vault_fields=vault_fields,
                     sender=box["address"],
-                    ai_invoker=ai_invoker,
+                    ai_invoker=authorized_model,
                 )
             )
         except Exception:
@@ -1525,12 +1609,26 @@ def poll(
         except (HTTPException, AttributeError):
             return 0
         current = db.get(Mailbox, profile_id, with_for_update=True)
-        if not current or current.revision != row.revision:
+        if (
+            not current
+            or current.revision != row.revision
+            or current.status != "ok"
+            or profile.policy_version != policy_version
+        ):
             return 0
         for item in results:
             ref = item["ref"]
             entry = db.get(Outreach, ref, with_for_update=True) if ref else None
             if entry and entry.profile_id == profile_id and entry.claimed_at:
+                if item["category"] == "bounced":
+                    route = routes.book().get(entry.route_id)
+                    if (
+                        entry.state != "sent"
+                        or not route
+                        or not autopilot.matches_scope(entry, route)
+                        or item.get("failed_recipient") != route.mailbox.lower()
+                    ):
+                        continue
                 newly = autopilot.note_reply(
                     db,
                     entry,

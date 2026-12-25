@@ -618,3 +618,22 @@ that loading a page reveals the network address. Permit only a public GET.
 Compare the documented controls and return the task to its owner. Never release
 a field, reuse a site token, approve a POST or create follow-ups under this rule.
 Promotion requires a separate reviewed contract and evidence of its receipt.
+
+### Public evidence and isolated services
+
+Only the weekly maintainer job retrieves the fixed California registry URL,
+without credentials or redirects. Treat every field as untrusted. Compare a
+bounded temporary file offline. Output only a source digest, counts, fixed
+actions and numeric filing references. This job cannot modify the checkout,
+recipient book, active reviews or a household. Never publish the input.
+Both one-time and weekly inspection consent cover the displayed public pages
+and the exact conditional script resources in the manifest. No other host
+may receive a probe. Limit the renderer and relay socket modes to their own
+service groups and grant supplementary membership only to the executor.
+
+An ambiguous, oversized or malformed reference cannot fall back to a domain.
+Only a structured permanent failure from an authenticated provider for one
+matching original destination and one reference can change a sent letter to
+undelivered. Never release a hold for a read receipt or an ambiguous notice.
+Check mailbox revision, policy and optional provider approval again immediately
+before any model disclosure and before writing back fetched mail.

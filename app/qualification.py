@@ -277,6 +277,11 @@ def status(
     return dict(
         manifest=manifest(),
         destinations=qualify.destinations(),
+        resources={
+            site: list(rule.scripts)
+            for site, rule in visits.PROGRAMS.items()
+            if rule.goal == "request" and site in qualify.destinations()
+        },
         candidates=candidates,
         pending=d["pending"] if active else [],
         weekly=active and d["weekly"],

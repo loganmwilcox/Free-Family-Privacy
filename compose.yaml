@@ -76,6 +76,7 @@ services:
     <<: *runtime
     profiles: [reviewed]
     command: ["python", "-m", "app.executor"]
+    group_add: ["11001", "11002"]
     environment:
       <<: *environment
       FP_AGENTS: ${FP_AGENTS:-false}

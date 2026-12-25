@@ -266,16 +266,21 @@ def purge(db, profile, cutoff):
     """Retire terminal request data without ever releasing an admitted record."""
     for row in db.scalars(select(WebVisit).where(WebVisit.profile_id == profile.id)):
         d = read(row)
-        if not d.get("inspection") or d["expires"] >= cutoff or row.state in BUSY:
+        if (
+            row.product not in ("peoplefinders", "spokeo")
+            or d["expires"] >= cutoff
+            or row.state in BUSY
+        ):
             continue
         if not d["sent"] and not d.get("episodes") and row.state not in HOLD:
             attention(db, row, d)
             db.delete(row)
-        elif row.state == "owner_reported" and not d.get("record_hold"):
-            if record := listing_id(row):
-                d.update(record_hold=record, values={})
-                d.pop("token_hashes", None)
-                save(row, d)
+        elif row.state == "owner_reported" and d["values"]:
+            # A legacy digest without a usable key keeps a product-wide hold.
+            d.update(record_hold=listing_id(row), values={})
+            d.pop("token_hashes", None)
+            row.storage = row.transient = None
+            save(row, d)
 
 
 def distinct(left, right):
@@ -377,6 +382,10 @@ def approve(
             clear=False,
         ),
     )
+    if rule.goal == "request":
+        record = listing_id(row)
+        require(record)
+        save(row, read(row) | {"record_hold": record})
     db.flush()
     available(db, row)
     audit(db, p.owner_id, p.id, "web.approved", rule.site)

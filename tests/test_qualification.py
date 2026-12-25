@@ -30,6 +30,10 @@ def test_guided_inspection_lease_scope_and_separate_holds(db, home, profile, adu
     assert "inspection_runs" not in {t.name for t in backup.tables()}
     state = qualification.status(pid, adult, db)
     assert not state["candidates"] and state["weekly"]
+    assert state["resources"] == {
+        site: list(visits.PROGRAMS[site].scripts) for site in ("peoplefinders", "spokeo")
+    }
+    assert state["destinations"] == qualify.destinations()
     clock = now()
     monkeypatch.setattr(qualification, "now", lambda: clock)
     monkeypatch.setattr(
@@ -173,3 +177,26 @@ def test_token_substitution_at_click_fails(db, home, profile, adult, site, url):
                 proof,
                 dict(op="network", request=dict(url=rule.start, method="GET", headers={}, body="")),
             )
+
+
+def test_terminal_hold_survives_revision_without_retaining_listing(
+    db, home, profile, adult, monkeypatch
+):
+    identity.save_profile(
+        db,
+        adult,
+        profile,
+        {"identifiers": [{"kind": k, "value": v} for k, v in pilot.PERSON.items()]},
+    )
+    rule = visits.PROGRAMS["peoplefinders"]
+    row = visits.approve(db, profile, rule, pilot.PERSON | dict(profile_url=pilot.PF))
+    held = visits.listing_id(row)
+    row.state = "owner_reported"
+    visits.save(row, visits.read(row) | dict(sent=True, revoked=True))
+    db.flush()
+    monkeypatch.setitem(
+        visits.PROGRAMS, rule.site, rule.model_copy(update={"revision": rule.revision + 1})
+    )
+    visits.purge(db, profile, now() + 2 * operations.DAY)
+    assert visits.listing_id(row) == held and pilot.PF not in json.dumps(visits.read(row))
+    assert rule.site in operations.delivery_holds(db, profile.id)

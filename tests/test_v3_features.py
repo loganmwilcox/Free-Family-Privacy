@@ -624,3 +624,39 @@ def test_citations_corrected_in_review():
     assert len(set(JURISDICTIONS) - {"voluntary", "EU", "UK", "CA_FED"}) == 20
     assert "325M" in JURISDICTIONS["MN"].citation
     assert "14-4705" in JURISDICTIONS["MD"].citation
+
+
+def test_disconnect_during_inbox_fetch_prevents_model_disclosure(db, adult, running):
+    pid = running.id
+    enable_ai(db, adult, pid)
+    courier.send_one(pid, transport=lambda *_: None)
+    msg = reply(requests(db, state="sent")[0], "We received it.")
+    calls = []
+
+    def disconnect(*_):
+        autopilot.disconnect(autopilot.Subject(profile_id=pid), adult, db)
+        db.commit()
+        return 1, 1, [msg]
+
+    assert courier.poll(pid, reader=disconnect, ai_invoker=lambda *a: calls.append(a)) == 0
+    assert not calls
+
+
+def test_ambiguous_references_cannot_fall_back_to_domain():
+    a, b = database.uid(), database.uid()
+    calls = []
+    for conflict in ("[FP-" + b + "]", "[FP-malformed]"):
+        raw = (
+            f"From: privacy@broker.test\nTo: me@mail.test\nSubject: Privacy request [FP-{a}] {conflict}\n"
+            "Authentication-Results: mx.mail.test; dmarc=pass header.from=broker.test\n\nWe received it."
+        ).encode()
+        item = courier.inspect_reply(
+            raw,
+            known={a, b},
+            active_domains={"broker.test": a},
+            verdict="mail.test",
+            ai_config={"provider": "ollama"},
+            sender="me@mail.test",
+            ai_invoker=lambda *args: calls.append(args),
+        )
+        assert not item["ref"] and not calls

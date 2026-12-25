@@ -81,6 +81,8 @@ def journey(origin, password, _server, _out):
         )
         if os.getenv("TEST_QUALIFICATION_SCREENSHOTS") == "1":
             section.screenshot(path="docs/images/qualification-mobile.png")
+        section.get_by_text("Sites and results", exact=True).click()
+        expect(section.get_by_text("Script checks · assets.production.spokeo.com")).to_be_visible()
         tap("Check public pages")
         expect(page.get_by_text("0 of 12 checked.", exact=False)).to_be_visible()
         page.set_viewport_size({"width": 1280, "height": 850})

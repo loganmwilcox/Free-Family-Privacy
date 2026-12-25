@@ -1,4 +1,4 @@
-name: Offline catalog audit
+name: Catalog audit and public filing comparison
 on:
   schedule:
     - cron: "27 6 * * 1"
@@ -38,3 +38,18 @@ jobs:
               print("No site or mailbox was contacted.", file=out)
           check_capabilities(index(report))
           PY
+  filings:
+    name: Compare public California registration evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Retrieve only the public CSV
+        run: |
+          umask 077
+          status=$(curl --proto '=https' --silent --show-error --fail --max-time 45 --max-filesize 9000000 --output "$RUNNER_TEMP/filings.csv" --write-out '%{response_code}' https://cppa.ca.gov/data_broker_registry/registry.csv)
+          test "$status" = 200
+      - name: Compare offline and report only fixed signals and filing numbers
+        run: python3 -m tools.directory_review "$RUNNER_TEMP/filings.csv"

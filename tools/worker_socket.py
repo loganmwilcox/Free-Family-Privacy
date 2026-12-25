@@ -71,5 +71,5 @@ def listen(path, run, limit=6):
     Path(path).unlink(missing_ok=True)
     with Server(path, Handler) as server:
         # Access is limited to the service and its client by the private volume.
-        os.chmod(path, 0o666)
+        os.chmod(path, 0o660)
         server.serve_forever()

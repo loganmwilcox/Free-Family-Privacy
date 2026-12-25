@@ -394,7 +394,8 @@ def test_quoted_letter_and_markup_do_not_influence_triage():
     assert courier.read_reply(raw)[1] == "acknowledged"
 
 
-def test_replies_update_the_right_request(db, running, server):
+def test_replies_update_the_right_request(db, running, server, monkeypatch):
+    monkeypatch.setitem(courier.VERDICTS, "imap.mail.test", "mail.test")
     for _ in range(4):
         ready(db, running.id)
         courier.send_one(running.id)
@@ -416,8 +417,12 @@ def test_replies_update_the_right_request(db, running, server):
     server.receive(
         (
             f"From: Mail Delivery <mailer-daemon@mail.test>\nTo: {SENDER}\nSubject: Delivery failed\n"
-            'MIME-Version: 1.0\nContent-Type: multipart/report; boundary="b"\n\n--b\n'
-            "Content-Type: text/plain\n\nAddress not found\n--b\nContent-Type: message/rfc822\n\n"
+            "Authentication-Results: mx.mail.test; dkim=pass header.d=mail.test\n"
+            'MIME-Version: 1.0\nContent-Type: multipart/report; report-type=delivery-status; boundary="b"\n\n--b\n'
+            "Content-Type: text/plain\n\nAddress not found\n--b\nContent-Type: message/delivery-status\n\n"
+            "Reporting-MTA: dns; mx.mail.test\n\n"
+            f"Final-Recipient: rfc822; {routes.book()[dead.route_id].mailbox}\n"
+            "Action: failed\nStatus: 5.1.1\n\n--b\nContent-Type: message/rfc822\n\n"
             f"Subject: {autopilot.subject_line(dead.id)}\n\nHello\n--b--\n"
         ).encode()
     )
@@ -887,3 +892,42 @@ def test_failed_permission_check_is_not_an_uncertain_send(
     courier.send_one(running.id)
     assert not server.sent
     assert not requests(db, state="uncertain") and len(requests(db, state="queued")) == 493
+
+
+def test_delivery_reports_never_release_wrong_or_ambiguous_hold(db, running, monkeypatch):
+    monkeypatch.setitem(courier.VERDICTS, "imap.mail.test", "mail.test")
+    pid = running.id
+    courier.send_one(pid, transport=lambda *_: None)
+    row = requests(db, state="sent")[0]
+    route = routes.book()[row.route_id]
+
+    def notice(
+        recipient=route.mailbox,
+        action="failed",
+        status="5.1.1",
+        second="",
+        kind="delivery-status",
+        auth="pass",
+    ):
+        return (
+            f"From: postmaster@mail.test\nTo: {SENDER}\nSubject: {autopilot.subject_line(row.id)}\n"
+            f"Authentication-Results: mx.mail.test; dkim={auth} header.d=mail.test\n"
+            f'Content-Type: multipart/report; report-type={kind}; boundary="b"\n\n--b\n'
+            "Content-Type: text/plain\n\nStatus\n--b\nContent-Type: message/delivery-status\n\n"
+            "Reporting-MTA: dns; mx.mail.test\n\n"
+            f"Final-Recipient: rfc822; {recipient}\nAction: {action}\nStatus: {status}\n{second}\n--b--\n"
+        ).encode()
+
+    batch = [
+        notice("other@else.test"),
+        notice(kind="disposition-notification"),
+        notice(auth="fail"),
+        notice(action="delivered", status="2.0.0"),
+        notice(action="delayed", status="4.0.1"),
+        notice(second="\nFinal-Recipient: rfc822; next@else.test\nAction: failed\nStatus: 5.1.1\n"),
+    ]
+    assert courier.poll(pid, reader=lambda *_: (1, 6, batch)) == 0
+    db.refresh(row)
+    assert row.state == "sent" and set(route.brokers) <= ops.delivery_holds(
+        db, pid, for_browser=True
+    )

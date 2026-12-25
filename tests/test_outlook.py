@@ -136,3 +136,23 @@ def test_connection_retry_is_bounded_and_never_stores_server_message(db, house, 
     db.refresh(row)
     assert (row.status, row.error) == ("failed", "smtp")
     assert not courier.check_mailbox(pid)
+
+
+def test_failed_account_check_erases_bearer_credentials(db, house, adult, monkeypatch):
+    monkeypatch.setattr(settings, "microsoft_client_id", uid())
+    pid = house.id
+    autopilot.connect(
+        autopilot.Connect(profile_id=pid, provider="outlook", address=ADDRESS), adult, db
+    )
+    db.commit()
+    monkeypatch.setattr(
+        outlook, "next_state", lambda box, _: box | {"access": "a" * 30, "refresh": "b" * 30}
+    )
+    outlook.advance(pid)
+
+    def decline(_):
+        raise courier.SignInFailed
+
+    assert courier.check_mailbox(pid, verifier=decline)
+    row = db.get(autopilot.Mailbox, pid, populate_existing=True)
+    assert row.status == "failed" and autopilot.mailbox_settings(row) == {"address": ADDRESS}

@@ -12,6 +12,7 @@ export type Checks = {
   retry_after: number;
   due?: number;
   destinations: Record<string, string>;
+  resources: Record<string, string[]>;
   candidates: string[];
   pending: string[];
   evidence: { observations: Result[]; attempts: unknown[] };
@@ -77,8 +78,9 @@ export function Qualification({
       <h3>Check sites before sending</h3>
       <p>
         Start with a dry run. The app checks {targets.length} public pages, one at a time, and saves
-        progress here. Sites see your internet address. No name, listing or email is sent. You can
-        close this tab.
+        progress here. Matching forms also trigger checks of the scripts listed below. These sites
+        and script hosts see your internet address. No name, listing or email is sent. You can close
+        this tab.
       </p>
       <details open={!!pending}>
         <summary>Sites and results</summary>
@@ -88,6 +90,21 @@ export function Qualification({
               <strong>{checks.destinations[r.site].replace("https://", "")}</strong> ·{" "}
               {checks.pending.includes(r.site) ? "Scheduled" : labels[r.signal] || title(r.signal)}
               {r.review && " · On hold for review"}
+              {checks.resources[r.site]?.length > 0 && (
+                <details>
+                  <summary>
+                    Script checks ·{" "}
+                    {Array.from(
+                      new Set(checks.resources[r.site].map((url) => new URL(url).hostname)),
+                    ).join(", ")}
+                  </summary>
+                  <ul>
+                    {checks.resources[r.site].map((url) => (
+                      <li key={url}>{url}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </li>
           ))}
         </ul>

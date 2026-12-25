@@ -6,7 +6,7 @@ import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Literal, Self
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import Field, model_validator
 
@@ -14,6 +14,7 @@ from app.workflows.reviewed import Fixed
 
 Host = Annotated[str, Field(pattern=r"^([a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}$", max_length=253)]
 Detail = Literal[
+    "alias",
     "first_name",
     "last_name",
     "name",
@@ -59,6 +60,9 @@ class Step(Fixed):
     post: str = ""
     get: str = Field(default="", exclude_if=lambda v: not v)
     json_fields: dict[str, Detail] = {}
+    tokens: dict[str, Selector] = Field(
+        default_factory=dict, max_length=2, exclude_if=lambda v: not v
+    )
     form_fields: dict[Control, Detail] = Field(default_factory=dict, exclude_if=lambda v: not v)
     submit: bool = False
     challenge: Literal["visual", "sms", "call", "login"] = "visual"
@@ -94,6 +98,7 @@ class Confirmation(Fixed):
     host: Host
     prefix: str = Field(pattern=r"^/[a-zA-Z0-9_./-]+(?:\?[a-zA-Z0-9_-]+=)?$")
     hours: int = Field(ge=1, le=72)
+    code_field: Control | None = Field(default=None, exclude_if=lambda v: v is None)
     button: Selector | None = None
     label: str = ""
     post: str = ""
@@ -126,13 +131,32 @@ class Confirmation(Fixed):
             raise ValueError("Unexpected confirmation destination")
         if self.button and not self.label.strip():
             raise ValueError("Missing confirmation control")
-        if bool(self.fields) != bool(self.listing) or (
+        if self.code_field and (
+            not self.post
+            or not self.sender_address
+            or not self.instruction
+            or self.code_field in self.fields.values()
+            or "?" in self.prefix
+            or not all(
+                re.search(r"\b(?:removal|opt[- ]out|suppression)\b", s, re.I)
+                for s in (self.subject, self.instruction)
+            )
+            or re.search(
+                r"\b(?:account|reset|OTP|2FA|authentication|access)\b",
+                self.subject + " " + self.instruction,
+                re.I,
+            )
+        ):
+            raise ValueError("Only exact removal codes with a listing-bound POST are eligible")
+        if bool(self.fields or self.code_field) != bool(self.listing) or (
             self.fields and (not self.post or len(set(self.fields.values())) != len(self.fields))
         ):
             raise ValueError("A continuation form requires a unique field map, listing and POST")
         return self
 
     def accepts(self, url):
+        if self.code_field:
+            return bool(re.fullmatch("[0-9]{6}", url))
         return allowed(url, [self.host]) and bool(
             re.fullmatch(
                 re.escape("https://" + self.host + self.prefix) + r"[a-zA-Z0-9_-]{16,512}", url
@@ -151,7 +175,7 @@ class Confirmation(Fixed):
                         fields={k: f'input[name="{name}"]' for k, name in self.fields.items()},
                     )
                 ]
-                if self.fields
+                if self.fields or self.code_field
                 else []
             ),
             *(
@@ -172,6 +196,16 @@ class Confirmation(Fixed):
         )
 
 
+class Monitor(Fixed):
+    """Two independently loaded surfaces. Neither accepts an empty parser result."""
+
+    direct_absent: Selector
+    complete: Selector
+    heading: Selector
+    alias: bool = False
+    discover: bool = False
+
+
 class Recipe(Fixed):
     version: Literal[2]
     revision: int = Field(ge=1)
@@ -180,11 +214,13 @@ class Recipe(Fixed):
     hosts: tuple[Host, ...] = Field(min_length=1, max_length=30)
     terms: str
     steps: tuple[Step, ...] = Field(min_length=2, max_length=50)
-    success: str = Field(min_length=5, max_length=250)
+    scripts: tuple[str, ...] = Field(default=(), max_length=12, exclude_if=lambda v: not v)
+    success: str = Field(max_length=250)
     failure: tuple[str, ...] = Field(min_length=1)
     absent: str = ""
     confirmation: Confirmation | None = None
-    goal: Literal["verification_email", "removal"]
+    monitor: Monitor | None = Field(default=None, exclude_if=lambda v: v is None)
+    goal: Literal["verification_email", "removal", "request"]
     # Only a separately reviewed equivalent mail operation may pin a route here.
     mail_scope: str | None = Field(
         default=None, pattern=r"^[a-f0-9]{64}$", exclude_if=lambda v: v is None
@@ -199,7 +235,28 @@ class Recipe(Fixed):
             raise ValueError("Invalid start")
         if self.steps[-1].action != "expect" or sum(s.submit for s in self.steps) != 1:
             raise ValueError("One final send and explicit outcome required")
-        signals = (self.success, *self.failure)
+        pilot = self.goal == "request"
+        if pilot:
+            write = self.steps[-2]
+            if (
+                self.success
+                or self.absent
+                or not self.reviewed
+                or not self.scripts
+                or self.site not in ("spokeo", "peoplefinders")
+                or not write.submit
+                or not write.post
+                or not write.tokens
+                or not allowed(write.post, [urlsplit(self.start).hostname])
+                or (write.form_fields or write.json_fields)
+                != {"url": "profile_url", "email": "email"}
+                or any(not allowed(url, self.hosts) for url in self.scripts)
+                or any(s.post or s.get or s.url for s in self.steps[:-2])
+            ):
+                raise ValueError("A request pilot has one bounded write and no receipt")
+        elif len(self.success) < 5:
+            raise ValueError("Missing receipt")
+        signals = self.failure if pilot else (self.success, *self.failure)
         if self.confirmation:
             signals += (self.confirmation.success,)
         if self.absent:
@@ -215,13 +272,48 @@ class Recipe(Fixed):
         if "profile_url" in self.fields and (
             not self.listing_prefix
             or not allowed(self.listing_prefix, self.hosts)
-            or not re.fullmatch(r"/(?:[a-zA-Z0-9_-]+/)*", urlsplit(self.listing_prefix).path)
+            or not (
+                pilot
+                and self.listing_prefix == "https://www.peoplefinders.com/products/name"
+                or re.fullmatch(r"/(?:[a-zA-Z0-9_-]+/)*", urlsplit(self.listing_prefix).path)
+            )
             or "?" in self.listing_prefix
             or "#" in self.listing_prefix
         ):
             raise ValueError("Pin the listing URL prefix")
         if self.goal != "removal" and (c or self.mail_scope):
             raise ValueError("Sign-in is not a removal")
+        if self.monitor:
+            if len(self.steps) < 6 or [s.action for s in self.steps[:3]] != [
+                "goto",
+                "search",
+                "select_record",
+            ]:
+                raise ValueError("Monitoring requires a repeatable public search")
+            start, search, record = self.steps[:3]
+            write = self.steps[-2]
+            if (
+                self.goal != "removal"
+                or not self.absent
+                or start.url
+                or not search.get
+                or not self.listing_prefix
+                or not allowed(self.listing_prefix, [search.host])
+                or not allowed(self.start, [search.host])
+                or len({s.host for s in self.steps}) != 1
+                or "name" not in search.fields
+                or "profile_url" in search.fields
+                or "profile_url" not in record.corroborate
+                or not record.value
+                or not {"name", "city", "state"} <= record.match.keys()
+                or not {"name", "city", "state"} <= set(record.corroborate)
+                or not write.submit
+                or "profile_url" not in (write.form_fields or write.json_fields).values()
+                or any(s.get or s.post for s in self.steps[2:-2])
+            ):
+                raise ValueError(
+                    "Monitoring needs an exact listing, approved query and corroboration"
+                )
         if c and (
             c.host not in self.hosts
             or not any("email" in s.fields for s in self.steps)
@@ -230,6 +322,12 @@ class Recipe(Fixed):
             raise ValueError("Invalid confirmation scope")
         released = set()
         for s in self.steps:
+            if s.tokens and (
+                not pilot
+                or not s.submit
+                or s.tokens.keys() & (s.json_fields or s.form_fields).keys()
+            ):
+                raise ValueError("Unexpected site token")
             if s.host not in self.hosts or (s.frame and s.frame not in self.hosts):
                 raise ValueError("Unknown host")
             if (s.url and not allowed(s.url, self.hosts)) or (
@@ -282,10 +380,64 @@ class Recipe(Fixed):
     @property
     def fields(self):
         fields = {k for s in self.steps for k in (*s.fields, *s.corroborate)}
-        if self.confirmation and self.confirmation.fields:
+        if self.confirmation and (self.confirmation.fields or self.confirmation.code_field):
             fields.update(self.confirmation.fields)
             fields.add("profile_url")
+        if self.monitor and self.monitor.alias:
+            fields.add("alias")
+        if self.monitor and self.monitor.discover:
+            fields.discard("profile_url")
         return sorted(fields)
+
+    def observation(self, phase, listing):
+        """Derive read-only steps from the same approved digest, never a remote URL."""
+        initial, search, record = self.steps[:3]
+        if phase == "direct":
+            return self.model_copy(update=dict(start=listing, steps=(initial, record)))
+        if phase == "alias":
+            if not self.monitor.alias:
+                raise ValueError
+            search = search.model_copy(
+                update=dict(
+                    fields={("alias" if k == "name" else k): v for k, v in search.fields.items()},
+                    form_fields={
+                        k: ("alias" if v == "name" else v) for k, v in search.form_fields.items()
+                    },
+                )
+            )
+            record = record.model_copy(
+                update=dict(
+                    corroborate=tuple("alias" if k == "name" else k for k in record.corroborate)
+                )
+            )
+        return self.model_copy(update=dict(steps=(initial, search, record)))
+
+    def pilot_listing(self, url, details):
+        """Check the site's own sample URL grammar without accepting general query URLs."""
+        if not allowed(url, [urlsplit(self.start).hostname]) or "#" in url or len(url) > 512:
+            return False
+        first, last, city, state = (
+            details[k].casefold() for k in ("first_name", "last_name", "city", "state")
+        )
+        if not all(
+            re.fullmatch("[a-z]+(?:[ '-][a-z]+)*", v) for v in (first, last, city)
+        ) or not re.fullmatch("[a-z]{2}", state):
+            return False
+        if self.site == "peoplefinders":
+            base, _, query = url.partition("?")
+            pairs = parse_qsl(query, keep_blank_values=True)
+            return (
+                base == self.listing_prefix
+                and len(pairs) == 5
+                and query.count("&") == 4
+                and {k: v.casefold() for k, v in pairs if k != "id"}
+                == {"firstName": first, "lastName": last, "city": city, "state": state}
+                and bool(re.fullmatch(r"G-[0-9]{1,24}", dict(pairs).get("id", "")))
+            )
+        slug = f"{first}-{last}/{city}/{state}/p".replace(" ", "-")
+        return self.site == "spokeo" and bool(
+            re.fullmatch(re.escape(self.listing_prefix + slug) + r"[0-9]{1,20}", url.casefold())
+        )
 
     def accepts_listing(self, value):
         return bool(
@@ -309,7 +461,28 @@ class Recipe(Fixed):
                 )
         if c := self.confirmation:
             rows.append(dict(host=c.host, fields=list(c.fields), follow_up=True))
+        if self.monitor:
+            host = self.steps[1].host
+            rows.append(dict(host=host, fields=["profile_url"], follow_up=True))
+            fields = list(self.steps[1].fields)
+            rows.append(dict(host=host, fields=fields, follow_up=True))
+            if self.monitor.alias:
+                rows.append(
+                    dict(
+                        host=host,
+                        fields=["alias" if k == "name" else k for k in fields],
+                        follow_up=True,
+                    )
+                )
         return rows
+
+    def channels(self):
+        """Only the native dispatcher can enforce monitored queries and site tokens."""
+        if self.goal == "request":
+            return ("local",)
+        if self.monitor or (self.confirmation and self.confirmation.code_field):
+            return ("local", "mcp")
+        return ("local", "mcp", "chrome", "cloud", "cloud_mcp")
 
     def active(self):
         return not (ROOT / (self.site + ".disabled")).exists() and (

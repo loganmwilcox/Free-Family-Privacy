@@ -2,8 +2,10 @@
 
 import base64
 import contextlib
+import hashlib
 import html
 import os
+import re
 import subprocess
 from datetime import date
 from urllib.parse import urljoin, urlsplit
@@ -17,6 +19,36 @@ OFFLINE = ["--host-resolver-rules=MAP * ~NOTFOUND", "--no-proxy-server"]
 
 class Drift(Exception):
     pass
+
+
+def inspect_form(page, rule):
+    """Compare inert public HTML, including the PeopleFinders Vue template."""
+    return page.evaluate(
+        """({inspection:f,scripts,start})=>{
+      const roots=[document,...Array.from(document.querySelectorAll('template'),t=>t.content)];
+      const key=f.by_id?'id':'name';
+      const forms=roots.flatMap(r=>Array.from(r.querySelectorAll(f.form)))
+        .filter(el=>el.querySelector('['+key+'="'+f.controls[0]+'"]'));
+      if(forms.length!==1) return 'form_changed';
+      const form=forms[0];
+      if(f.by_id && (!form.textContent.includes(f.heading) || !form.textContent.includes(f.progress) ||
+         form.querySelector('form, input:not([type=text]), [formaction]'))) return 'form_changed';
+      if(f.post && (form.getAttribute('action')!==f.post || form.method!=='post'))
+        return 'destination_changed';
+      if(f.endpoint && !(form.getAttribute('x-data')||'').includes("endpoint: '"+f.endpoint+"'"))
+        return 'destination_changed';
+      const inputs=Array.from(form.querySelectorAll('input,select,textarea'),el=>el[key]);
+      if(JSON.stringify(inputs.sort())!==JSON.stringify(f.controls.sort())) return 'fields_changed';
+      const buttons=form.querySelectorAll('button');
+      if(buttons.length!==1 || (f.button && buttons[0].textContent.trim()!==f.button))
+        return 'button_changed';
+      if(scripts.some(src=>!Array.from(document.scripts).some(s=>s.hasAttribute('src') &&
+         new URL(s.getAttribute('src'),start).href===src)))
+        return 'scripts_changed';
+      return 'form_observed';
+    }""",
+        rule,
+    )
 
 
 def norm(text):
@@ -78,12 +110,16 @@ class Visit:
         self.watch = command["watch"]
         self.observe = command.get("observe", False)
         self.confirming = command.get("confirming", False)
+        self.code = command.get("code")
+        self.phase = command.get("phase", "remove")
+        self.monitor = self.rule.get("monitor") if not self.confirming else None
         self.ask = request
         self.page = context.new_page()
         self.page.set_default_timeout(12000)
         self.rejected = False
         self.changed = False
         self.posts = set()
+        self.responses = set()
         self.attempts = 0
         self.redirects = 0
         self.context.route("**/*", self.network)
@@ -102,6 +138,16 @@ class Visit:
     def network(self, route):
         q = route.request
         try:
+            if self.monitor and (not q.is_navigation_request() or q.frame != self.page.main_frame):
+                self.changed = True
+                return route.abort()
+            if (
+                self.rule["goal"] == "request"
+                and q.method != "POST"
+                and any(s["fields"] for s in self.rule["steps"][: self.i + 1])
+            ):
+                self.changed = self.changed or self.strayed(q)
+                return route.abort()
             if (
                 urlsplit(q.url).hostname not in self.rule["hosts"]
                 or q.method not in ("GET", "HEAD", "OPTIONS", "POST")
@@ -131,6 +177,13 @@ class Visit:
                 # A failed picture or font cannot carry a form, receipt or script.
                 if q.resource_type not in ("image", "font", "media"):
                     self.changed = True
+                return route.abort()
+            if self.monitor and (
+                reply["status"] != 200
+                or reply["headers"].get("content-type", "").split(";")[0] != "text/html"
+            ):
+                self.rejected = reply["status"] in (401, 403, 429, 503)
+                self.changed = not self.rejected
                 return route.abort()
             if (
                 self.confirming
@@ -182,6 +235,8 @@ class Visit:
                 headers=reply["headers"],
                 body=base64.b64decode(reply["body"]),
             )
+            if q.method == "POST" and 200 <= reply["status"] < 300:
+                self.responses.add(self.i)
         except Exception:
             self.changed = True
             with contextlib.suppress(Error):
@@ -251,7 +306,8 @@ class Visit:
               b.hasAttribute("formmethod") || f.enctype!=='application/x-www-form-urlencoded' ||
               b.type!=='submit' || b.name || b.disabled) return false;
           const controls=Array.from(f.elements).filter(e=>e!==b);
-          const names=Object.values(c.fields);
+          const names=Object.values(c.fields||{});
+          if(c.code_field) names.push(c.code_field);
           return controls.length===names.length && names.every(name=>controls.filter(
             e=>e.tagName==='INPUT' && e.name===name && !e.disabled && !e.readOnly &&
             ['email','text','tel','url'].includes(e.type)).length===1);
@@ -268,6 +324,41 @@ class Visit:
         if node.count() != 1:
             raise Drift
         return node
+
+    def pilot_form(self, action):
+        """Recheck the live form before typing and just before admission."""
+        write = self.rule["steps"][-2]
+        button = self.one(write["selector"])
+        if self.page.url != self.rule["start"] or norm(button.inner_text()) != norm(write["text"]):
+            raise Drift
+        if not button.evaluate(
+            """(b,r)=>{
+          const f=b.form, w=r.steps.at(-2);
+          if(!f || b.type!=='submit' || b.name || b.hasAttribute('formaction') ||
+             b.hasAttribute('formmethod') || (b.disabled && r.action==='click')) return false;
+          if(r.scripts.some(src=>!Array.from(document.scripts).some(s=>s.src===src))) return false;
+          if(w.form_fields && (f.action!==w.post || f.method!=='post' ||
+             f.enctype!=='application/x-www-form-urlencoded')) return false;
+          if(w.json_fields.url && (f.hasAttribute('action') || f.hasAttribute('method'))) return false;
+          const names=Array.from(f.elements).filter(e=>e!==b && e.tagName!=='FIELDSET')
+            .map(e=>e.name).filter(n=>n!=='g-recaptcha-response');
+          const expected=w.form_fields?['url','email','__RequestVerificationToken']:['url','email','recaptcha'];
+          if(JSON.stringify(names.sort())!==JSON.stringify(expected.sort())) return false;
+          return ['email','url'].every(n=>{const e=f.elements.namedItem(n);
+            return e && !e.disabled && !e.readOnly && (r.action!=='fill'||!e.value)});
+        }""",
+            {**self.rule, "action": action},
+        ):
+            raise Drift
+        hashes = {}
+        for name, selector in write["tokens"].items():
+            token = self.page.locator(selector).evaluate(
+                "el=>el.tagName==='META'?el.content:el.value"
+            )
+            if not token or len(token) > 8192:
+                raise Drift
+            hashes[name] = hashlib.sha256(token.encode()).hexdigest()
+        return hashes
 
     def field(self, key, selector):
         label = self.step.get("labels", {}).get(key)
@@ -292,6 +383,66 @@ class Visit:
         ):
             raise Drift
         return node
+
+    def observe_record(self, step, fields):
+        """Only a healthy, complete surface with an explicit negative can clear."""
+        self.bound()
+        self.check_disclosure()
+        direct = self.phase == "direct"
+        record = self.page.locator(step["selector"])
+        body = norm(self.page.locator("body").inner_text())
+        if (
+            not body
+            or len(body) > 32000
+            or any(norm(s) in body for s in self.rule["failure"])
+            or self.page.locator(
+                "iframe, input[type=password], [aria-busy=true], [rel=next], meta[http-equiv=refresh i]"
+            ).count()
+            or re.search(
+                r"\b(?:captcha|unavailable|access denied|error|rate limit|try again|sign in|log in|loading|next page)\b",
+                body,
+            )
+        ):
+            raise Drift
+        if not direct and norm(self.one(self.monitor["heading"]).inner_text()) != norm(
+            self.monitor["complete"]
+        ):
+            raise Drift
+        empty = self.monitor["direct_absent"] if direct else self.rule["absent"]
+        if not record.count():
+            expected = empty if direct else self.monitor["complete"] + " " + empty
+            if body != norm(expected) or self.page.locator("form,button,a,input").count():
+                raise Drift
+            return "absent"
+        if norm(empty) in body or record.count() > 20:
+            raise Drift
+        candidates = []
+        for row in record.all():
+            if not row.is_visible() or any(
+                row.locator(sel).count() != 1 or not row.locator(sel).is_visible()
+                for sel in step["match"].values()
+            ):
+                raise Drift
+            candidates.append(
+                {k: row.locator(sel).inner_text() for k, sel in step["match"].items()}
+            )
+        identity = dict(fields)
+        if self.phase == "alias":
+            identity["name"] = identity.pop("alias")
+        idx = select_record(candidates, identity)
+        if idx is None or any(
+            norm(candidates[idx][k]) != norm(identity[k]) for k in ("name", "city", "state")
+        ):
+            raise Drift
+        listing = record.nth(idx).locator(step["value"])
+        if listing.count() != 1 or not listing.is_visible():
+            raise Drift
+        href = listing.evaluate("el=>el.href")
+        if not href or href != fields.get("profile_url", href) or direct and href != self.page.url:
+            raise Drift
+        if self.phase in ("direct", "fresh", "alias"):
+            return "still_listed"
+        self.ask(op="matched", listing=href)
 
     def records(self, step, fields):
         rows = self.page.locator(step["selector"])
@@ -327,7 +478,9 @@ class Visit:
         waiting = False
         for tick in range(900):
             self.bound()
-            if passed.is_visible():
+            if (
+                self.rule["goal"] == "request" and passed.count() == 1 and passed.input_value()
+            ) or (self.rule["goal"] != "request" and passed.is_visible()):
                 if waiting:
                     self.ask(op="resume")
                 self.ask(op="captcha", by=by)
@@ -431,15 +584,26 @@ class Visit:
                     'input[type=file],input[type=password],input[autocomplete^="cc-"]'
                 ).count():
                     raise Drift
-            fields = self.ask(op="step", index=self.i, url=self.page.url)["fields"]
+            options = {}
+            if self.rule["goal"] == "request" and action in ("fill", "click"):
+                hashes = self.pilot_form(action)
+                if s["submit"]:
+                    options["token_hashes"] = hashes
+            fields = self.ask(op="step", index=self.i, url=self.page.url, **options)["fields"]
             if (
                 self.confirming
-                and self.rule["confirmation"].get("fields")
+                and (self.rule["confirmation"].get("fields") or self.code)
                 and action in ("fill", "click")
             ):
                 if action == "fill":
                     listing = fields["profile_url"]
                 self.continuation_form(listing)
+                if action == "fill" and self.code:
+                    name = self.rule["confirmation"]["code_field"]
+                    target = self.one(f'input[name="{name}"]')
+                    if target.input_value():
+                        raise Drift
+                    target.fill(self.code)
             if action == "goto":
                 self.page.goto(
                     s["url"] or self.rule["start"], wait_until="domcontentloaded", timeout=45000
@@ -470,10 +634,14 @@ class Visit:
                 if action == "search":
                     button.click()
             elif action == "select_record":
-                if self.observe:
+                if self.monitor:
+                    if outcome := self.observe_record(s, fields):
+                        return outcome
+                elif self.observe:
                     self.page.locator(s["selector"]).first.wait_for(state="visible")
                     return "still_listed"
-                self.records(s, fields)
+                else:
+                    self.records(s, fields)
             elif action == "choose":
                 if s["value"]:
                     self.one(s["selector"]).select_option(s["value"])
@@ -495,6 +663,15 @@ class Visit:
                 self.challenge(s)
             elif action == "expect":
                 from tools.reviewed_browser import settled
+
+                if self.rule["goal"] == "request":
+                    for _ in range(50):
+                        if self.changed or self.rejected:
+                            raise Drift
+                        if i - 1 in self.responses:
+                            return "dispatched"
+                        self.page.wait_for_timeout(300)
+                    raise Drift
 
                 for _ in range(50):
                     self.bound()
@@ -529,8 +706,10 @@ class Visit:
                 return "blocked"
             if self.changed:
                 raise Drift
-            if self.rule["absent"] and norm(self.rule["absent"]) in norm(
-                self.page.locator("body").inner_text()
+            if (
+                not self.monitor
+                and self.rule["absent"]
+                and norm(self.rule["absent"]) in norm(self.page.locator("body").inner_text())
             ):
                 return "absent"
         raise Drift
@@ -540,10 +719,18 @@ def run(command, request, launch=None):
     with display(launch) as options, sync_playwright() as api:
         browser = api.chromium.launch(**{"args": OFFLINE, **options})
         try:
+            if "inspection" in command["program"]:
+                context = browser.new_context(java_script_enabled=False, service_workers="block")
+                page = context.new_page()
+                context.route("**/*", lambda route: route.abort())
+                page.set_content(command["html"], wait_until="domcontentloaded")
+                request(op="result", signal=inspect_form(page, command["program"]))
+                return
             context = browser.new_context(
                 viewport={"width": 1000, "height": 720},
                 storage_state=command["storage"],
-                java_script_enabled=True,
+                java_script_enabled=not command.get("code")
+                and (not command["program"].get("monitor") or command["confirming"]),
                 service_workers="block",
                 accept_downloads=False,
             )

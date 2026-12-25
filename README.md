@@ -44,7 +44,7 @@ It is free and runs on a computer in your home. There is no subscription and no 
 | Opt-out forms on people-search sites | 🟡 You | Follow a short checklist, 19 priority sites first |
 | CAPTCHAs, logins and ID checks | 🟡 You | Browser checks can pass naturally. Private verification stays with the owner |
 
-**No web removal has completed owner qualification.** The 20 guided starting pages yielded 19 blocked before a usable form and one page-checked email initiation. The recipe counts are 0 drafted, 1 page-checked, 0 owner-qualified and 0 broken. The 19 without a recipe are excluded from these counts. [Read the host-by-host results and owner test instructions](docs/brokers/live.md). Only the repository owner runs qualification. A household uses setup and the dashboard.
+**No web removal has completed owner qualification.** PeopleFinders and Spokeo have limited, owner-only first-request pilots. PeopleConnect can start sign-in. Six anonymous checks compare public forms. See the [product evidence](docs/brokers/wave-2.md), [controlled results](docs/wave-2-results.md) and [owner pilot](docs/operations/one-adult-pilot.md). Regular households use setup and the dashboard.
 
 
 ## What you get
@@ -66,7 +66,7 @@ It is free and runs on a computer in your home. There is no subscription and no 
 - **Alerts** by email, ntfy, Pushover, Discord, Slack or webhook. Choose daily or weekly counts, quiet hours and optional urgent alerts.
 - **Saved listing checks** compare an authorized CSV or JSON-LD file locally for 16 priority products. You confirm any leads.
 - **[Guardian reviews](docs/privacy/dependents.md)** keep concerns local and separate from adult mail and agent access.
-- **[Browser tasks](docs/brokers/live.md)** use an isolated local browser by default. Your own MCP agent sees field names unless you share their values. A cloud browser sees all details in its packet. Only PeopleConnect’s first step has a page-checked recipe.
+- **[Browser tasks](docs/brokers/live.md)** use an isolated local browser by default. Your own MCP agent sees field names unless you share their values. A cloud browser sees all details in its packet. The two listing pilots run only in the isolated local browser.
 - **[Chrome extension](extension/README.md)** for a visible approved visit or a single email fill. The extension can click Continue during an approved visit. The toolbar flow remains unverified.
 - **Your legal rights**, cited in the letter if you choose. Covers 20 US states, the EU, the UK and Canada.
 - **Search engines and other websites**, with checklists, drafts and deadlines.

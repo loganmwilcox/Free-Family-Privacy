@@ -490,8 +490,14 @@ function TaskDetails({ task, close }: { task: Task; close: () => void }) {
             Open browser tasks
           </button>
         )}
+        {data.profile.owner && task.kind === "web_visit" && task.status === "open" && (
+          <a href={"#action-center/visit/" + task.id} onClick={close}>
+            Open this browser visit
+          </a>
+        )}
         {data.profile.owner &&
           !task.browser &&
+          task.kind !== "web_visit" &&
           task.kind !== "guardian_review" &&
           task.status === "open" && (
             <button

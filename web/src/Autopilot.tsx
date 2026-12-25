@@ -322,6 +322,7 @@ function Requests({ pilot, reload }: { pilot: AutopilotState; reload: () => Prom
                   {groups["Needs you"].includes(r.state) && (
                     <span className="reference"> FP-{r.id.slice(0, 8)}</span>
                   )}
+                  {r.reply?.ticket && <p>Broker ticket · {r.reply.ticket}</p>}
                   {r.reply?.summary && (
                     <span className="block">
                       {r.reply.summary}

@@ -1,0 +1,27 @@
+# Source and reuse register · 23 December 2026
+
+Read-only review of the indicated GitHub checkouts. Revisions identify the
+code actually read, including changes after the named versions. No upstream
+runner, selector file, license-restricted dataset or broker message was
+copied into this change. The original directory snapshots and their notices
+remain pinned. The [implementation evidence](wave-2.md) records the separate
+first-party observations behind the new contracts.
+
+| Repository and pinned revision | License and component reviewed | Difference, decision and verification |
+| --- | --- | --- |
+| [drumandbytes/delistd](https://github.com/drumandbytes/delistd/tree/eb066f8857ae56d38f2fa528d9c5c12ba65deff4) 3.7.0 | MIT. `data/brokers.yaml`, `internal/mcpserver` batch, browser, mail and tasks, `internal/browser/confirm.go`, weekly broker audit | Batch preview digest, executable task actions, mailbox scan and retry, domain-limited confirmations and scheduled endpoint repair PRs. Our catalog audit is offline. Added explicit pending action to the paired pipe and anonymous DOM comparisons. Retained single-attempt, exact sender and link checks. USPhoneBook's bounced info mailbox differs from the bundled support contact. Neither has proven listing equivalence. |
+| [rlnunez/OpenOptOut](https://github.com/rlnunez/OpenOptOut/tree/ed1765692fff66454591fc3795dbce1bdcfc83b2) 0.12.0, [broker definitions](https://github.com/rlnunez/openoptout-brokers/tree/d268ee1b2fe1e9837a5938f64710dd65a1b5e08c), [email component](https://github.com/rlnunez/openoptout-email/tree/c2dbacde15abc640435fb6731ac67249ab07fec4) | AGPL v3 in each checkout. Plugin runner, provider connections, `backend/core/confirm_links.py`, per-site specifications | Provider-specific mailbox integration, broader form autofill and BeenVerified search with user choice. FastPeopleSearch, USPhoneBook, ThatsThem, TruePeopleSearch, Whitepages and FamilyTreeNow include human work. Spokeo overlaps OptOut. No plugin import or independent double-counting. Our form inspection and subsequent form tests use independent contracts. |
+| [puurpl/datapurge](https://github.com/puurpl/datapurge/tree/88cc90aff887f60e7a0b066761f4fd767837b2a2) 0.1.0 | MIT. Server agent, registry and `brokers/people-search` | Daily drip and stale verification discovery alongside a larger set of site descriptions. Site descriptions alone lack the per-listing receipt evidence needed here. Kept existing workers and added repeated direct and alias checks. |
+| [Blake104/OptOut](https://github.com/Blake104/OptOut/tree/7a310242eca38517a483d75a6a3832bc9424c01b) 0.2.0 | AGPL-3.0-only declaration in pyproject. No separate license file found. Spokeo YAML, dispatcher and monitoring | Scans can queue browser actions, with selection or verification still assisted. Reviewed the path as a lead. Re-derived case-sensitive controls, endpoint and token contract from Spokeo's published markup and component. |
+| [digisamroc/eraser](https://github.com/digisamroc/eraser/tree/ff6cd50e84dfca809a2e08c18b9358a7b3e2e448) | No reusable license established. Bulk email flow and broker list | Broad mail launch with later user verification. No authenticated listing-specific result established. No import. |
+| [optery/optery-data-brokers-directory](https://github.com/optery/optery-data-brokers-directory/tree/34c52409dea9accbc9bbcc0d929c534101ce3ca9) | CC BY-NC-SA 4.0. Public product directory | Coverage tiers and product leads. Existing dataset boundaries and attribution unchanged. Directory breadth supplies no executable qualification. |
+| [microsoft/playwright-python](https://github.com/microsoft/playwright-python/tree/8c29501ba6a16364189f8e0148eeef1e7aa443d8) | Apache-2.0. Browser context routing and storage state | Reused the installed Playwright dependency and isolated renderer. Inert HTML inspection, fresh contexts for verification, no restore of bearer state. No upstream source changes. |
+| [ikvk/imap_tools](https://github.com/ikvk/imap_tools/tree/08d5d48c0403b873349cf27fae27d472a6759ee9) 1.17.2 | Apache-2.0. Mailbox UID and fetch helpers | Higher-level retrieval would still require receiver authentication, size checks and UID validity fences. Kept existing stdlib MIME and IMAP transport. |
+| [modelcontextprotocol/python-sdk](https://github.com/modelcontextprotocol/python-sdk/tree/v1.30.0) 1.30.0 | MIT per wheel metadata. Stdio client and session | Separate optional test environment. No vendored code or new runtime dependency. Tested negotiation and authorized queueing with `tests/mcp_stdio_check.py`. |
+| [temporalio/sdk-python](https://github.com/temporalio/sdk-python/tree/93fc7628e7dffbc14f5e97157a7af50a7bada570) 1.38.0 and [rq/rq](https://github.com/rq/rq/tree/4b3cb228ecbafa2e684c40c7c77abb41d95fce83) 3.1.0 | MIT and BSD-2-Clause respectively. Retry policy, scheduled jobs and dependencies | Durable workflow replay and Redis job retry both need external services. Neither can infer delivery after a lost POST. Reused SQLAlchemy 2.0.59, the work lock, encrypted visit and existing courier. |
+
+These are code observations, with no execution or endorsement of upstream
+claims. Local verification covers the resulting application behavior in
+`test_request_pilots.py`, `test_recurring_listing.py`, `test_wave_two.py`,
+`test_removal_replay.py`, `test_route_audit.py` and `test_visit_clients.py`.
+See [notices](../../THIRD_PARTY_NOTICES.md) for the artifacts actually shipped.

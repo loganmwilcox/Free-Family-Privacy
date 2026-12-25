@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from app import browser_tasks, registry, route_review, routes
 from app.workflows.assisted import ADAPTERS
+from app.workflows.public_forms import FORMS, contract
 from app.workflows.web import PROGRAMS
 
 
@@ -27,6 +28,8 @@ def review(site, bid, matches):
         mail_action="unproven" if compatible else "no_compatible_contact",
         program=rule.goal if rule else None,
         revision=rule.digest if rule else None,
+        active_revision=rule.active() if rule else None,
+        inspection=contract(bid),
         live_qualified=bool(rule and rule.qualified()),
         # A catalog cannot tell us which letter and authority the adult approved.
         approved_fallback=None,
@@ -138,6 +141,8 @@ def inventory():
         ),
         controllers=None,
         v2_operations=len(PROGRAMS),
+        inspection_contracts=len(FORMS),
+        request_pilots=sum(r.goal == "request" for r in PROGRAMS.values()),
         owner_qualified_revisions=sum(r.qualified() for r in PROGRAMS.values()),
         destinations=destinations,
     )

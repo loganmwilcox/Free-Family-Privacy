@@ -264,6 +264,7 @@ export type Outreach = {
     category: string;
     at: number;
     summary?: string;
+    ticket?: string;
     action_type?: string;
     portal_url?: string;
     expires_at?: number;

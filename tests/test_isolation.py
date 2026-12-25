@@ -58,6 +58,7 @@ ROUTES = {
         "agree": True,
     },
     "POST /api/visits/input": {"site": "intelius", "attempt": "x"},
+    "POST /api/visits/receipt": {"site": "intelius", "attempt": "x", "received": True},
     "POST /api/visits/stop": {"site": "intelius"},
     "POST /api/autopilot/setup": {"action": "finish"},
     "GET /api/dependents": {},

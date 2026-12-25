@@ -69,6 +69,7 @@ def issue(db, row, body):
     d = visits.read(row)
     rule = visits.check(db, row, d)
     visits.require(row.state == "armed" and not body.standing)
+    visits.require(body.channel in rule.channels())
     token = secrets.token_urlsafe(32)
     d.update(
         channel=body.channel, ticket=digest(token), expires=now() + 900, show=body.share_values

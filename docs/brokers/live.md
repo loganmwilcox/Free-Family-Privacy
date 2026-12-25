@@ -1,5 +1,14 @@
 # What the browser can complete
 
+**Update for 23 December 2026.** The [new matrix](wave-2.md) supersedes
+the earlier sample for public form evidence. Six anonymous checks and two
+owner-only first writes are available through the [pilot
+commands](../operations/one-adult-pilot.md). Current standing removal
+eligibility remains zero. The local MCP `pending` tool returns an approved
+attempt's status and next action. It cannot arm or qualify a pilot.
+
+## Earlier network sample
+
 No fully automatic removals and no completed removals with a human step.
 Public reads on 2026-12-22 used no personal data. No form was submitted.
 A proxy refusal happens before TLS to the broker. It says nothing about

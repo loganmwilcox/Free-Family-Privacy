@@ -30,6 +30,10 @@ def compare(before, after):
         losses = sorted(set(old.get("steps", [])) - set(new.get("steps", [])))
         if old.get("live_qualified") and not new.get("live_qualified"):
             losses.append("qualified")
+        if old.get("active_revision") and not new.get("active_revision"):
+            losses.append("active_revision")
+        if old.get("inspection") and not new.get("inspection"):
+            losses.append("inspection")
         sensitive = {
             "url",
             "route_owner",
@@ -38,6 +42,7 @@ def compare(before, after):
             "scope_conflicts",
             "checkpoint",
             "revision",
+            "inspection",
             "program",
             "approved_fallback",
         }

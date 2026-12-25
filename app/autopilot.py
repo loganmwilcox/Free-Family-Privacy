@@ -644,6 +644,7 @@ def note_reply(
     portal_url: str | None = None,
     expires_at: int | None = None,
     ai_used: bool = False,
+    ticket: str | None = None,
 ) -> bool:
     """Apply one correlated reply. Later mail cannot undo an outcome with a receipt.
 
@@ -661,6 +662,23 @@ def note_reply(
     # A mailbox-level claim has no per-product proof. Keep the original report
     # sealed, but never settle every sibling from one unscoped reply.
     previous = details.get("reply") or {}
+    if row.state in ("skipped", "queued", "resolved"):
+        return False
+    if outcome == "acknowledged" and row.state not in (
+        "sent",
+        "acknowledged",
+        "sending",
+        "uncertain",
+    ):
+        return False
+    if outcome == "bounced" and row.state in SETTLED + ATTENTION:
+        return False
+    if (ticket and previous.get("ticket") and previous["ticket"] != ticket) or (
+        row.state in ("denied", "done", "no_record")
+        and outcome in ("denied", "done", "no_record")
+        and row.state != outcome
+    ):
+        outcome, action_type = "needs_you", "scope_review"
     disputed = details.get("disputed") or previous.get("action_type") in (
         "partial",
         "scope_review",
@@ -674,6 +692,8 @@ def note_reply(
         # A later question or refusal replaces the shown reply, never this fact.
         details["disputed"] = True
     reply_record: dict = {"from": sender, "category": category, "at": at}
+    if previous.get("ticket") or ticket:
+        reply_record["ticket"] = previous.get("ticket") or ticket
     if summary:
         reply_record["summary"] = summary[:240]
     if action_type and action_type != "none":
@@ -689,12 +709,6 @@ def note_reply(
     row.reply_at = at
     if row.state in ("uncertain", "sending"):
         audit(db, None, row.profile_id, "autopilot.reply_held", row.id)
-        return False
-    if row.state in ("skipped", "queued", "resolved"):
-        return False
-    if outcome == "acknowledged" and row.state not in ("sent", "acknowledged"):
-        return False
-    if outcome == "bounced" and row.state in SETTLED + ATTENTION:
         return False
     was = row.state
     row.state = outcome
@@ -1095,6 +1109,14 @@ def _proposal(
                 if rule.confirmation
                 else None,
             )
+            if rule.monitor:
+                plan["web"][site]["monitor"] = dict(
+                    prefix=rule.listing_prefix,
+                    discover=rule.monitor.discover,
+                    alias=rule.monitor.alias,
+                )
+            if rule.confirmation and rule.confirmation.code_field:
+                plan["web"][site]["code"] = True
         plan["routes"] = [
             key for key in plan["routes"] if not covered.intersection(routes.book()[key].brokers)
         ]

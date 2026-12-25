@@ -13,6 +13,29 @@ What works today, how it was shown, and what is missing. The 0.5.0 baseline is p
 
 ## Development since 0.5.0
 
+### Wave 2 · 23 December 2026
+
+Base main `e97c44a47fead6a9a9ec17d768a2218f6ea19234` after PR 12.
+See the [measured results and remaining work](wave-2-results.md),
+[product evidence](brokers/wave-2.md), [source register](brokers/wave-2-sources.md)
+and [owner commands](operations/one-adult-pilot.md).
+
+| Capability | Evidence | Boundary |
+| --- | --- | --- |
+| Six anonymous form inspections and two listing request programs | Archived public markup in inert Chromium and local first-write tests | No authenticated live acceptance, confirmation, absence or release qualification. Intelius remains sign-in only. |
+| Unique match, submission, authenticated mail, second form, independent checks and relisting | Synthetic TLS, mail and headed Chromium using the existing workers and one grant | A single approved listing per adult and product. No shipped product authorizes the monitored path. |
+| Exception handling | A challenge resumed after one accepted input. The mobile journey opened the exact task and preserved the duplicate hold on a private receipt. | A changed form stayed blocked. No recovery of unsaved work inside a lost browser. |
+| Recovery and clients | Competing claims, interrupted mail and admission, restored visits, paired MCP SDK, Chrome digest and permission tests | No live provider, hosted AI or real toolbar connection tested. |
+
+The five-selection mixed exercise yielded four accepted submissions, one
+automatic confirmation, one separate mail claim and one independently
+verified absence. The unattended completion rate was **20%** on fictional
+services. No schema or dependency change. Encrypted visit metadata is
+versioned by the approved recipe. Roll back using the matching pre-upgrade
+archive with the old runtime, never an old dispatcher against new states.
+
+### Earlier development
+
 ### Authorized agents and prebuilt images
 
 | Capability | Local evidence | Limits |

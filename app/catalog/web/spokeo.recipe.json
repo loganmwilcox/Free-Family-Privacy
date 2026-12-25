@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "revision": 1,
+  "site": "spokeo",
+  "start": "https://www.spokeo.com/optout",
+  "hosts": ["www.spokeo.com","assets.production.spokeo.com","www.google.com","www.gstatic.com","recaptcha.google.com"],
+  "reviewed": "2026-12-23",
+  "expires": "2027-03-23",
+  "terms": "",
+  "goal": "request",
+  "listing_prefix": "https://www.spokeo.com/",
+  "scripts": [
+    "https://assets.production.spokeo.com/assets/packs/runtime.5c34cca0c99c09184285.js",
+    "https://assets.production.spokeo.com/assets/packs/15389.91ac512e88fd01d66599.js",
+    "https://assets.production.spokeo.com/assets/packs/32687.070dcaaf1f701cce0f3f.js",
+    "https://assets.production.spokeo.com/assets/packs/packs/v10/optout/index.entry.c0c958ce0dddc2b6b6a0.js"
+  ],
+  "steps": [
+    {"action":"goto","host":"www.spokeo.com"},
+    {"action":"wait","host":"www.spokeo.com","selector":"form[name=optout-form]","text":"To complete this process, we will send you a confirmation email."},
+    {"action":"captcha","host":"www.spokeo.com","selector":"form[name=optout-form] .g-recaptcha","passed":"form[name=optout-form] input[name=recaptcha]:not([value=''])"},
+    {"action":"fill","host":"www.spokeo.com","fields":{"profile_url":"form[name=optout-form] input[type=url][name=url]","email":"form[name=optout-form] input[type=email][name=email]"}},
+    {"action":"click","host":"www.spokeo.com","selector":"form[name=optout-form] button[type=submit].responsive-button","text":"OPT OUT","submit":true,"post":"https://www.spokeo.com/opt_out","json_fields":{"url":"profile_url","email":"email"},"tokens":{"authenticity_token":"meta[name=csrf-token]","recaptcha":"form[name=optout-form] input[type=hidden][name=recaptcha]"}},
+    {"action":"expect","host":"www.spokeo.com"}
+  ],
+  "success": "",
+  "failure": ["Please complete the captcha to submit your opt out request."]
+}

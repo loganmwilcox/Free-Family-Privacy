@@ -1,6 +1,5 @@
 """One-use verification links for a pending, approved removal. Never a login link."""
 
-import hashlib
 import re
 from email import policy
 from email.parser import BytesParser
@@ -52,6 +51,18 @@ def assess(raw, c, address, issuer, start, end, at):
             ):
                 return False, []
             found = []
+            if c.code_field:
+                # A reviewed, single-part message only. Reject appended instructions,
+                # links, quoted threads and generic login or MFA notices.
+                if msg.is_multipart() or part.get_content_type() != "text/plain":
+                    return False, []
+                match = re.fullmatch(
+                    re.escape(c.instruction) + r" ([0-9]{6})", part.get_content().rstrip("\r\n")
+                )
+                if not match:
+                    return False, []
+                links.append(match[1])
+                continue
             text = " ".join(_plain(part, found).split())
             if len(found) != 1 or not c.accepts(found[0]):
                 return False, []
@@ -132,7 +143,7 @@ def receive(db, row, batch, issuer, at):
         review(db, row, d, [url for _, links in results for url in links][:8])
         return
     link = results[0][1][0]
-    fingerprint = hashlib.sha256(link.encode()).hexdigest()
+    fingerprint = visits.fingerprint(c, link)
     if queued:
         if link != visits.transient(row).get("link"):
             review(db, row, d, [])
@@ -169,6 +180,7 @@ def receive(db, row, batch, issuer, at):
     # cannot re-arm this link after the one-use transient has been cleared.
     d["used_links"] = [*d.get("used_links", [])[-63:], fingerprint]
     visits.live(row, {"link": link})
+    visits.event(db, row, d, "confirmation_received")
     row.state = "queued"
     row.until = at
     d.update(phase="confirm", step=-1)
@@ -202,25 +214,30 @@ def poll(pid):
                 continue
             row.until = at + 90
             jobs.append((row.site, row.state, d, rule.confirmation))
-    for site, state, d, c in jobs:
+    for site, state, d, c in sorted(jobs, key=lambda job: job[2]["deadline"]):
         box = courier._box(pid)
         if not box or box[0].revision != d["box"]["revision"]:
             continue
-        client = courier._imap(box[1])
         try:
-            validity, cursor, batch = courier._collect(
-                client,
-                d["box"]["validity"],
-                d["box"]["cursor"],
-                lambda header, rule=c: (
-                    courier._sender_domain(header) == rule.sender
-                    or courier._subject_text(header).casefold() == rule.subject.casefold()
-                ),
-                0,
-                8,
-            )
-        finally:
-            client.logout()
+            client = courier._imap(box[1])
+            try:
+                validity, cursor, batch = courier._collect(
+                    client,
+                    d["box"]["validity"],
+                    d["box"]["cursor"],
+                    lambda header, rule=c: (
+                        courier._sender_domain(header) == rule.sender
+                        or courier._subject_text(header).casefold() == rule.subject.casefold()
+                    ),
+                    0,
+                    8,
+                )
+            finally:
+                client.logout()
+        except Exception:
+            # Keep the prior cursor and bounded poll lease. The next site may
+            # have an earlier one-use deadline than the next courier cycle.
+            continue
         with database.Sessions.begin() as db:
             visits.ops.lock_work(db)
             row = db.get(WebVisit, (pid, site))

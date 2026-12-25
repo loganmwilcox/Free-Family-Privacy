@@ -321,6 +321,8 @@ export type Preview = {
       terms: string;
       provider?: string;
       sender?: string;
+      code?: boolean;
+      monitor?: { prefix: string; discover: boolean; alias: boolean };
     }
   >;
   token: string;
@@ -673,9 +675,20 @@ export function Approval({ pilot, reload }: StepProps) {
                 <section key={site}>
                   <h3>{site}</h3>
                   <p>Scripts can read the form. Hosts include {v.hosts.join(", ")}.</p>
+                  {v.monitor && (
+                    <p>
+                      {v.monitor.discover &&
+                        "Find one exact full name, city and state match under " +
+                          v.monitor.prefix +
+                          ". "}
+                      Check that URL and repeat the search{" "}
+                      {v.monitor.alias && "including your alias "}after seven days and again at
+                      least 48 hours later. Repeat removal only for the same returning match.
+                    </p>
+                  )}
                   {v.disclosures.map((step, index) => (
                     <p key={index}>
-                      {step.follow_up ? "After email verification" : "Form"} · {step.host} ·{" "}
+                      {step.follow_up ? "Follow-up" : "Form"} · {step.host} ·{" "}
                       {step.fields.length ? step.fields.map(title).join(", ") : "Open one link"}
                     </p>
                   ))}
@@ -696,7 +709,12 @@ export function Approval({ pilot, reload }: StepProps) {
                         " to " +
                         v.fallback.mailbox +
                         ". "}
-                    {v.sender && "Open verified removal links from " + v.sender + "."}
+                    {v.sender &&
+                      (v.code
+                        ? "Use one verified removal code from "
+                        : "Open verified removal links from ") +
+                        v.sender +
+                        "."}
                   </p>
                 </section>
               ))}

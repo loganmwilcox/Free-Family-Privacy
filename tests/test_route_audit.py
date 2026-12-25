@@ -47,7 +47,19 @@ def test_product_baseline_and_action_gaps(monkeypatch):
     assert products["intelius"]["program"] == "verification_email"
     assert products["optery-22236"]["sample"] == "listing_and_email"
     assert products["optery-21374"]["sample"] == "alternative_searches"
-    assert report["v2_operations"] == 1 and not report["owner_qualified_revisions"]
+    assert report["v2_operations"] == 3 and not report["owner_qualified_revisions"]
+    assert report["inspection_contracts"] == 6 and report["request_pilots"] == 2
+    assert {k for k, p in products.items() if p["inspection"]} == {
+        "peoplefinders",
+        "spokeo",
+        "fastpeoplesearch",
+        "usphonebook",
+        "thatsthem",
+        "whitepages",
+    }
+    for site in ("peoplefinders", "spokeo"):
+        assert products[site]["program"] == "request"
+        assert not products[site]["live_qualified"]
     assert not any(p["approved_fallback"] for p in products.values())
     assert [d["rank"] for d in report["destinations"]] == list(range(1, 180))
     assert all(d["affected_products"] == len(d["products"]) for d in report["destinations"])
@@ -81,8 +93,18 @@ def test_drift_in_one_product_cannot_hide_behind_new_coverage(monkeypatch):
                 product["steps"].append("discovery")
             if product["broker"] == "usphonebook":
                 product["mail_candidates"] = ["changed"]
+            if product["broker"] == "peoplefinders":
+                product["active_revision"] = False
+                product["inspection"] = None
+                # Exercise expiry even after the calendar has passed the real review.
+                for item in before["backlog"]["destinations"]:
+                    for prior in item["products"]:
+                        if prior["broker"] == "peoplefinders":
+                            prior["active_revision"] = True
     diff = {p["broker"]: p for p in route_audit.compare(before, after)}
-    assert set(diff) == {"spokeo", "optery-21232", "usphonebook"}
+    assert set(diff) == {"spokeo", "optery-21232", "usphonebook", "peoplefinders"}
+    assert diff["peoplefinders"]["lost"] == ["active_revision", "inspection"]
+    assert diff["peoplefinders"]["quarantine"]
     assert diff["spokeo"]["lost"] == ["discovery"]
     assert diff["usphonebook"]["quarantine"]
     assert not diff["optery-21232"]["lost"]

@@ -23,6 +23,7 @@ x-runtime: &runtime
     FP_EXTERNAL_REQUESTS: ${FP_EXTERNAL_REQUESTS:-false}
     FP_BUILTIN: ${FP_BUILTIN:-false}
     FP_EMAIL: ${FP_EMAIL:-false}
+    FP_MICROSOFT_CLIENT_ID: ${FP_MICROSOFT_CLIENT_ID:-}
     FP_CONFIRMATIONS: ${FP_CONFIRMATIONS:-false}
     FP_RECURRING: ${FP_RECURRING:-false}
     FP_AI: ${FP_AI:-false}
@@ -75,6 +76,7 @@ services:
     <<: *runtime
     profiles: [reviewed]
     command: ["python", "-m", "app.executor"]
+    group_add: ["11001", "11002"]
     environment:
       <<: *environment
       FP_AGENTS: ${FP_AGENTS:-false}

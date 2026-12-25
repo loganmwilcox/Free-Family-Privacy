@@ -365,6 +365,8 @@ export type AutopilotState = AutopilotSummary & {
   policy_version: number;
   address: string | null;
   mailbox_error: string | null;
+  outlook_available?: boolean;
+  outlook_pair?: { code: string; expires: number };
   checked_at: number | null;
   plan: AutopilotPlan | null;
   granted_at: number | null;

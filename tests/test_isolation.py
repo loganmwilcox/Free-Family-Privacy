@@ -48,6 +48,13 @@ ROUTES = {
     "POST /api/drop": {"filed_on": "2026-10-01", "confirmed_ca_filing": True},
     "POST /api/drop/remove": {"revision": "x"},
     "POST /api/drop/complaint": {"broker_id": "spokeo", "revision": "x", "still_visible": True},
+    "GET /api/qualification": {},
+    "POST /api/qualification": {"action": "inspect"},
+    "POST /api/qualification/commission": {
+        "session": "x",
+        "verification": {"password": "fake"},
+        "listings": [{"site": "spokeo", "digest": "x", "details": {}, "mine": True}],
+    },
     "GET /api/visits": {},
     "POST /api/visits/client": {"site": "intelius", "ticket": "invalid", "action": "start"},
     "POST /api/visits/approve": {

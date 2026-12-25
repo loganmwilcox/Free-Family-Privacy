@@ -122,7 +122,8 @@ def assess(raw, c, address, issuer, start, end, at):
 def review(db, row, d, links):
     row.storage = None
     row.state = "mail_review"
-    visits.live(row, {"links": links})
+    # A rejected token must never be retrievable, even by the renderer.
+    row.transient = None
     visits.attention(db, row, d, "confirm")
     visits.save(row, d)
 

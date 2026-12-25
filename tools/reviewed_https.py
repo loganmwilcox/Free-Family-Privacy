@@ -7,6 +7,7 @@ import json
 import re
 import signal
 import socket
+import ssl
 from ssl import create_default_context
 from urllib.parse import urlencode, urlsplit
 
@@ -123,12 +124,23 @@ def resource(url, method, headers, body):
         raise ValueError
     target = parts.path + ("?" + parts.query if parts.query else "")
     outbound = browser_headers(url, method, headers)
-    address = resolve(host)[0]
+    try:
+        addresses = resolve(host)
+    except socket.gaierror:
+        return {"deny": True, "signal": "dns_failed"}
+    except OSError:
+        return {"deny": True, "signal": "address_denied"}
+    if not addresses:
+        return {"deny": True, "signal": "dns_failed"}
+    address = addresses[0]
     context = create_default_context()
     conn = http.client.HTTPSConnection(host, timeout=12, context=context)
+    stage = "connect_failed"
     try:
         with socket.create_connection(address, timeout=10) as raw:
+            stage = "tls_failed"
             conn.sock = context.wrap_socket(raw, server_hostname=host)
+            stage = "http_failed"
             conn.request(
                 method,
                 target,
@@ -159,8 +171,18 @@ def resource(url, method, headers, body):
                         reply[k] + "\n" + value if k in reply and k == "set-cookie" else value
                     )
             return dict(
-                status=response.status, headers=reply, body=base64.b64encode(content).decode()
+                status=response.status,
+                headers=reply,
+                body=base64.b64encode(content).decode(),
+                challenge=any(
+                    response.getheader(h) in ("challenge", "captcha")
+                    for h in ("x-amzn-waf-action", "cf-mitigated")
+                ),
             )
+    except ssl.SSLCertVerificationError:
+        return {"deny": True, "signal": "certificate_failed"}
+    except (OSError, http.client.HTTPException):
+        return {"deny": True, "signal": stage}
     finally:
         conn.close()
 

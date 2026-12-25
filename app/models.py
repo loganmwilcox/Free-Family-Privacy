@@ -151,7 +151,7 @@ class BrowserFollowup(Base):
 
 
 class WebVisit(Base):
-    """One active authority per adult and site. No bearer credentials in cleartext."""
+    """One authority per adult and case. Extra local cases have a server-generated suffix."""
 
     __tablename__ = "web_visits"
     profile_id: Mapped[str] = mapped_column(
@@ -163,6 +163,11 @@ class WebVisit(Base):
     encrypted: Mapped[str]
     transient: Mapped[str | None] = mapped_column(deferred=True)
     storage: Mapped[str | None] = mapped_column(deferred=True)
+
+    @property
+    def product(self):
+        # Recipe IDs cannot contain a dot. Keep old primary keys and encryption contexts.
+        return self.site.partition(".")[0]
 
     @property
     def context(self):
@@ -214,3 +219,19 @@ class MailMandate(Base):
     granted_at: Mapped[int] = mapped_column(BigInteger)
     accepted_at: Mapped[int | None] = mapped_column(BigInteger)
     encrypted: Mapped[str]
+
+
+class InspectionRun(Base):
+    """One revocable, public-read schedule per owner. Never restored."""
+
+    __tablename__ = "inspection_runs"
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    due: Mapped[int | None] = mapped_column(BigInteger)
+    started: Mapped[int] = mapped_column(BigInteger)
+    encrypted: Mapped[str]
+
+    @property
+    def context(self):
+        return f"inspection:{self.profile_id}"

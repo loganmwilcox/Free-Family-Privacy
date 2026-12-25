@@ -204,6 +204,17 @@ class Monitor(Fixed):
     heading: Selector
     alias: bool = False
     discover: bool = False
+    # Opt-in per reviewed digest. Old grants retain their exact scope.
+    relist: bool = Field(default=False, exclude_if=lambda v: not v)
+    historical: bool = Field(default=False, exclude_if=lambda v: not v)
+
+    @model_validator(mode="after")
+    def scope(self) -> Self:
+        if self.relist and not self.discover or self.historical and not self.alias:
+            raise ValueError(
+                "Relisting requires discovery and additional names require alias search"
+            )
+        return self
 
 
 class Recipe(Fixed):
@@ -214,6 +225,9 @@ class Recipe(Fixed):
     hosts: tuple[Host, ...] = Field(min_length=1, max_length=30)
     terms: str
     steps: tuple[Step, ...] = Field(min_length=2, max_length=50)
+    script_hashes: tuple[Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")], ...] = Field(
+        default=(), max_length=12, exclude_if=lambda v: not v
+    )
     scripts: tuple[str, ...] = Field(default=(), max_length=12, exclude_if=lambda v: not v)
     success: str = Field(max_length=250)
     failure: tuple[str, ...] = Field(min_length=1)
@@ -243,6 +257,8 @@ class Recipe(Fixed):
                 or self.absent
                 or not self.reviewed
                 or not self.scripts
+                or len(set(self.scripts)) != len(self.scripts)
+                or len(self.script_hashes) != len(self.scripts)
                 or self.site not in ("spokeo", "peoplefinders")
                 or not write.submit
                 or not write.post
@@ -392,7 +408,7 @@ class Recipe(Fixed):
     def observation(self, phase, listing):
         """Derive read-only steps from the same approved digest, never a remote URL."""
         initial, search, record = self.steps[:3]
-        if phase == "direct":
+        if phase in ("direct", "replacement"):
             return self.model_copy(update=dict(start=listing, steps=(initial, record)))
         if phase == "alias":
             if not self.monitor.alias:

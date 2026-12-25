@@ -1,5 +1,26 @@
 # Household privacy impact assessment
 
+## Wave 3 disclosures
+
+A dry run exposes the household IP address and request metadata to the public
+destinations and conditional asset hosts shown before scheduling. Weekly
+checking repeats that exposure for up to one year. Results and listing
+approvals stay encrypted locally. The optional report still identifies sites
+and outcomes. It contains no links, correspondence, identifiers, timestamps
+or image data. Keep it private unless you choose to share it.
+
+A real pilot shares the confirmed listing URL and email with that site.
+Approved page scripts can see entered data. The broker, script hosts and mail
+provider have their own retention rules. With Outlook sign-in Microsoft
+receives device authorization, token renewal and mailbox requests. OAuth
+permits broad inbox access and sending, even though the application opens
+the inbox read-only. Use a dedicated account. Autopilot credentials are
+excluded from new logical archives. Older backups and host snapshots remain
+sensitive. A keyed record identifier can survive expiry to prevent repetition.
+No paid AI service is required. A cloud model receives best-effort redacted
+text only after separate opt-in. Consider names of relatives or unique events
+sensitive even after redaction.
+
 ## Decision and purpose
 
 Use this release for local evaluation with synthetic records and reviewed, deliberately selected input. The household owns the infrastructure. Each adult decides whether to store identifiers and whether to enable monitoring. The benefits are an inventory of claims, a review history, reproducible simulated workflows and an explanation of what was observed. Aggregating a person's address history, aliases and case activity creates substantial breach and coercion risk. Keep the household installation private and commission it separately from the synthetic environment. Do not treat this assessment as a legal opinion, consent for another person or permission for live submissions.

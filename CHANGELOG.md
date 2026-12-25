@@ -1,5 +1,19 @@
 # Change log
 
+## Unreleased · Wave 3 technical preview
+
+* Start one dry run in Browser tasks and optionally repeat checks weekly.
+  View changed routes, save a redacted report and review eligible requests
+  together. Two experimental first writes remain unqualified for removal.
+* Keep independent holds for distinct records. Check approved prior names
+  and changed listing addresses in supported controlled monitors.
+* Diagnose mail connection failures and try optional Outlook.com device
+  sign-in. New Autopilot snapshots omit provider credentials. Reconnect after
+  restore. Review the [migration and recovery instructions](docs/operations/recovery.md).
+* Restrict script loading, token changes, socket access, cross-recipient mail,
+  ambiguous reports, stale model results and failed reminders.
+  [Release gates and remaining work](docs/wave-3-results.md).
+
 ## Unreleased · household setup and delegation
 
 * Invite adults from Settings, share a guided checklist, or let a named adult

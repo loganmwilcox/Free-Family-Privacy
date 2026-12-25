@@ -1,5 +1,7 @@
 # Private correspondence
 
+For normal household onboarding use [Autopilot mailbox setup](autopilot.md#mailbox-setup). This page describes the separate operator-configured case reader. Its file settings do not apply to the dashboard connection.
+
 This page covers replies to manual cases. Automatic requests and replies are described in [Autopilot](autopilot.md), which uses its own mailbox connection.
 
 ## Local workflow

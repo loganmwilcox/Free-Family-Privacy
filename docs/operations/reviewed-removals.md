@@ -1,5 +1,7 @@
 # Controlled removal loop
 
+[Current owner pilot](one-adult-pilot.md) · [Wave 3 matrix](../brokers/wave-3.md). No live end-to-end removal is qualified. The controlled workflows below describe the engine's capabilities.
+
 For v2 request-only commissioning see the [one-adult pilot](one-adult-pilot.md).
 For the independent verification schedule, per-product limits and recovery
 tests see [Wave 2](../wave-2-results.md). The static worker described here

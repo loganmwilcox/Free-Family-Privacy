@@ -1,8 +1,8 @@
 # Installation
 
-**Wave 3 preview.** Use [the matching branch or source archive](../operations/one-adult-pilot.md)
-for this trial. The generic commands below install main. Do not mix a main
-installer, preview checkout and other prebuilt images. Keep the default
+**Wave 3 preview.** Follow [the one-adult pilot setup](../operations/one-adult-pilot.md)
+or use a matching source archive for this trial. Do not mix an older
+installer, a newer checkout and mismatched prebuilt images. Keep the default
 loopback binding. Do not forward the port. For a new unsigned source archive
 verify its digest against the supplied checksum, extract it and run
 `./setup.sh` in that directory. It builds the three components together.

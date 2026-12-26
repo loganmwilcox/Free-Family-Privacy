@@ -139,7 +139,7 @@ If your Mac offers to install *command line developer tools*, accept, wait for i
 
 ### Step 2 · Install Family Privacy
 
-For this preview use the matching source checkout below. The previous main image installer lacks the preview changes. Each update to main rebuilds both Linux image bundles and their installer.
+Each update to main rebuilds both Linux image bundles and their installer.
 [Download a matching build or refresh it on demand](docs/deployment/install.md#refresh-images-and-installer-together).
 
 If you downloaded a source archive and its matching prebuilt images, unpack
@@ -150,7 +150,7 @@ both processor families. For a source checkout, use the commands below.
 Copy these lines one at a time, paste each into the window and press Enter.
 
 ```sh
-git clone --branch codex/wave-three-qualification --single-branch https://github.com/loganmwilcox/Free-Family-Privacy.git
+git clone https://github.com/loganmwilcox/Free-Family-Privacy.git
 ```
 ```sh
 cd Free-Family-Privacy

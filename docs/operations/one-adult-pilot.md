@@ -2,12 +2,12 @@
 
 **25 December 2026 · Experimental.** Use a private computer and your own
 adult profile. No real submission is authorized by downloading the software.
-For a fresh checkout of this PR, run the following once in a terminal with
+For a fresh checkout, run the following once in a terminal with
 Docker and Compose available. An existing installation needs the
 [upgrade and backup procedure](recovery.md) first.
 
 ```sh
-git clone --branch codex/wave-three-qualification --single-branch https://github.com/loganmwilcox/Free-Family-Privacy.git
+git clone https://github.com/loganmwilcox/Free-Family-Privacy.git
 cd Free-Family-Privacy
 ./setup.sh
 ```

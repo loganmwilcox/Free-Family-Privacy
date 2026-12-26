@@ -158,7 +158,7 @@ def receive(db, row, batch, issuer, at):
             other.state not in ("pending_mail", "mail_review") and prior["phase"] != "confirm"
         ):
             continue
-        rule = visits.PROGRAMS.get(other.site)
+        rule = visits.PROGRAMS.get(other.product)
         if not rule or not rule.confirmation or rule.confirmation.sender != c.sender:
             continue
         if (

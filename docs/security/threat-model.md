@@ -1,5 +1,48 @@
 # Household threat model
 
+## Wave 3 boundaries agreed before implementation
+
+For optional Outlook.com use a trusted operator's public client ID and only
+Microsoft's consumer device authorization endpoint. Only the courier may
+request or refresh a token. The account owner sees a short-lived pairing code
+on the authenticated setup page, never a bearer or a provider-supplied link.
+Ask for IMAP, SMTP and offline access only. Require TLS and successful mailbox
+authentication with the approved address before enabling work. Bind renewal to
+the unchanged connection, address and client. Drop access and refresh tokens
+on disconnect. Exclude credentials from new logical backups. Never route
+Proton Bridge through a broad private-address exception.
+
+A signed-in adult can request a paced public inspection of an exact shipped
+manifest. Show all destinations and disclose network address visibility. The
+default is one read-only pass. Weekly repeats require separate opt-in, expire
+within a year and cannot widen their URL set on upgrade. Queue in the database,
+serialize starts, bound the lease and ignore late results. Respect stops and
+profile policy. Persist only sealed fixed observations and contract revisions.
+Exclude inspection authority from backup. Never follow redirects or install
+a remote rule. Distinguish relay, DNS, public-address policy, TLS, HTTP and
+renderer failures. Only a recent matching contract can offer a guided pilot.
+
+Each actual write needs an explicit listing, product, current identity, digest,
+fresh password and MFA on the adult's installation. One review may cover a
+bounded list of such exact decisions. Local execution only. A repeated record
+ID, including a differently encoded URL, cannot create another authority.
+Keep separate attempt, stop, interaction and hold for each distinct record.
+Broader or ambiguous operations still conflict. An owner-reported receipt
+cannot establish absence. Fingerprint site tokens before releasing fields,
+compare again before admission and enforce approved script dependencies.
+
+Only a new, explicitly approved monitor revision may follow a change of URL.
+Require prior verified absence, continued explicit absence at the old address,
+unique name, city and state on fresh discovery, separate positive observation
+at the new address and an identical match again before a new write. Keep the
+previous evidence. Additional approved names can veto absence. They cannot
+alone trigger a write. Preserve holds through uncertainty and recovery.
+
+Private mail must not associate mixed recipients with a grant or pass their
+content to AI. Treat delivery, authenticated provider evidence and broker
+claims separately. Never use an untrusted header as a receiving provider
+verdict. No provider credential in browser-worker or inspection state.
+
 This is the security design. It specifies boundaries and abuse tests. A control below is a requirement, not evidence of delivery. Check the [implementation ledger](../implementation-ledger.md) and [qualification report](../release-qualification.md) before commissioning. Assume a motivated attacker, an untrustworthy upstream, a household member with their own valid account, a lost client device and an inadvertently overprivileged operator.
 
 ## Wave 2 boundaries (before implementation)
@@ -575,3 +618,22 @@ that loading a page reveals the network address. Permit only a public GET.
 Compare the documented controls and return the task to its owner. Never release
 a field, reuse a site token, approve a POST or create follow-ups under this rule.
 Promotion requires a separate reviewed contract and evidence of its receipt.
+
+### Public evidence and isolated services
+
+Only the weekly maintainer job retrieves the fixed California registry URL,
+without credentials or redirects. Treat every field as untrusted. Compare a
+bounded temporary file offline. Output only a source digest, counts, fixed
+actions and numeric filing references. This job cannot modify the checkout,
+recipient book, active reviews or a household. Never publish the input.
+Both one-time and weekly inspection consent cover the displayed public pages
+and the exact conditional script resources in the manifest. No other host
+may receive a probe. Limit the renderer and relay socket modes to their own
+service groups and grant supplementary membership only to the executor.
+
+An ambiguous, oversized or malformed reference cannot fall back to a domain.
+Only a structured permanent failure from an authenticated provider for one
+matching original destination and one reference can change a sent letter to
+undelivered. Never release a hold for a read receipt or an ambiguous notice.
+Check mailbox revision, policy and optional provider approval again immediately
+before any model disclosure and before writing back fetched mail.

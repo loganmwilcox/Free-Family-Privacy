@@ -1,6 +1,7 @@
 """No external network. Exercise the released first-party contracts in Chromium."""
 
 import base64
+import hashlib
 import json
 import shutil
 from urllib.parse import parse_qs
@@ -29,16 +30,15 @@ SP_FORM = f"""<meta name=csrf-token content="{TOKEN}">
 <input type=url name=url><input type=email name=email>
 <input type=hidden name=recaptcha value="{TOKEN}challenge">
 <button class=responsive-button type=submit>OPT OUT</button></form>
-<script>document.querySelector('form').onsubmit=e=>{{
+"""
+SP_SCRIPT = f"""document.querySelector('form').onsubmit=e=>{{
 e.preventDefault();fetch('/opt_out',{{method:'POST',headers:{{'Content-Type':'application/json'}},
 body:JSON.stringify({{...Object.fromEntries(new FormData(e.target)),authenticity_token:'{TOKEN}'}})}})
-}}</script>"""
+}}"""
 
 
 def page(rule, body):
-    return (
-        "".join(f'<script type="application/json" src="{s}"></script>' for s in rule.scripts) + body
-    )
+    return body + "".join(f'<script src="{s}"></script>' for s in rule.scripts)
 
 
 @pytest.mark.parametrize("site,url", [("peoplefinders", PF), ("spokeo", SP)])
@@ -63,6 +63,9 @@ def test_exact_product_and_identity(site, url):
     [
         ("peoplefinders", PF, PF_FORM, "dispatched"),
         ("spokeo", SP, SP_FORM, "dispatched"),
+        ("peoplefinders", PF, PF_FORM + "<!-- changed bytes -->", "changed"),
+        ("peoplefinders", PF, PF_FORM + "<script>document.body.remove()</script>", "changed"),
+        ("spokeo", SP, SP_FORM + '<script src="/unknown.js"></script>', "changed"),
         ("peoplefinders", PF, PF_FORM.replace("method=post", "method=get"), "changed"),
         ("peoplefinders", PF, PF_FORM.replace("</form>", "<input name=phone></form>"), "changed"),
         (
@@ -73,11 +76,18 @@ def test_exact_product_and_identity(site, url):
         ),
     ],
 )
-def test_owner_only_one_request(db, home, profile, adult, site, url, form, expected):
+def test_owner_only_one_request(db, home, profile, adult, site, url, form, expected, monkeypatch):
     identity.save_profile(
         db, adult, profile, {"identifiers": [dict(kind=k, value=v) for k, v in PERSON.items()]}
     )
     rule = visits.PROGRAMS[site]
+
+    def asset(src):
+        return SP_SCRIPT if site == "spokeo" and src == rule.scripts[-1] else "// fixture"
+
+    hashes = tuple(hashlib.sha256(asset(src).encode()).hexdigest() for src in rule.scripts)
+    rule = rule.model_copy(update={"script_hashes": hashes})
+    monkeypatch.setitem(visits.PROGRAMS, site, rule)
     details = PERSON | dict(profile_url=url)
     assert rule.channels() == ("local",)
     assert visits.values(profile, rule) == PERSON
@@ -99,6 +109,13 @@ def test_owner_only_one_request(db, home, profile, adult, site, url, form, expec
             assert req["url"] == rule.steps[-2].post
             sent.append(base64.b64decode(req["body"]).decode())
             html = "<p>Thank you</p>"
+        elif req["url"] in rule.scripts:
+            script = asset(req["url"]) + (" " if "changed bytes" in form else "")
+            return dict(
+                status=200,
+                headers={"content-type": "application/javascript"},
+                body=base64.b64encode(script.encode()).decode(),
+            )
         else:
             assert req["url"] == rule.start
             html = page(rule, form)
@@ -143,7 +160,7 @@ def test_public_inspection_inert():
     ]:
         html = page(
             visits.PROGRAMS["peoplefinders"],
-            "<template>" + body + "</template><script>document.body.remove()</script>",
+            "<template>" + body + "</template>",
         )
         observed = []
         live_browser.run(

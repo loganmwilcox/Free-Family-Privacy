@@ -486,7 +486,11 @@ def analyze_reply(
     is_cloud = PROVIDER_META.get(config.get("provider", ""), {}).get("cloud", True)
     text = (
         scrub_pii(reply_text, vault_fields, sender)
-        if (config.get("redact_pii", True) or is_cloud)
+        if (
+            config.get("redact_pii", True)
+            or is_cloud
+            or any(f.get("kind") == "agent_name" for f in vault_fields or ())
+        )
         else reply_text[:MAX_REPLY_INPUT]
     )
     try:

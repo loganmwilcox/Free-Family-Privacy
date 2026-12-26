@@ -250,3 +250,85 @@ def test_code_is_one_use_and_only_on_bound_form(db, replay, inbox, adult):
     assert row.transient is None and not visit_mail.poll(row.profile_id)
     with pytest.raises(HTTPException):
         visits.claim(db, (row.profile_id, row.site))
+
+
+def test_replacement_requires_fresh_direct_and_repeat_match(
+    db, profile, adult, replay, inbox, monkeypatch
+):
+    site, _, execute = replay
+    original = recipe()
+    rule = original.model_copy(
+        update={"monitor": original.monitor.model_copy(update={"relist": True, "historical": True})}
+    )
+    assert original.digest != rule.digest
+    monkeypatch.setitem(visits.PROGRAMS, rule.site, rule)
+    monkeypatch.setattr(Recipe, "qualified", lambda self: self == rule)
+    identifiers = [dict(kind=k, value=v, discover=True) for k, v in PERSON.items()]
+    identifiers.extend(
+        [
+            dict(kind="previous_name", value="River Former", discover=True),
+            dict(kind="previous_name", value="Private Former"),
+        ]
+    )
+    identity.save_profile(db, adult, profile, {"identifiers": identifiers})
+    db.commit()
+    details = visits.values(profile, rule)
+    assert details == PERSON | {"alias_2": "River Former"}
+    row = visits.approve(db, profile, rule, details, mode="standing", days=365, interval=7)
+    db.commit()
+    site.pages.update(
+        {
+            "/start": START,
+            "/find": HEADING + RECORD + FORM,
+            ("POST", "/send"): f"<main>{fixture.RECEIPT}</main>",
+            "/verify": f"<output>{URL}</output><form method=post action=/finish><input name=record><button>Finish removal</button></form>",
+            ("POST", "/finish"): f"<main>{fixture.CONFIRM.success}</main>",
+        }
+    )
+
+    def advance():
+        when = max(now(), row.until)
+        monkeypatch.setattr(visits, "now", lambda: when)
+        monkeypatch.setattr(visit_mail, "now", lambda: when)
+        visits.recover(db)
+        db.commit()
+        return execute(row)
+
+    assert advance() == "pending_mail"
+    inbox.receive(fixture.message())
+    assert visit_mail.poll(profile.id) == 1
+    db.refresh(row)
+    assert advance() == "verification_pending"
+    site.pages["/person/river-fixture"] = GONE
+    site.pages["/find"] = HEADING + EMPTY
+    for expected in ("verification_pending", "verified_absent"):
+        assert [advance() for _ in range(4)] == ["queued"] * 3 + [expected]
+    assert len([v for v in site.seen if "River+Former" in v[2]]) == 2
+    assert all("Private" not in v[2] for v in site.seen)
+    changed = URL.replace("river-fixture", "replacement")
+    record = RECORD.replace(URL, changed)
+    site.pages["/find"] = HEADING + record + FORM
+    assert advance() == "queued"
+    assert advance() == "queued"
+    site.pages["/find"] = HEADING + EMPTY
+    assert advance() == "queued"
+    assert advance() == "queued"
+    assert visits.read(row)["listing"] == URL
+    site.pages["/person/replacement"] = record
+    assert advance() == "returned"
+    assert len(site.posts()) == 2
+    site.pages["/find"] = HEADING + record + FORM
+    assert advance() == "pending_mail"
+    assert parse_qs(site.posts()[-1][3])["page"] == [changed]
+    details = visits.read(row)
+    assert details["history"][0]["listing"] == URL and details["episodes"] == 2
+    assert details["verified"] == 1 and not details["clear"]
+
+
+def test_positive_invalidates_negative_even_if_next_read_fails(db, grant):
+    row, _, _ = grant
+    d = visits.read(row)
+    d.update(rounds=[now() - 3 * operations.DAY], phase="direct", step=1, loaded=True)
+    visits.observe(db, row, d, recipe().observation("direct", URL), "still_listed")
+    visits.observe(db, row, d, recipe(), "blocked")
+    assert not d["rounds"] and not d["clear"]

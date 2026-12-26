@@ -57,3 +57,21 @@ Check the diff and affected broker IDs before changing `PINS` in [registry.py](.
 `company.jsonl` contains independently summarized public facts, separate from both directory datasets. Reviewed 2026-12-22 using the archived [Happierleads privacy choices](https://web.archive.org/web/20261208221433/https://happierleads.com/opt-out) and [privacy policy](https://web.archive.org/web/20261205191926/https://happierleads.com/privacy-policy). The B2B visitor identification product also appears in the [Zapier directory](https://zapier.com/apps/happierleads/integrations). The brand and website identify the entry. Legal entity and mailbox ownership remain unverified.
 
 The opt-out page describes a form requiring email, immediate first-party email suppression and review within 45 days. It separately describes a privacy inbox for access, correction and deletion. The policy also discusses a browser cookie preference for personalized advertising. These have distinct scopes. Verify the current entity, jurisdiction, contact and requirements before sharing anything. No live qualification, routing permission, subscription tier or deletion is implied.
+
+## Weekly evidence review
+
+The scheduled catalog job checks the bundled backlog offline. A separate
+job downloads the official CSV above over HTTPS without redirects. Use
+`python -m tools.directory_review /sources/registry.csv` to compare locally.
+A different source digest fails the check and requires human review. The
+report contains only filing numbers, change codes, counts and the digest.
+Never attach the CSV. Five filings had no mapping on 2026-12-25. Filing
+1499 has a website mismatch even in the pinned export. Its filed role address
+is on the catalog domain and independently identical in both bundled
+directories. Retain that existing address only. Do not import or visit the
+misspelled host. An unmapped filing can be out of scope.
+
+Review the source, controller, terms and recipient before changing a pin.
+Use the existing offline comparison and route audit to check for losses.
+A change proposal never edits a recipient, increments an approved workflow
+or gives a household permission to send.

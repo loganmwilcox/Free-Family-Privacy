@@ -1,5 +1,47 @@
 # Autopilot
 
+## Mailbox setup
+
+Start with a dedicated Gmail account where app passwords are available.
+Enable two-step verification at Google, create an app password for this
+installation, then enter it only in **Start setup → Connect a mailbox**.
+Choose the provider and enter your address. The courier signs in to outgoing
+mail, then opens the inbox read-only. It sends no test letter. One transient
+connection failure retries after two minutes. A rejected credential needs a
+new connection. The dashboard distinguishes outgoing, incoming and unsupported
+inbox checks. Check junk folders and provider limits after an authorized send.
+
+Choose **Supervised pilot** for a first session. Pick one to three relevant
+filed recipients. Review the exact letter, scope and disclosures, confirm
+any legal basis and approve. A separate recurring plan can handle later
+rounds and reminders. No AI is needed. A provider accepting a letter cannot
+prove delivery or deletion. A structured delivery failure for the correct
+recipient still needs a trusted delivery-service identity. No live issuer is
+qualified for automatic release yet. Ambiguous, delayed and reminder notices
+cannot release the original hold. An uncertain send needs reconciliation.
+Removing the mailbox stops new use. Also revoke the credential at the provider.
+
+**Outlook.com is experimental.** The operator must register a public client
+for personal Microsoft accounts with public client flows enabled. Add
+delegated Exchange Online IMAP.AccessAsUser.All and SMTP.Send permissions.
+Set only the public application ID in `FP_MICROSOFT_CLIENT_ID` in the
+installation's private `.env`, then rerun setup. No client secret. Choose
+Outlook.com in setup and use the displayed short-lived code at Microsoft's
+device login only if you initiated it. Check the application, permissions and
+your exact account. Enable IMAP in Outlook. The courier requests offline
+access, renews tokens and uses XOAUTH2 on ports 993 and 587 with TLS.
+Disconnect removes local tokens. Revoke consent at Microsoft as well.
+No live grant or Outlook sender-verdict format has been validated. Reference
+correlation does not give this provider automatic link authority.
+
+Gmail, iCloud, Yahoo, AOL, Fastmail and Zoho have password presets. Other
+public servers must support TLS on IMAP 993 and SMTP 465 or STARTTLS 587.
+A custom host cannot declare its own trusted authentication results.
+[Proton Bridge](https://proton.me/support/bridge-ssl-connection-issue)
+uses a local endpoint and local certificates. It is unsupported. Do not
+expose the bridge, relax address checks or disable certificate verification.
+All provider results here are controlled. See the [trial report](../wave-3-results.md).
+
 Autopilot emails removal requests, reads the replies and repeats. The isolated courier also handles separately configured AI and alert providers.
 
 ## Turn it on

@@ -162,7 +162,8 @@ def current_user(request: Request, db: Session = Depends(get_db, scope="function
     polling = (
         (
             request.method == "GET"
-            and request.url.path in ("/api/dependents", "/api/browser", "/api/visits")
+            and request.url.path
+            in ("/api/dependents", "/api/browser", "/api/visits", "/api/qualification")
         )
         or request.url.path in ("/api/session", "/api/autopilot", "/api/household")
         or (

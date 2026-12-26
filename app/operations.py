@@ -57,15 +57,18 @@ def nonmail_holds(db, pid, *, admitted_task=None, web_site=None):
         Case.profile_id == pid, Case.progress.in_(("submitted", "verifying"))
     )
     from app.models import WebVisit
-    from app.visits import HOLD, group
+    from app.visits import HOLD, distinct, group
 
+    own = db.get(WebVisit, (pid, web_site)) if web_site else None
     sites = db.scalars(
-        select(WebVisit.site).where(
-            WebVisit.profile_id == pid, WebVisit.state.in_(HOLD), WebVisit.site != web_site
+        select(WebVisit).where(
+            WebVisit.profile_id == pid,
+            WebVisit.state.in_((*HOLD, "armed")),
+            WebVisit.site != web_site,
         )
     )
     return set(db.scalars(pending.union(submitted))) | {
-        bid for site in sites for bid in group(site)
+        bid for row in sites if not distinct(own, row) for bid in group(row.product)
     }
 
 
@@ -330,7 +333,7 @@ def jobs(db, pid):
 
 
 def purge(db, profile):
-    from app import cases, dependents, discovery, migration, rights, targets
+    from app import cases, dependents, discovery, migration, rights, targets, visits
 
     cutoff = now() - profile.retention_days * DAY
     for model, column in (
@@ -340,5 +343,5 @@ def purge(db, profile):
         (Audit, Audit.at),
     ):
         db.execute(delete(model).where(model.profile_id == profile.id, column < cutoff))
-    for module in (cases, rights, migration, targets, discovery, dependents):
+    for module in (cases, rights, migration, targets, discovery, dependents, visits):
         module.purge(db, profile, cutoff)

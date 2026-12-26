@@ -1,5 +1,26 @@
 # Implementation ledger
 
+## Wave 3 · 25 December 2026
+
+[Results and release gates](wave-3-results.md) · [product evidence](brokers/wave-3.md)
+· [owner session](operations/one-adult-pilot.md).
+
+* Added a sealed, owner-scoped inspection queue, fixed-code export, low-rate
+  optional weekly checks, drift holds and atomic MFA approval for up to four
+  separately identified records. The executor rechecks policy and lease
+  before reads. Two first-request recipes now pin the initial script bytes.
+* Added independent record holds, conditional former-name searches and
+  controlled new-URL verification with another exact match before a new
+  episode. No live product has this monitor enabled.
+* Added staged connection feedback, one retry for temporary failures,
+  experimental personal Outlook OAuth and credential-free Autopilot
+  snapshots. Scoped delivery reports, model calls and replies to the
+  approved mailbox. Rejected reminders preserve the original intent.
+* Separate weekly public filing evidence from workflow activation.
+  No automatic recipient changes and no imported upstream automation.
+  Still missing a live removal, a real provider journey, a verified fallback
+  and meaningful owner effort measurements.
+
 What works today, how it was shown, and what is missing. The 0.5.0 baseline is preserved below the development notes. See the [qualification report](release-qualification.md) for test results and the [change log](../CHANGELOG.md) for history.
 
 **Evidence levels**

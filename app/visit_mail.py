@@ -122,7 +122,8 @@ def assess(raw, c, address, issuer, start, end, at):
 def review(db, row, d, links):
     row.storage = None
     row.state = "mail_review"
-    visits.live(row, {"links": links})
+    # A rejected token must never be retrievable, even by the renderer.
+    row.transient = None
     visits.attention(db, row, d, "confirm")
     visits.save(row, d)
 
@@ -157,7 +158,7 @@ def receive(db, row, batch, issuer, at):
             other.state not in ("pending_mail", "mail_review") and prior["phase"] != "confirm"
         ):
             continue
-        rule = visits.PROGRAMS.get(other.site)
+        rule = visits.PROGRAMS.get(other.product)
         if not rule or not rule.confirmation or rule.confirmation.sender != c.sender:
             continue
         if (

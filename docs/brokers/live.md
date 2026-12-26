@@ -1,5 +1,10 @@
 # What the browser can complete
 
+**25 December update** · [Current matrix](wave-3.md) and
+[one-session owner procedure](../operations/one-adult-pilot.md). Use Action
+Center for the two listing pilots. Earlier per-site commands below are
+historical.
+
 **Update for 23 December 2026.** The [new matrix](wave-2.md) supersedes
 the earlier sample for public form evidence. Six anonymous checks and two
 owner-only first writes are available through the [pilot

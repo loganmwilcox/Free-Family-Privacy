@@ -8,7 +8,8 @@ from fastapi import HTTPException
 
 from app import autopilot, identity, visit_mail, visits
 from app.crypto import seal
-from app.db import now
+from app.db import now, uid
+from app.models import WebVisit
 from app.workflows.web import Confirmation, Recipe, Step
 from tests import test_web_visits as web
 
@@ -162,7 +163,7 @@ def test_conflicting_links_never_auto_open(db, standing):
         db, row, [message(now()), message(now(), link=LINK + "x")], "google.com", now()
     )
     assert row.state == "mail_review"
-    assert visits.transient(row)["links"] == [LINK, LINK + "x"]
+    assert not visits.transient(row)
     with pytest.raises(HTTPException):
         visits.claim(db, key)
 
@@ -260,7 +261,7 @@ def test_consumed_link_redelivery_cannot_start_another_visit(db, standing):
     row.state = "pending_mail"
     db.commit()
     visit_mail.receive(db, row, [message(at)], "google.com", at)
-    assert row.state == "mail_review" and not visits.transient(row)["links"]
+    assert row.state == "mail_review" and not visits.transient(row)
 
 
 @pytest.mark.parametrize("state", ["queued", "pending_mail", "submitted", "confirmed"])
@@ -306,3 +307,17 @@ def test_edit_mail_budget_preserves_visit(db, standing, adult, profile, monkeypa
         approve()
     db.rollback()
     assert (row.state, row.until, visits.read(row)) == before
+
+
+def test_suffixed_case_triggers_ambiguous_confirmation_review(db, standing):
+    row, key, _ = standing
+    run(db, key)
+    at = now()
+    other = WebVisit(
+        profile_id=row.profile_id, site=row.site + ".extra", state="pending_mail", until=at
+    )
+    visits.save(other, visits.read(row) | {"id": uid()})
+    db.add(other)
+    db.commit()
+    visit_mail.receive(db, row, [message(at)], "google.com", at)
+    assert row.state == "mail_review" and not visits.transient(row)

@@ -1,5 +1,7 @@
 # Household walkthrough
 
+After account setup, start the [public page check](../operations/one-adult-pilot.md) from Browser tasks or choose one small supervised mail pilot. Your machine must stay on. **Pending** means the service is waiting for a response or a check. **Needs you** names the outstanding action. A broker's claim and a verified observation are separate. Unsupported routes cannot send. Pause processing in your private profile, stop a browser case in Action Center or revoke a plan in Autopilot. Never resend after an uncertain result.
+
 ## Guided setup and its trust boundaries
 
 1. The trusted operator runs [setup](../deployment/install.md) on the household computer. One installation is one household. The operator creates the first account and a separate account for each additional adult. Each adult types their own passphrase locally. There is no public account registration, household lookup or automatic sharing.

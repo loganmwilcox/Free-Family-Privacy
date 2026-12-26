@@ -24,7 +24,7 @@ from app.workflows.web import PROGRAMS, Recipe, allowed
 
 router = APIRouter(prefix="/api/visits")
 BUSY = ("running", "waiting", "admitted")
-CHECKS = ("direct", "fresh", "alias")
+CHECKS = ("direct", "fresh", "alias", "replacement")
 HOLD = (
     "owner_reported",
     "verified_absent",
@@ -83,7 +83,7 @@ def save(row, d):
 
 def report(row, d):
     return dict(
-        site=row.site,
+        site=row.product,
         digest=d["digest"],
         mode=d["mode"],
         step=d.get("removal_step", d["step"] + 1),
@@ -104,7 +104,7 @@ def attention(db, row, d, reason=None):
     t = db.get(Task, d["task"]) if d.get("task") else None
     if reason:
         if not t or t.completed_at:
-            t = ops.task(db, row.profile_id, "web_visit", row.site, reference=d["id"])
+            t = ops.task(db, row.profile_id, "web_visit", row.product, reference=d["id"])
             d["task"] = t.id
         t.reason = reason
         if reason == "web_visit":
@@ -131,15 +131,24 @@ def halt(db, row, reason="stopped"):
 
 
 def stop(db, bid=None, pid=None):
+    from app.models import InspectionRun
+    from app.qualification import cancel
+
+    if not bid:
+        runs = select(InspectionRun)
+        if pid:
+            runs = runs.where(InspectionRun.profile_id == pid)
+        for run in db.scalars(runs):
+            cancel(run)
     q = select(WebVisit)
     if pid:
         q = q.where(WebVisit.profile_id == pid)
     for row in db.scalars(q):
-        if not bid or bid in group(row.site):
+        if not bid or bid in group(row.product):
             halt(db, row)
 
 
-def values(profile, program, listing=None):
+def values(profile, program, listing=None, *, contact=None):
     fields = identity.identifiers(profile)
     identity.require_adult(fields)
     result = {}
@@ -147,6 +156,19 @@ def values(profile, program, listing=None):
     kinds = ("first_name", "last_name", "city", "state", "email") if pilot else program.fields
     for kind in kinds:
         matches = [f["value"] for f in fields if f["kind"] == kind]
+        if pilot and kind == "email" and not matches and contact:
+            matches = [contact]
+        if kind == "alias" and program.monitor and program.monitor.historical:
+            names = list(
+                dict.fromkeys(
+                    f["value"]
+                    for f in fields
+                    if f["kind"] in ("previous_name", "alias", "maiden_name") and f.get("discover")
+                )
+            )
+            require(1 <= len(names) <= 5 and all(len(name.split()) >= 2 for name in names))
+            result.update({f"alias_{n}": v for n, v in enumerate(names[1:], 2)})
+            matches = names[:1]
         require(len(matches) == 1)
         if kind == "profile_url":
             require(program.accepts_listing(matches[0]))
@@ -162,17 +184,31 @@ def scope(db, p, recipe, listing=None):
     for bid in group(recipe.site):
         p = ops.guard(db, p, bid)
     require(not settings.demo and not p.synthetic)
-    return values(p, recipe, listing)
+    contact = None
+    if recipe.goal == "request":
+        from app import autopilot
+
+        box = db.get(autopilot.Mailbox, p.id)
+        if box and box.status == "ok":
+            config = autopilot.mailbox_settings(box)
+            if not config.get("shared_login"):
+                contact = config["address"]
+    return values(p, recipe, listing, contact=contact)
 
 
 def effective(d):
+    values = dict(d["values"])
     if d.get("listing"):
-        return {**d["values"], "profile_url": d["listing"]}
-    return d["values"]
+        values["profile_url"] = d["listing"]
+    if d.get("phase") == "replacement":
+        values["profile_url"] = d["round"]["candidate"]
+    if d.get("phase") == "alias" and d.get("alias_index", 1) > 1:
+        values["alias"] = values["alias_" + str(d["alias_index"])]
+    return values
 
 
 def check(db, row, d):
-    rule = PROGRAMS.get(row.site)
+    rule = PROGRAMS.get(row.product)
     require(rule and rule.digest == d["digest"] and not d["revoked"] and d["expires"] > now())
     p = db.get(identity.Profile, row.profile_id)
     require(
@@ -180,6 +216,10 @@ def check(db, row, d):
         and p.owner_id == d["owner"]
         and scope(db, p, rule, d["values"].get("profile_url")) == d["values"]
     )
+    if rule.goal == "request":
+        from app.qualification import check_route
+
+        check_route(db, p, rule, d)
     if d["mode"] == "standing":
         require(rule.qualified())
     if d.get("listing"):
@@ -197,13 +237,76 @@ def check(db, row, d):
     return rule
 
 
+def listing_id(row):
+    """The same record in another slug or query order is still the same request."""
+    if not row or row.product not in ("peoplefinders", "spokeo"):
+        return None
+    details = read(row)
+    if details.get("record_hold"):
+        return details["record_hold"]
+    rule = PROGRAMS.get(row.product)
+    fields = details["values"]
+    url = fields.get("profile_url")
+    if (
+        not rule
+        or rule.digest != details["digest"]
+        or not url
+        or not rule.pilot_listing(url, fields)
+    ):
+        return None
+    if row.product == "peoplefinders":
+        identifier = dict(parse_qsl(url.partition("?")[2]))["id"][2:]
+    else:
+        identifier = url.rsplit("/", 1)[1][1:]
+    value = f"record:v1:{row.profile_id}:{row.product}:{int(identifier)}"
+    return hmac.new(settings.key, value.encode(), "sha256").hexdigest()
+
+
+def purge(db, profile, cutoff):
+    """Retire terminal request data without ever releasing an admitted record."""
+    for row in db.scalars(select(WebVisit).where(WebVisit.profile_id == profile.id)):
+        d = read(row)
+        if (
+            row.product not in ("peoplefinders", "spokeo")
+            or d["expires"] >= cutoff
+            or row.state in BUSY
+        ):
+            continue
+        if not d["sent"] and not d.get("episodes") and row.state not in HOLD:
+            attention(db, row, d)
+            db.delete(row)
+        elif row.state == "owner_reported" and d["values"]:
+            # A legacy digest without a usable key keeps a product-wide hold.
+            d.update(record_hold=listing_id(row), values={})
+            d.pop("token_hashes", None)
+            row.storage = row.transient = None
+            save(row, d)
+
+
+def distinct(left, right):
+    if not left or left.product != right.product:
+        return False
+    a, b = listing_id(left), listing_id(right)
+    return a and b and a != b
+
+
 def available(db, row):
     holds = ops.delivery_holds(db, row.profile_id, for_browser=True, web_site=row.site)
-    require(not holds.intersection(group(row.site)))
+    require(not holds.intersection(group(row.product)))
 
 
 def approve(
-    db, p, rule, details, *, mode="qualification", days=1, interval=90, model=None, mandate_id=None
+    db,
+    p,
+    rule,
+    details,
+    *,
+    mode="qualification",
+    days=1,
+    interval=90,
+    model=None,
+    mandate_id=None,
+    separate=False,
 ):
     ops.lock_work(db)
     if rule.goal == "request":
@@ -219,6 +322,26 @@ def approve(
         and (mode == "qualification" or rule.qualified())
     )
     row = db.get(WebVisit, (p.id, rule.site), populate_existing=True)
+    key = rule.site
+    if separate:
+        require(rule.goal == "request")
+        require(
+            len(
+                list(
+                    db.scalars(
+                        select(WebVisit.site)
+                        .where(
+                            WebVisit.profile_id == p.id, WebVisit.site.startswith(rule.site + ".")
+                        )
+                        .limit(32)
+                    )
+                )
+            )
+            < 32
+        )
+        if row and row.state in HOLD + ("armed",):
+            key = rule.site + "." + uid()
+            row = None
     require(not row or row.state not in HOLD)
     # Resolve the mailbox before adding a new visit. A lookup can autoflush
     # an incomplete row when this is the first approval for the product.
@@ -228,7 +351,7 @@ def approve(
 
         box = binding(db, p.id, details)
     if not row:
-        row = WebVisit(profile_id=p.id, site=rule.site)
+        row = WebVisit(profile_id=p.id, site=key)
         db.add(row)
     else:
         attention(db, row, read(row))
@@ -259,6 +382,10 @@ def approve(
             clear=False,
         ),
     )
+    if rule.goal == "request":
+        record = listing_id(row)
+        require(record)
+        save(row, read(row) | {"record_hold": record})
     db.flush()
     available(db, row)
     audit(db, p.owner_id, p.id, "web.approved", rule.site)
@@ -312,6 +439,7 @@ def claim(db, key):
         visits=0,
         written=[],
         matched=False,
+        positive=False,
         loaded=False,
         captcha=d["captcha"] if d["phase"] == "confirm" else "none",
         tries=0,
@@ -402,7 +530,7 @@ def resource(rule: Recipe, d, request):
             request.get("headers", {}).pop("referer", None)
             return
         require(target == step.get and sep and "#" not in query)
-        fields = [(k, d["values"][v]) for k, v in step.form_fields.items()]
+        fields = [(k, effective(d)[v]) for k, v in step.form_fields.items()]
         require(sorted(parse_qsl(query, keep_blank_values=True)) == sorted(fields))
         request["url"] = step.get + "?" + urlencode(fields)
         request.get("headers", {}).pop("referer", None)
@@ -542,19 +670,50 @@ def observe(db, row, d, rule, outcome):
     require(
         d["step"] == len(rule.steps) - 1
         and d["loaded"]
-        and (phase == "direct" or 1 in d["written"])
+        and (phase in ("direct", "replacement") or 1 in d["written"])
     )
+    require(outcome != "absent" or not d.get("positive"))
     event(db, row, d, phase + "_" + outcome)
     if phase == "direct":
         d["round"] = {"at": now()}
     current = d["round"]
-    current[phase] = outcome
+    current[phase if phase != "alias" else "alias_" + str(d.get("alias_index", 1))] = outcome
+    if outcome == "still_listed":
+        # Even if a later alias check fails, this round broke the negative streak.
+        d["rounds"] = []
     if now() - current["at"] > 3600:
         next_check(row, d, "direct", 3600)
         return
-    if phase == "direct" or phase == "fresh" and rule.monitor.alias:
-        next_check(row, d, "fresh" if phase == "direct" else "alias", 5)
+    if phase == "direct":
+        next_check(row, d, "fresh", 5)
         return
+    if phase == "fresh" and rule.monitor.alias:
+        d["alias_index"] = 1
+        next_check(row, d, "alias", 5)
+        return
+    if phase == "alias" and f"alias_{d['alias_index'] + 1}" in d["values"]:
+        d["alias_index"] += 1
+        next_check(row, d, "alias", 5)
+        return
+    if current.get("candidate"):
+        require(
+            rule.monitor.relist
+            and d["clear"]
+            and current["direct"] == "absent"
+            and current["fresh"] == "still_listed"
+        )
+        if phase != "replacement":
+            next_check(row, d, "replacement", 5)
+            return
+        if outcome == "still_listed":
+            d["history"] = [
+                *d.get("history", []),
+                dict(listing=d["listing"], rounds=d["verified"], at=now()),
+            ]
+            d.update(listing=current["candidate"], clear=False, rounds=[], failures=0)
+            event(db, row, d, "new_url_return")
+            next_check(row, d, "repeat", 5, "returned")
+            return
     d["failures"] = 0
     if "still_listed" in current.values():
         returned = d["clear"] and current["direct"] == current["fresh"] == "still_listed"
@@ -706,6 +865,13 @@ def handle(db, key, proof, msg):
         if rule.monitor and d["phase"] != "confirm" and i > 2:
             require(d["matched"])
         d["step"] = i
+        if rule.goal == "request" and step.action == "fill":
+            hashes = msg.get("token_hashes", {})
+            require(
+                hashes.keys() == rule.steps[-2].tokens.keys()
+                and all(re.fullmatch("[a-f0-9]{64}", h) for h in hashes.values())
+            )
+            d["token_hashes"] = hashes
         if step.submit:
             require(not d["sent"] and (d["phase"] != "recheck" or d["clear"]))
             if step.tokens:
@@ -714,6 +880,8 @@ def handle(db, key, proof, msg):
                     hashes.keys() == step.tokens.keys()
                     and all(re.fullmatch("[a-f0-9]{64}", h) for h in hashes.values())
                 )
+                if rule.goal == "request":
+                    require(hashes == d.get("token_hashes"))
                 d["token_hashes"] = hashes
             if rule.confirmation:
                 from app.visit_mail import binding
@@ -729,6 +897,31 @@ def handle(db, key, proof, msg):
             for k in (*step.fields, *step.corroborate)
             if k != "profile_url" or step.action != "select_record" or k in effective(d)
         }
+    elif op == "positive":
+        require(
+            rule.monitor
+            and d["phase"] in CHECKS
+            and rule.steps[d["step"]].action == "select_record"
+        )
+        d["rounds"] = []
+        d["positive"] = True
+    elif op == "candidate":
+        listing = msg.get("listing")
+        require(
+            rule.monitor
+            and rule.monitor.relist
+            and d["phase"] == "fresh"
+            and d["step"] == 2
+            and 1 in d["written"]
+            and d["clear"]
+            and d["round"]["direct"] == "absent"
+            and "candidate" not in d["round"]
+            and isinstance(listing, str)
+            and rule.accepts_listing(listing)
+            and listing != d["listing"]
+            and len(d.get("history", [])) < 32
+        )
+        d["round"]["candidate"] = listing
     elif op == "matched":
         require(
             rule.monitor
@@ -927,8 +1120,12 @@ def status(
     if settings.demo:
         return result
     model = db.get(ai.AIConfig, p.id)
-    for rule in PROGRAMS.values():
-        row = db.get(WebVisit, (p.id, rule.site))
+    rows = {r.site: r for r in db.scalars(select(WebVisit).where(WebVisit.profile_id == p.id))}
+    for key in sorted(set(PROGRAMS) | rows.keys()):
+        row = rows.get(key)
+        rule = PROGRAMS.get(row.product if row else key)
+        if not rule:
+            continue
         try:
             details = scope(db, p, rule)
         except HTTPException:
@@ -938,6 +1135,7 @@ def status(
         result.append(
             dict(
                 site=rule.site,
+                case=key,
                 start=rule.start,
                 hosts=rule.hosts,
                 terms=rule.terms,
@@ -949,7 +1147,11 @@ def status(
                 digest=rule.digest,
                 needed=["first_name", "last_name", "city", "state", "email"]
                 if rule.goal == "request"
+                else sorted(details)
+                if details
                 else rule.fields,
+                relist=bool(rule.monitor and rule.monitor.relist),
+                historical=bool(rule.monitor and rule.monitor.historical),
                 disclosures=rule.disclosures(),
                 discovery=rule.listing_prefix if rule.monitor and rule.monitor.discover else None,
                 monitoring=bool(rule.monitor),
@@ -958,7 +1160,9 @@ def status(
                 mode=d.get("mode"),
                 phase=d.get("phase"),
                 task=d.get("task"),
-                listing=effective(d).get("profile_url") if d.get("task") else None,
+                listing=effective(d).get("profile_url")
+                if d.get("task") or (row and rule.goal == "request")
+                else None,
                 episodes=d.get("episodes", 0),
                 verified=d.get("verified", 0),
                 interventions=d.get("interventions", 0),
@@ -983,7 +1187,8 @@ def authorize(
     p = identity.access(db, user, body.profile_id, owner_only=True)
     rule = PROGRAMS.get(body.site)
     require(rule and rule.digest == body.digest and user.mfa_enabled)
-    require(body.channel in rule.channels())
+    # Listing pilots use the inspected, batch-scoped owner endpoint only.
+    require(rule.goal != "request" and body.channel in rule.channels())
     auth.reauthenticate(db, user, body.verification)
     if body.model:
         model = db.get(ai.AIConfig, p.id)

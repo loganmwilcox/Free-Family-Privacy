@@ -1,5 +1,9 @@
 # Coverage and evidence
 
+For current web and mail denominators, see the [Wave 3 results](../wave-3-results.md)
+and [broker matrix](wave-3.md). Catalog presence, reviewed contacts,
+executable first requests and independently observed removals are separate.
+
 ## Wave 2 · 23 December 2026
 
 | Measure | Count and boundary |

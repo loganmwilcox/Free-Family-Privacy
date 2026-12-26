@@ -1,5 +1,18 @@
 # Operations and recovery
 
+## Wave 3 preview
+
+Keep the pre-upgrade source revision, matched images, archive and recovery
+material. Migration `f507c0de0005` adds resumable public checks. A restart
+keeps the queue. A fresh restore excludes checks, browser sessions and
+credentials for Autopilot. Earlier archives may still contain sensitive
+credentials. After restore verify processing is stopped, compare outstanding
+delivery holds, reconnect the mailbox and review your permissions. Restart
+a dry run separately. A changed recipe cannot reuse a previous approval.
+Roll back only by restoring the prior archive under the matching prior
+version in a separate empty project. Do not point an old image at a newer
+database. A local status cannot recall an external send.
+
 Run these commands from the project root with the intended Compose project and files. For household mode use the default `compose.yaml`. For the local simulator, use a separate shell with `export COMPOSE_FILE=compose.yaml:compose.demo.yaml COMPOSE_PROJECT_NAME=family-privacy-demo`. Avoid commands that delete volumes.
 
 ## Upgrading to 0.5.0

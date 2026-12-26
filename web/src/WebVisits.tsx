@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { problem, request, timestamp, title, useHousehold } from "./api";
 import { Note } from "./ui";
 
-type Visit = {
+import { Qualification, type Checks } from "./Qualification";
+
+export type Visit = {
+  case: string;
   site: string;
   start: string;
   hosts: string[];
@@ -12,6 +15,8 @@ type Visit = {
   goal: string;
   qualified: boolean;
   monitoring?: boolean;
+  historical?: boolean;
+  relist?: boolean;
   discovery?: string;
   listing?: string;
   task?: string;
@@ -43,7 +48,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
   const [agree, setAgree] = useState(false);
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
-  const subject = { profile_id: data.profile.id, site: v.site };
+  const subject = { profile_id: data.profile.id, site: v.case };
   const waiting = v.state === "waiting";
   async function send(action: string, fields: object = {}) {
     const response = await change<{ packet: unknown; ticket?: string; state: string }>(
@@ -63,7 +68,6 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
   }
   const partial = v.goal === "verification_email";
   const pilot = v.goal === "request";
-  const [listing, setListing] = useState("");
   const ready = [
     "idle",
     "expired",
@@ -122,7 +126,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
           Other sends stay on hold. No removal has been established.
         </Note>
       )}
-      {ready && (
+      {ready && !pilot && (
         <>
           <p>
             Scripts on the page can read what you enter. Approved hosts include {v.hosts.join(", ")}
@@ -140,54 +144,34 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                   {v.discovery &&
                     "Find one exact full name, city and state match under " + v.discovery + ". "}
                   Recheck the URL and search after seven days and again at least 48 hours later.
-                  Remove only the same verified returning record.
+                  {v.historical && "Search each listed former name as well. "}
+                  {v.relist
+                    ? "If the record returns at a new address, check the name and location on both the page and search results before requesting removal again."
+                    : "Remove only the same verified returning record."}
                 </Note>
               )}
-              {pilot ? (
-                <>
-                  <Note warning>
-                    One live request in the isolated browser. The broker receives your listing URL
-                    and email. The name and location below must match the listing. The response and
-                    verification email still require private review.
-                  </Note>
-                  <label>
-                    Exact public listing URL
-                    <input
-                      type="url"
-                      autoComplete="off"
-                      value={listing}
-                      maxLength={512}
-                      onChange={(e) => {
-                        setListing(e.target.value);
-                        setAgree(false);
-                      }}
-                    />
-                  </label>
-                </>
-              ) : (
-                <label>
-                  Browser
-                  <select
-                    value={channel}
-                    onChange={(e) => {
-                      setChannel(e.target.value);
-                      setAgree(false);
-                      setShare(false);
-                      setAssist(false);
-                    }}
-                  >
-                    <option value="local">Isolated local browser</option>
-                    <option value="mcp">Local browser with my MCP agent</option>
-                    {!v.monitoring && !v.confirmation?.code_field && (
-                      <>
-                        <option value="chrome">My Chrome extension</option>
-                        <option value="cloud">Cloud browser with a copied packet</option>
-                        <option value="cloud_mcp">Cloud browser with a local MCP client</option>
-                      </>
-                    )}
-                  </select>
-                </label>
-              )}
+              <label>
+                Browser
+                <select
+                  value={channel}
+                  onChange={(e) => {
+                    setChannel(e.target.value);
+                    setAgree(false);
+                    setShare(false);
+                    setAssist(false);
+                  }}
+                >
+                  <option value="local">Isolated local browser</option>
+                  <option value="mcp">Local browser with my MCP agent</option>
+                  {!v.monitoring && !v.confirmation?.code_field && (
+                    <>
+                      <option value="chrome">My Chrome extension</option>
+                      <option value="cloud">Cloud browser with a copied packet</option>
+                      <option value="cloud_mcp">Cloud browser with a local MCP client</option>
+                    </>
+                  )}
+                </select>
+              </label>
               {cloud && (
                 <>
                   <label>
@@ -287,9 +271,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                   checked={agree}
                   onChange={(e) => setAgree(e.target.checked)}
                 />{" "}
-                {pilot
-                  ? "I verified this exact listing belongs to me and approve one removal request."
-                  : v.terms || "I approve these exact disclosures."}
+                {v.terms || "I approve these exact disclosures."}
               </label>
               <label>
                 Password
@@ -311,12 +293,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
               </label>
               <button
                 disabled={
-                  !agree ||
-                  !password ||
-                  !otp ||
-                  busy ||
-                  (pilot && !listing) ||
-                  (cloud && (!provider.trim() || !share))
+                  !agree || !password || !otp || busy || (cloud && (!provider.trim() || !share))
                 }
                 onClick={() => {
                   void send("approve", {
@@ -327,7 +304,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
                     share_values: share,
                     interval,
                     model: assist ? v.model?.revision : null,
-                    details: pilot ? { ...v.details, profile_url: listing } : v.details,
+                    details: v.details,
                     agree,
                     verification: { password, otp },
                   });
@@ -498,6 +475,9 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
             ))}
         </>
       )}
+      {pilot && ready && v.task && (
+        <button onClick={() => void send("stop")}>Dismiss this unsent attempt</button>
+      )}
       {!ready && !["uncertain", "owner_reported"].includes(v.state) && (
         <button onClick={() => void send("stop")}>Stop and revoke</button>
       )}
@@ -507,6 +487,7 @@ function LiveVisit({ visit: v, refresh }: { visit: Visit; refresh: () => void })
 export function WebVisits() {
   const { data } = useHousehold();
   const [rows, setRows] = useState<Visit[]>([]);
+  const [checks, setChecks] = useState<Checks>();
   const [error, setError] = useState("");
   const [tick, setTick] = useState(0);
   const pid = data.profile.id;
@@ -520,9 +501,14 @@ export function WebVisits() {
     let timer: number;
     async function load() {
       try {
-        const result = await request<Visit[]>("visits?profile_id=" + encodeURIComponent(pid));
+        const query = "?profile_id=" + encodeURIComponent(pid);
+        const [result, inspection] = await Promise.all([
+          request<Visit[]>("visits" + query),
+          request<Checks>("qualification" + query),
+        ]);
         if (!active) return;
         setRows(result);
+        setChecks(inspection);
         setError("");
         timer = window.setTimeout(
           load,
@@ -539,11 +525,14 @@ export function WebVisits() {
             ].includes(v.state),
           )
             ? 900
-            : 10000,
+            : inspection.pending.length
+              ? 3500
+              : 10000,
         );
       } catch (e) {
         if (active) {
           setRows([]);
+          setChecks(undefined);
           setError(problem(e));
         }
       }
@@ -557,11 +546,20 @@ export function WebVisits() {
   return (
     <>
       {error && <Note warning>{error}</Note>}
-      {[...rows]
+      {checks && (
+        <Qualification
+          key={pid + checks.manifest + checks.session + JSON.stringify(rows.map((v) => v.details))}
+          checks={checks}
+          visits={rows}
+          refresh={() => setTick((t) => t + 1)}
+        />
+      )}
+      {rows
+        .filter((v) => v.goal !== "request" || v.state !== "idle")
         .sort((a, b) => Number(!!b.task) - Number(!!a.task))
         .map((v) => (
           <LiveVisit
-            key={pid + v.site + v.digest + JSON.stringify(v.details)}
+            key={pid + v.case + v.digest + JSON.stringify(v.details)}
             visit={v}
             refresh={() => setTick((t) => t + 1)}
           />

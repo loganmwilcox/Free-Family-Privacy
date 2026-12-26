@@ -1,5 +1,9 @@
 # Family Privacy 0.5.0 release qualification
 
+**Current preview decision** · [Wave 3 results and gates](wave-3-results.md).
+The earlier 0.5.0 measurements below are historical. No live removal or
+authenticated real-provider journey has been demonstrated.
+
 **Post-merge development remains unqualified.** See the separate
 [results and remaining work](route-replay.md) and [pilot prerequisites](operations/one-adult-pilot.md).
 The primary-site correction, replay code and offline audit do not activate

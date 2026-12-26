@@ -187,6 +187,7 @@ def test_polling_does_not_extend_idle_session(client, login_data, monkeypatch):
     view = client.get("/api/household").json()
     pid = view["profiles"][0]["id"]
     assert client.get("/api/autopilot", params={"profile_id": pid}).status_code == 200
+    assert client.get("/api/qualification", params={"profile_id": pid}).status_code == 200
     monkeypatch.setattr(auth, "now", lambda: start + auth.IDLE)
     assert client.get("/api/session").json()["user"] is None
 

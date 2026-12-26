@@ -1,5 +1,25 @@
 # Installation
 
+**Wave 3 preview.** Follow [the one-adult pilot setup](../operations/one-adult-pilot.md)
+or use a matching source archive for this trial. Do not mix an older
+installer, a newer checkout and mismatched prebuilt images. Keep the default
+loopback binding. Do not forward the port. For a new unsigned source archive
+verify its digest against the supplied checksum, extract it and run
+`./setup.sh` in that directory. It builds the three components together.
+A digest checks consistency. Only a trusted signed release authenticates
+the publisher. No Wave 3 release has been signed.
+
+**Installation diagnostics.** A build-time certificate error on an inspected
+network may require the operator's trusted CA below. This changes build
+trust only. For a failed public check, run `./tools/doctor.sh` and check
+`docker compose ps`. DNS, denied addresses, TCP connection, TLS certificate,
+HTTP, relay and renderer failures have separate codes. Keep the firewall
+and certificate checks in place. A redirect, challenge or 429 gives no
+removal evidence. On Docker's VFS storage driver, replacing Chromium can
+temporarily require more than 30 GB. Check free space before upgrading.
+After making space, rerun setup in the same directory. Never remove database
+volumes or replace keys to fix a failed build.
+
 ## Before you start
 
 - A computer that is on most days. Budget about 2 CPU cores, 4 GB of free memory and 20 GB of free disk. These are estimates. Allow extra space for backups, upgrades and Docker storage drivers such as VFS that copy entire layers.
